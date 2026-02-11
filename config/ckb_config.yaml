@@ -1,0 +1,143 @@
+fixed_constants:
+  rationale: "Stability and resource-usage knobs; do not expose in UI."
+  concurrency:
+    FETCH_CONCURRENCY: 3
+    RENDER_CONCURRENCY: 1
+    PARSE_CONCURRENCY: 2
+    EMBED_CONCURRENCY: 1
+    EMBED_BATCH_SIZE: 32
+  budgets_and_safety:
+    FETCH_TIMEOUT_S: 20
+    FETCH_RETRIES: 2
+    RETRY_BACKOFF: "exponential 1/2/4s"
+    RENDER_TIMEOUT_S: 45
+    PARSE_BUDGET_S: 45
+    PER_SOURCE_TOTAL_BUDGET_S: 120
+    MAX_DOWNLOAD_MB: 50
+    OCR_MAX_PAGES: 10
+    OCR_BUDGET_S: 120
+  index_hygiene:
+    ACTIVE_FILTER_REQUIRED: true
+    SKIP_EMBED_DUPLICATES: true
+    BOILER_EXCLUDE_FROM_INDEX: true
+    DELETE_OLD_DOC_POINTS: true
+  graph_phase_1:
+    ADD_ADJACENCY_EDGES: true
+    ADD_PARENT_EDGES: true
+    SUGGESTED_EDGES_ENABLED: false
+
+advanced_settings:
+  rationale: "User preferences: quality vs build time, content-dependent."
+  chunking:
+    defaults:
+      CHUNK_TARGET_TOKENS: 512
+      CHUNK_OVERLAP_TOKENS: 64
+      CHUNK_MAX_TOKENS: 800
+      CHUNK_MIN_TOKENS: 120
+    presets:
+      Precise:
+        target_tokens: 384
+        overlap_tokens: 64
+      Balanced:
+        target_tokens: 512
+        overlap_tokens: 64
+      Context-heavy:
+        target_tokens: 768
+        overlap_tokens: 96
+  ocr:
+    defaults:
+      OCR_ENABLED: true
+      OCR_STRICTNESS: "auto"
+    strictness_modes:
+      auto: "Uses triggers."
+      strict: "Runs OCR more often."
+      conservative: "Runs OCR less often."
+  viability_strictness:
+    INGEST_STRICTNESS_presets:
+      Conservative: "Lower VIABLE_MIN_CHARS, looser alpha ratio; more DEGRADED."
+      Balanced: "Defaults."
+      Strict: "Higher VIABLE_MIN_CHARS, stricter alpha ratio; fewer junk chunks."
+  boilerplate_strictness:
+    BOILERPLATE_STRICTNESS_presets:
+      Conservative: "Requires more repetition before suppressing."
+      Balanced: "Default."
+      Aggressive: "Suppresses more; increases adaptive threshold multiplier."
+  dedup_strictness:
+    DEDUP_LEVEL_presets:
+      Low: "SimHash k=2"
+      Balanced: "k=3"
+      High: "k=4"
+
+ckb_config_yaml_defaults:
+  filename: "ckb_config.yaml"
+  config_version: "phase1_v1"
+  runtime:
+    concurrency:
+      fetch: 3
+      render: 1
+      parse: 2
+      embed: 1
+      embed_batch_size: 32
+    budgets:
+      fetch_timeout_s: 20
+      fetch_retries: 2
+      retry_backoff_s: [1, 2, 4]
+      render_timeout_s: 45
+      parse_budget_s: 45
+      per_source_total_budget_s: 120
+      max_download_mb: 50
+    viability:
+      viable_min_chars: 1000
+      alpha_min_ratio: 0.50
+      boilerplate_dominance_ratio: 0.60
+    ocr:
+      enabled: true
+      trigger_min_chars: 500
+      trigger_alpha_ratio: 0.35
+      max_pages: 10
+      budget_s: 120
+      engine: "tesseract"
+    chunking:
+      target_tokens: 512
+      overlap_tokens: 64
+      max_tokens: 800
+      min_tokens: 120
+      overlap_policy: "minimal" # use overlap only when validator signals boundary loss
+    dedup:
+      simhash_bits: 64
+      hamming_threshold: 3
+      skip_embed_duplicates: true
+      cluster_max_size: 50
+    boilerplate:
+      adaptive: true
+      min_docs_floor: 5
+      min_freq_ratio: 0.30
+      exclude_from_index: true
+    graph:
+      add_adjacency_edges: true
+      add_parent_edges: true
+      suggested_edges_enabled: false
+      suggested_caps:
+        per_chunk: 2
+        per_doc: 100
+        per_run: 5000
+    index:
+      active_filter_required: true
+      delete_old_doc_points: true
+
+phase_1_workflow_wiring:
+  steps:
+    - "Load ckb_config.yaml at ingest start."
+    - "Store the resolved config inside manifest_{ingest_run_id}.json."
+    - "Write config_version into SQLite ckb.config_version."
+    - "Every module reads values from the config object, not hard-coded constants."
+    - "Integration test runs the fixture pack using this config and asserts metrics."
+
+ui_exposure:
+  expose_only:
+    - "Chunking preset: Precise / Balanced / Context-heavy"
+    - "OCR: On/Off + Conservative/Auto/Strict"
+    - "Ingest strictness: Conservative/Balanced/Strict"
+    - "Boilerplate strictness: Conservative/Balanced/Aggressive"
+    - "Dedup level: Low/Balanced/High"
+  keep_internal: "Everything else."

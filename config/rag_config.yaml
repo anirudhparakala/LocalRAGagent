@@ -1,0 +1,140 @@
+retrieval_profiles_v1:
+  intent: "low latency + strong accuracy"
+  note: "Two profiles: normal and deep. Deep changes recall/coverage, not adjacency depth."
+
+  retrieval_and_fusion:
+    mode: "hybrid"
+    hybrid_components:
+      bm25:
+        top_k_candidates: 50 # N_bm25
+      dense:
+        top_k_candidates: 80 # N_dense
+    warm_start:
+      enabled: true
+      source: "last_cited_docs"
+      top_k: 10 # N_warm
+    union_cap: 200 # after dedupe/exclusions, before rerank
+    fusion:
+      method: "rrf"
+      rrf_k: 60
+
+  dedup_and_diversity:
+    max_per_doc_pre_rerank: 3
+    max_per_doc_post_rerank: 2
+    within_doc_span_dedup:
+      enabled: true
+      mode: "span_overlap" # drop near-identical spans within doc
+    exclusions:
+      exclude_boilerplate: true
+      exclude_duplicates: true # use phase1 duplicate_of field
+
+  reranking:
+    enabled: true
+    evidence_output: # step 5 -> step 6 (before packaging)
+      k_evidence_short: 10
+      k_evidence_long: 14
+    profiles:
+      normal:
+        k_rerank_in: 75
+      deep:
+        k_rerank_in: 100
+
+  graph_expansion:
+    edge_types:
+      - "adjacent" # same doc chunk i±1
+      - "parent"   # section/container chunk
+      - "explicit" # cross-links extracted in phase 1
+    common:
+      graph_enabled: true
+      enabled_for_intents:
+        - "explanation"
+        - "timeline"
+        - "continuity"
+      mini_rerank_expansions: true # merged into evidence pool
+    profiles:
+      normal:
+        seed_k: 6
+        depth:
+          adjacent_parent: 1
+          explicit: 1 # or 0 if explicit graph not built yet
+        caps:
+          per_seed_cap: 2
+          expansion_cap_total: 12
+      deep:
+        seed_k: 10
+        depth:
+          adjacent_parent: 1 # do not increase
+          explicit: 2 # two-hop allowed only on explicit edges
+        caps:
+          per_seed_cap: 3
+          expansion_cap_total: 25
+
+  context_packaging_budgets:
+    strategy: "ratio_based"
+    ratios:
+      ctx_evidence_ratio: 0.55
+      ctx_overhead_ratio: 0.10 # instructions + query + citation index
+      ctx_output_reserve_ratio: 0.25
+      ctx_safety_buffer_ratio: 0.10
+    enforcement: "step_6_deterministic"
+
+  early_exits_and_not_found_policy:
+    early_exit_stage: "post_rerank" # never pre-rerank by default
+    not_found_policy:
+      decision_rule: "multi_signal_gate_all_true"
+      signals_required:
+        - "low_doc_diversity_in_top_evidence"
+        - "low_entity_overlap_query_vs_evidence"
+        - "weak_lexical_anchoring_bm25_low_contribution"
+        - "flat_rerank_confidence_top_not_separable"
+      response_text: "Not found in selected sources"
+    partial_answer:
+      partial_answer_allowed: true
+      behavior: "answer supported part with citations; label remainder as not found"
+
+  time_budgets:
+    behavior_on_exceed:
+      action: "degrade_within_step"
+      degrade_examples:
+        - "reduce_K"
+        - "skip_expansions"
+      logging: true
+      must_return_answer: true
+    budgets_ms:
+      retrieval: 400
+      rerank:
+        normal: 1200
+        deep: 1800
+      packaging: 150
+      generation:
+        short: 1500
+        long: 3500
+      verification: 150
+    max_revision_attempts: 1
+
+  caching:
+    retrieval_cache:
+      key:
+        - "standalone_query_hash"
+        - "selected_ckbs"
+        - "filters"
+    rerank_cache:
+      key:
+        - "query_hash"
+        - "chunk_id"
+    warm_docs_cache:
+      description: "cache warm docs list from last turn"
+
+  profile_summary:
+    normal:
+      k_rerank_in: 75
+      seed_k: 6
+      expansion_cap_total: 12
+      explicit_depth: 1
+      adjacent_parent_depth: 1
+    deep:
+      k_rerank_in: 100
+      seed_k: 10
+      expansion_cap_total: 25
+      explicit_depth: 2
+      adjacent_parent_depth: 1
