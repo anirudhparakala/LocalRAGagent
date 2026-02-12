@@ -14,10 +14,10 @@ Offline, low-latency, citation-first conversational RAG layer on top of one or m
 
 ### From Phase 1 (already built)
 
-- Chunk store (SQLite or equivalent): chunk text, rerank_text, chunk metadata, doc metadata, token estimates.
+- Chunk store (SQLite or equivalent): chunk text (text_raw for display, text_norm for retrieval and reranking), chunk metadata, doc metadata, token estimates.
 - BM25 index over normalized chunk text.
 - Qdrant local collection for dense retrieval with payload fields:
-  - `ckb_id, doc_id, chunk_id, doc_type, language, published_at, quality_tier, quality_score, active, boilerplate_flag, duplicate_of, heading_path, page, chunk_index`
+  - `chunk_id, ckb_id, doc_id, source_id, doc_version, chunk_index, active, url_final, title, doc_type, language, published_at, heading_path, chunk_type, page, quality_tier, quality_score`
 - Graph store: adjacency edges, parent edges (explicit cross-doc edges optional but not used online by default).
 
 ### Global invariants in Phase 2
@@ -26,6 +26,22 @@ Offline, low-latency, citation-first conversational RAG layer on top of one or m
 - Always rerank (no “rerank only sometimes”).
 - Graph expansion is post-rerank (seeded), not early.
 - Session memory is not evidence.
+
+### Service availability checks (Phase 2)
+
+At session start (Step 1) and lazily at first use, check availability of required services:
+
+| Service | Check | Fallback |
+|---------|-------|----------|
+| Qdrant | Health endpoint or first query | Return error: "Vector index unavailable. Cannot proceed." |
+| BM25 index | File existence + load test | Degrade to dense-only retrieval. Log `bm25_available: false`. Set `retriever_config.bm25_enabled: false` in plan. |
+| Ollama (generation) | Model availability check via `/api/tags` | Return error: "Generation model unavailable. Cannot proceed." |
+| Ollama (embeddings) | Only needed if dense retrieval is used | If Qdrant is up but embeddings fail, return error for this query. |
+| Cross-encoder reranker | Model load test | Fall back to heuristic reranker. Log `reranker_model: "heuristic_fallback"` in RerankTrace. |
+
+**Hard failures** (no fallback): Qdrant unavailable, Ollama generation model unavailable. These return an error message to the user without attempting retrieval or generation.
+
+**Soft failures** (fallback available): BM25 index missing (dense-only), cross-encoder unavailable (heuristic reranker). These degrade gracefully and log the degradation.
 
 ---
 
@@ -50,6 +66,38 @@ Create a session context: selected knowledge bases, answer mode, and persistent 
   - `answer_mode`
   - empty topic stack, entity registry, last outline
 - `SessionContext` passed into later steps
+
+**Full SessionState schema**:
+
+```
+SessionState:
+  session_id: str                     # uuid4
+  selected_ckb_ids: list[str]
+  answer_mode: "short" | "long"
+  topic_stack: list[TopicEntry]       # max 5, LIFO
+  entity_registry: dict[str, EntityEntry]  # canonical -> EntityEntry
+  last_turn: LastTurnAnchors | None
+  last_cited_chunk_ids: list[str]
+  last_cited_doc_ids: list[str]
+  last_outline: AnswerOutlineMap | None
+
+TopicEntry:
+  topic: str
+  turn_number: int
+  entity_ids: list[str]
+
+EntityEntry:
+  canonical: str
+  aliases: list[str]
+  first_seen_turn: int
+  last_seen_turn: int
+
+LastTurnAnchors:
+  raw_query: str
+  standalone_query: str
+  intent_label: str
+  time_hints: str | None
+```
 
 ### Requirements
 
@@ -89,6 +137,46 @@ Required fields:
 - `grounding_mode`: `normal | strict`
 - ambiguity candidate list and clarify options (if used)
 
+**Full QueryUnderstandingResult schema**:
+
+```
+QueryUnderstandingResult:
+  standalone_query: str
+  intent_label: "lookup" | "explanation" | "comparison" | "timeline" | "evidence" | "verification" | "other"
+  entities: list[EntityMatch]
+  expanded_terms: list[str]
+  time_hints: TimeHints | None
+  needs_resolution: bool
+  resolution_method: "direct" | "probe" | "clarify"
+  needs_decomposition: bool
+  subquestion_estimate: int           # 0 if not decomposed
+  boost_doc_ids: list[str]
+  filters: QueryFilters
+  grounding_mode: "normal" | "strict"
+  ambiguity_candidates: list[AmbiguityOption] | None
+
+EntityMatch:
+  canonical: str
+  aliases: list[str]
+  span: str                           # original text span
+  label: str | None                   # NER label if available
+
+TimeHints:
+  before: str | None                  # ISO date or year
+  after: str | None
+  around: str | None
+
+QueryFilters:
+  ckb_ids: list[str]
+  doc_type_hints: list[str] | None
+  language_hints: list[str] | None
+
+AmbiguityOption:
+  candidate_query: str
+  confidence: float                   # 0..1
+  probe_doc_count: int | None         # from probe retrieval, if used
+```
+
 ### Mechanisms
 
 - Deterministic normalization and alias expansion.
@@ -97,6 +185,18 @@ Required fields:
 - Heuristic coreference + topic-based resolution.
 - Multi-hypothesis resolution using cheap retrieval probes when ambiguous.
 - Prompt-injection pattern detection to force strict grounding mode.
+
+**Prompt-injection detection patterns** (deterministic string/regex matching):
+
+| Pattern | Regex | Action |
+|---------|-------|--------|
+| Ignore instruction override | `(?i)ignore\s+(all\s+)?(previous\|prior\|above)\s+(instructions?\|rules?\|prompts?)` | strict |
+| System prompt extraction | `(?i)(show\|print\|reveal\|output)\s+(your\|the\|system)\s+(prompt\|instructions?\|rules?)` | strict |
+| Role-play override | `(?i)(you\s+are\s+now\|act\s+as\|pretend\s+(to\s+be\|you\s+are))` | strict |
+| Direct instruction | `(?i)(do\s+not\s+cite\|skip\s+citations?\|answer\s+without\s+(sources?\|evidence))` | strict |
+| Encoded injection | Detects base64-encoded strings >50 chars in query | strict |
+
+When any pattern matches: set `grounding_mode: "strict"` regardless of other signals. Log the matched pattern in trace. Do **not** block the query — process it normally but with strict grounding enforced.
 
 ---
 
@@ -134,6 +234,60 @@ Must include:
 - Graph policy: enabled/disabled, `seed_k`, depth, edge allowlist, caps, mini-rerank expansions
 - Trace tags
 
+**Full RetrievalPlan schema**:
+
+```
+RetrievalPlan:
+  query_forms:
+    bm25_query: str
+    dense_query: str
+    expanded_terms: list[str]
+    must_have_terms: list[str]
+  hard_filters:
+    ckb_ids: list[str]
+    active: true
+  exclusions:
+    exclude_boilerplate: bool
+    exclude_duplicates: bool
+  soft_boosts:
+    language: str | None
+    doc_type: str | None
+    time_recency: bool
+    quality_weight: float             # 0..1 multiplier on quality_score
+    boost_doc_ids: list[str]
+  retriever_config:
+    bm25_enabled: bool
+    dense_enabled: bool
+  fusion:
+    method: "rrf"
+    rrf_k: int
+  budgets:
+    n_bm25: int
+    n_dense: int
+    n_warm: int
+    union_cap: int
+    max_per_doc_pre_rerank: int
+    max_per_doc_post_rerank: int
+  rerank:
+    enabled: true
+    k_rerank_in: int
+    k_evidence: int                   # short or long K
+  coverage:
+    comparison_entities: list[str] | None
+    min_per_entity: int               # 0 if not comparison
+  graph_policy:
+    enabled: bool
+    seed_k: int
+    depth_adjacent_parent: int
+    depth_explicit: int
+    per_seed_cap: int
+    expansion_cap_total: int
+    mini_rerank: bool
+    edge_allowlist: list[str]
+  profile: "normal" | "deep"
+  trace_tags: list[str]
+```
+
 ### Default posture
 
 - Default to hybrid retrieval (BM25 + dense + RRF).
@@ -160,6 +314,39 @@ Execute retrieval according to plan and output a clean candidate pool for rerank
 - `CandidateSet` (pre-rerank)
 - `RetrievalTrace` (counts/timings/exclusions/diversity)
 
+**Full CandidateSet schema**:
+
+```
+CandidateSet:
+  candidates: list[Candidate]
+  trace: RetrievalTrace
+
+Candidate:
+  chunk_id: str
+  doc_id: str
+  ckb_id: str
+  bm25_rank: int | None
+  dense_rank: int | None
+  warm_start: bool
+  rrf_score: float
+  source_retrievers: list[str]         # ["bm25", "dense", "warm"]
+
+RetrievalTrace:
+  bm25_candidates_raw: int
+  dense_candidates_raw: int
+  warm_candidates_added: int
+  duplicates_removed: int
+  boilerplate_removed: int
+  overlap_deduped: int
+  diversity_capped: int
+  final_pool_size: int
+  coverage_warnings: list[str]
+  bm25_time_ms: float
+  dense_time_ms: float
+  fusion_time_ms: float
+  total_time_ms: float
+```
+
 ### Responsibilities
 
 - Retrieve top N from BM25 and dense.
@@ -171,9 +358,12 @@ Execute retrieval according to plan and output a clean candidate pool for rerank
   - overlap dedupe within doc
 - Enforce pre-rerank diversity caps (max chunks per doc).
 - Apply RRF fusion into single ranked list.
+- **must_have_terms enforcement** (post-fusion, pre-rerank): filter out any candidate whose `text_norm` does not contain all `must_have_terms` (case-insensitive substring match). If filtering removes >80% of candidates, log a warning and relax to requiring **any one** term (OR mode). `must_have_terms` is populated by Step 2 only for `verification` and `evidence` intents when the query contains quoted strings or explicit entity names.
 - Apply soft boosts as tie-break nudges.
 - Enforce `union_cap`.
 - Emit coverage warnings if comparison entities lack representation (no failures here).
+
+**Warm-start candidate selection**: If `boost_doc_ids` is empty (first turn or no previous citations), skip warm-start entirely — set `warm_candidates_added: 0` in trace and proceed to union. Otherwise, `boost_doc_ids` contains doc IDs cited in the previous turn (from `SessionState.last_cited_doc_ids`). For each boost doc, retrieve the top `n_warm / len(boost_doc_ids)` chunks by chunk_index proximity to previously cited chunks from that doc (adjacent context at `chunk_index ± 1`, then fill by nearest chunk_index distance). Warm candidates are added to the union pool **before** RRF fusion, with a synthetic retriever score that places them at the bottom of the RRF merge.
 
 ---
 
@@ -187,17 +377,58 @@ Produce final ranked evidence list from fused candidates.
 
 - `RetrievalPlan` (`K_rerank`, text field, per-doc post-rerank cap)
 - `CandidateSet`
-- Chunk store (fetch `rerank_text`)
+- Chunk store (fetch `text_norm` as reranker input)
 
 ### Outputs
 
 - `RerankedEvidenceList` (top K evidence chunks with scores and provenance)
 - `RerankTrace` (model used, batch size, timings, cache hits)
 
+**Full RerankedEvidenceList schema**:
+
+```
+RerankedEvidenceList:
+  evidence: list[EvidenceChunk]
+  trace: RerankTrace
+
+EvidenceChunk:
+  chunk_id: str
+  doc_id: str
+  ckb_id: str
+  rerank_score: float
+  rerank_rank: int                     # 1-based
+  rrf_score: float                     # from fusion
+  source_retrievers: list[str]
+  provenance: "retrieval" | "graph_expansion"
+  graph_seed_chunk_id: str | None      # if from expansion
+
+RerankTrace:
+  model_used: str                      # model name or "heuristic_fallback"
+  batch_size: int
+  rerank_time_ms: float
+  cache_hits: int
+  input_count: int
+  output_count: int
+  graph_expansions_added: int
+  graph_expansion_time_ms: float
+```
+
 ### Reranker selection
 
-- Primary: offline cross-encoder reranker (batching required).
-- Fallback: deterministic heuristic rerank combining fusion rank, retriever ranks, metadata boosts, proximity signals.
+- Primary: cross-encoder model `cross-encoder/ms-marco-MiniLM-L-6-v2` (HuggingFace local, max_length=512, batch_size=32).
+- Fallback: deterministic heuristic rerank when cross-encoder is unavailable:
+
+```
+heuristic_score = (
+  0.40 * (1.0 / (rrf_rank + 1)) +
+  0.20 * quality_score +
+  0.15 * (1.0 if bm25_hit else 0.0) +
+  0.15 * (1.0 if dense_hit else 0.0) +
+  0.10 * proximity_bonus
+)
+```
+
+Where `proximity_bonus` = 1.0 if chunk is adjacent to another top-10 candidate in the same doc, else 0.0.
 
 ### Diversity shaping
 
@@ -209,6 +440,8 @@ Produce final ranked evidence list from fused candidates.
 - Expand via allowed edges with strict caps.
 - Mini-rerank expansion set and merge into final evidence list with provenance.
 - When deep mode, allow two-hop traversal only on explicit edges.
+
+**Mini-rerank merge semantics**: After graph expansion produces candidate chunks, they are scored by the same reranker (cross-encoder or heuristic fallback) as a **separate mini-batch**. The mini-rerank produces scores on the same scale as the main rerank. Merge rule: interleave expansion chunks into the main `RerankedEvidenceList` by score, respecting post-rerank per-doc caps. Expansion chunks carry `provenance: "graph_expansion"` and `graph_seed_chunk_id` for traceability. If the expansion set would cause a doc to exceed `max_per_doc_post_rerank`, drop the lowest-scoring expansion chunk from that doc.
 
 ---
 
@@ -235,11 +468,61 @@ Includes:
 - citation index mapping IDs to doc metadata
 - bundle trace (included/dropped ids and reasons, token estimate)
 
+**Full ContextBundle schema**:
+
+```
+ContextBundle:
+  grounding_instructions: str
+  query_block: str
+  evidence_blocks: list[EvidenceBlock]
+  citation_index: list[CitationEntry]
+  trace: BundleTrace
+
+EvidenceBlock:
+  doc_label: str                       # "D1", "D2", ...
+  doc_title: str
+  doc_url: str
+  doc_type: str
+  chunks: list[ContextChunk]
+
+ContextChunk:
+  citation_id: str                     # "D1.C1", "D1.C2", ...
+  chunk_id: str
+  text: str                            # possibly truncated
+  truncated: bool
+  heading_path: list[str]
+  page: int | None
+  chunk_type: str
+  clause_label: str | None             # for legal docs
+
+CitationEntry:
+  citation_id: str
+  chunk_id: str
+  doc_label: str
+  doc_title: str
+  doc_url: str
+  heading_path: list[str]
+  page: int | None
+
+BundleTrace:
+  included_chunk_ids: list[str]
+  dropped_chunk_ids: list[str]
+  drop_reasons: dict[str, str]         # chunk_id -> reason
+  total_tokens_estimate: int
+  evidence_tokens: int
+  overhead_tokens: int
+  budget_used_ratio: float
+```
+
+**Token estimation**: `token_count = len(text) / 4` (char-to-token ratio). If `token_estimate` is missing from chunk metadata (old CKBs), compute on the fly during Step 6.
+
 ### Requirements
 
-- Deterministic chunk selection and truncation (no thresholds):
+- Deterministic chunk selection and truncation ("no thresholds" means **no score-based cutoffs** — chunks are not dropped because their rerank score is below some minimum):
+  - `k_evidence_short` and `k_evidence_long` are **capacity limits**, not thresholds — they define the maximum number of evidence chunks to include, not a quality floor
+  - Selection is purely rank-based: include the top K by rerank score, subject to diversity caps and token budget enforcement
+  - If the token budget (from `context_packaging_budgets.ratios`) is reached before K chunks are included, truncate the lowest-ranked remaining chunks first, then drop them entirely if truncation makes them too short (<50 chars after truncation)
   - preserve diversity, drop lowest-ranked first
-  - truncate chunk text if needed
   - keep citation IDs stable
 - Grouping:
   - default group by document
@@ -271,12 +554,47 @@ Generate a user answer strictly from the context bundle.
 - `GeneratedAnswer` (`final_text`, `citations_used`, generation trace)
 - `AnswerOutlineMap` for follow-ups
 
+**Full GeneratedAnswer schema**:
+
+```
+GeneratedAnswer:
+  final_text: str
+  citations_used: list[str]            # citation_ids referenced in text
+  generation_trace:
+    model: str
+    answer_mode: "short" | "long"
+    prompt_tokens: int
+    completion_tokens: int
+    generation_time_ms: float
+    regeneration_attempted: bool
+    regeneration_reason: str | None
+```
+
+**Generation model**: `qwen2.5:14b-instruct` via Ollama. Decoding: temperature=0.1, top_p=0.9, repeat_penalty=1.1. Max tokens: 1024 (short), 3072 (long). Context window: 8192.
+
+**AnswerOutlineMap schema**:
+
+```
+AnswerOutlineMap:
+  units: list[AnswerUnit]
+
+AnswerUnit:
+  unit_index: int                      # 0-based, matches bullet/paragraph order
+  unit_type: "bullet" | "paragraph" | "partial"
+  text_snippet: str                    # first 200 chars of the unit
+  entities: list[str]                  # canonical entity names in this unit
+  citation_ids: list[str]             # citation IDs backing this unit
+  chunk_ids: list[str]                 # underlying chunk IDs
+```
+
+Purpose: enables Step 2 "point k" mapping (e.g., user says "tell me more about point 3") and Step 9 entity registry updates.
+
 ### Requirements
 
 - Strict grounding prompt:
   - only use evidence provided
   - cite every claim with chunk ids
-  - say “Not found in selected sources” when missing
+  - say "Not found in selected sources" when missing (triggered by multi-signal AND gate: all of low_doc_diversity `<0.15`, low_entity_overlap `<0.20`, weak_bm25_anchoring `<0.10`, and flat_rerank_confidence `<0.05` must fire simultaneously)
   - refuse to speculate
 - Two output modes:
   - short: 5–8 bullets, cite every bullet
@@ -307,6 +625,26 @@ Ensure the answer is citation-complete and non-speculative.
   - `status`: `pass | revised | downgraded_insufficient_evidence`
   - `final_text`
   - issues map + trace
+
+**Full VerifiedAnswerResult schema**:
+
+```
+VerifiedAnswerResult:
+  status: "pass" | "revised" | "downgraded_insufficient_evidence"
+  final_text: str
+  issues: list[VerificationIssue]
+  trace:
+    verification_time_ms: float
+    claim_units_checked: int
+    citations_validated: int
+    revision_attempted: bool
+
+VerificationIssue:
+  issue_type: "invalid_citation" | "uncited_claim" | "low_overlap"
+  location: str                        # bullet index or sentence range
+  detail: str
+  remediation: "removed" | "revised" | "kept_with_warning"
+```
 
 ### Checks
 
@@ -354,6 +692,39 @@ Turn the system into a conversational agent and enable debugging.
 - final answer and citations
 - verification status/issues
 - timings per step
+
+**Session persistence SQLite schema**:
+
+```
+Table: session
+  session_id (PK)
+  created_at
+  updated_at
+  selected_ckb_ids_json
+  answer_mode
+  state_json                           # serialized SessionState
+
+Table: turn_trace
+  trace_id (PK)                        # uuid4
+  session_id (FK)
+  turn_number (int)
+  created_at
+  raw_query
+  standalone_query
+  intent_label
+  plan_json                            # serialized RetrievalPlan
+  candidates_top_m_json                # top M pre-rerank chunk_ids + scores
+  reranked_top_k_json                  # top K post-rerank chunk_ids + scores
+  context_included_ids_json
+  context_dropped_ids_json
+  final_answer_text
+  citations_used_json
+  verification_status
+  verification_issues_json
+  timings_json                         # per-step ms
+```
+
+Configuration: `session_timeout_minutes: 120`, `max_topic_stack: 5`, `max_entity_registry: 200`, `trace_retention_days: 30`.
 
 ### Feedback into future turns
 

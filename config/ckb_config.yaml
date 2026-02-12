@@ -124,6 +124,54 @@ ckb_config_yaml_defaults:
     index:
       active_filter_required: true
       delete_old_doc_points: true
+    spa_detection:
+      text_min: 200
+    quality:
+      ok_threshold: 0.55
+      weights:
+        w_len: 0.15
+        w_alpha: 0.20
+        w_boiler: 0.15
+        w_repeat: 0.15
+        w_struct: 0.15
+        w_parse: 0.20
+      feature_normalization:
+        f_len_cap_chars: 50000
+        f_alpha_floor: 0.30
+        f_struct_richness_cap: 20
+      parser_confidence_map:
+        grobid: 0.95
+        unstructured: 0.70
+        trafilatura: 0.50
+        pymupdf: 0.60
+        pdfplumber: 0.55
+        rendered_bonus: 0.10
+    readiness:
+      min_chunks: 1
+    embedding:
+      model_id: "snowflake-arctic-embed:l"
+      dim: 1024
+    bm25:
+      algorithm: "okapi_bm25"
+      library: "rank_bm25"
+      k1: 1.5
+      b: 0.75
+    spacy:
+      model: "en_core_web_sm"
+    optional_services:
+      grobid:
+        enabled: true
+        endpoint: "http://localhost:8070"
+        timeout_s: 30
+      playwright:
+        enabled: true
+      lexnlp:
+        enabled: true
+    chunk_storage:
+      inline_max_chars: 10000
+    token_estimation:
+      method: "char_ratio"
+      chars_per_token: 4
 
 phase_1_workflow_wiring:
   steps:

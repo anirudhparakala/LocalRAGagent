@@ -172,7 +172,7 @@ Fetching:
 
 - httpx (basic fetch, retries, caching)
 
-- Playwright (rendered fetch fallback)
+- Playwright (rendered fetch fallback). Optional: if not installed, skip rendered fetch steps and log `playwright_available: false`.
 
 Parsing and structure:
 
@@ -184,11 +184,11 @@ Parsing and structure:
 
 - pdfplumber (table/layout helper for PDFs)
 
-- GROBID (scientific papers: sections and citations)
+- GROBID (scientific papers: sections and citations). Optional: if GROBID service is not reachable, skip GROBID steps and log `grobid_available: false`. Config: `optional_services.grobid.endpoint` (default `http://localhost:8070`).
 
-- LexNLP (legal citations and legal signals)
+- LexNLP (legal citations and legal signals). Optional: if LexNLP fails to import, skip legal citation extraction and log `lexnlp_available: false`.
 
-- spaCy (rule-based token matching for references and patterns)
+- spaCy (rule-based token matching for references and patterns). Model: `en_core_web_sm` (configurable via `runtime.spacy.model`).
 
 Storage:
 
@@ -196,11 +196,11 @@ Storage:
 
 - Qdrant local (vector store with payload filtering)
 
-- BM25 implementation (in-process, persisted artifacts)
+- BM25 implementation (in-process, persisted artifacts). Library: `rank_bm25` (Okapi BM25, k1=1.5, b=0.75). Configurable via `runtime.bm25`.
 
 Embeddings:
 
-- Ollama embeddings endpoint with a dedicated embedding model
+- Ollama embeddings endpoint with a dedicated embedding model. Default model: `snowflake-arctic-embed:l` (1024 dim). Configurable via `runtime.embedding.model_id` and `runtime.embedding.dim`.
 
 Graph:
 
@@ -388,15 +388,19 @@ Table: chunk
 
 - end_offset (nullable)
 
-- text_raw_path (or inline)
+- text_raw (TEXT, nullable)          # inline text for chunks under inline_max_chars
 
-- text_norm_path (or inline)
+- text_norm (TEXT, nullable)         # inline normalized text
+
+- text_raw_path (TEXT, nullable)     # file path for large chunks (exclusive with text_raw)
+
+- text_norm_path (TEXT, nullable)    # file path for large chunks (exclusive with text_norm)
 
 - duplicate_of_chunk_id (nullable) # near-duplicate clustering
 
 - boilerplate_flag (bool)
 
-- metadata_json (includes quality, anchors, table ids, cue tags, etc.)
+- metadata_json (includes quality, anchors, table ids, cue tags, etc.). Denormalized fields: `doc_quality_score` (float), `doc_quality_tier` (string), `token_estimate` (int). Updated when a new doc version is created (old chunks become inactive, new chunks get the new score).
 
 Table: edge
 
@@ -484,6 +488,46 @@ Table: metrics_source (recommended)
 
 - failure_reason
 
+### 3.3 ID generation schemes
+
+All IDs are deterministic where possible to support reproducibility.
+
+- **ckb_id**: `ckb_{uuid4_hex8}` (e.g., `ckb_a1b2c3d4`). Generated at CKB creation. Immutable.
+- **ingest_run_id**: `run_{uuid4_hex8}`. Generated at ingest start.
+- **source_id**: `src_{sha256(canonical_url)[:12]}`. Deterministic from canonical URL. If canonical_url is not yet known (pre-fetch), use `sha256(url_original)[:12]`. On redirect resolution, if canonical differs, create a new source_id and mark the old one as a redirect alias.
+- **doc_id**: `doc_{source_id_suffix}_{version:03d}` (e.g., `doc_a1b2c3d4e5f6_001`). Deterministic from source + version. Version starts at 1.
+- **chunk_id**: `chk_{doc_id_suffix}_{chunk_index:04d}` (e.g., `chk_a1b2c3d4e5f6_001_0001`). Deterministic from doc_id + chunk_index. chunk_index is 0-based, assigned after chunk integrity validation (post-repair ordering).
+- **edge_id**: `edg_{uuid4_hex8}`. Non-deterministic; edges are identified by `(from_chunk_id, to_chunk_id, edge_type)` for dedup.
+- **Qdrant point id**: `uuid5(NAMESPACE_CKB, chunk_id)` to produce a stable UUID from the chunk_id string. `NAMESPACE_CKB = UUID("a1b2c3d4-e5f6-7890-abcd-ef1234567890")` — fixed code constant, never changes.
+
+**Suffix convention**: `{x_id}_suffix` means the portion of the ID after the type prefix and underscore. Specifically:
+- `source_id = src_a1b2c3d4e5f6` → `source_id_suffix = a1b2c3d4e5f6`
+- `doc_id = doc_a1b2c3d4e5f6_001` → `doc_id_suffix = a1b2c3d4e5f6_001`
+
+Examples with full chain:
+- source_id: `src_a1b2c3d4e5f6`
+- doc_id: `doc_a1b2c3d4e5f6_001` (source suffix + version)
+- chunk_id: `chk_a1b2c3d4e5f6_001_0042` (doc suffix + chunk index)
+
+### 3.4 Manifest schema
+
+File: `ckb/{ckb_id}/manifest/manifest_{ingest_run_id}.json`
+
+Required fields:
+
+- `manifest_version` (string, e.g. `"1.0"`)
+- `ckb_id`, `ingest_run_id`, `created_at` (ISO8601)
+- `config_version` (string, e.g. `"phase1_v1"`)
+- `resolved_config` (full ckb_config snapshot used for this run)
+- `embedding.model_id`, `embedding.dim`
+- `qdrant.collection_name` (e.g. `chunks_snowflake-arctic-embed-l_1024_v1`)
+- `bm25.algorithm`, `bm25.index_path`, `bm25.docmap_path`
+- `stats`: `total_sources`, `ok_count`, `degraded_count`, `failed_count`, `duplicate_count`, `total_chunks_indexed`, `total_chunks_skipped_dedup`, `total_chunks_skipped_boilerplate`
+
+### 3.5 Chunk text storage
+
+Chunk text is stored **inline** for chunks under `runtime.chunk_storage.inline_max_chars` (default 10,000 chars), using `text_raw` and `text_norm` TEXT columns in the chunk table. For larger chunks, use `text_raw_path` and `text_norm_path` file references. Reader logic: if `text_raw` is not null, use it; else read from `text_raw_path`.
+
 ---
 
 ## 4. Canonicalization, dedup, and versioning
@@ -502,6 +546,14 @@ Table: metrics_source (recommended)
 
 ### 4.2 Content dedup (within a CKB)
 
+Source identity semantics:
+
+- `source_id` is unique per `(canonical_url, ckb_id)`. Not per ingest run.
+- When a URL is re-submitted in a later ingest run: look up existing source by `canonical_url` within the same `ckb_id`. If found and `content_hash` matches, mark as duplicate (no new source row). If found and `content_hash` differs, reuse the same `source_id`, update its `ingest_run_id`, create a new doc version. If not found, create a new source row.
+- `duplicate_of_source_id` refers to cross-URL dedup (different URLs, same content), not same-URL re-ingestion.
+
+Content hash dedup:
+
 - Compute content_hash over raw bytes (basic or rendered, whichever used)
 
 - If identical hash already exists:
@@ -515,6 +567,8 @@ Table: metrics_source (recommended)
 ### 4.3 Content updates (same URL, changed content)
 
 - Detect change via etag/last_modified and content_hash
+
+- **Clarification**: If etag/last_modified changed but content_hash is identical: **no-op**. Log as "unchanged content" in metrics. Do not create a new version. content_hash is the authoritative change signal. HTTP headers are used only as an optimization to skip re-downloading when etag matches.
 
 - Create new doc version:
 
@@ -583,6 +637,8 @@ Routes:
 
 ### 6.2 SPA and "empty shell" detection (HTML)
 
+**Clarification**: SPA detection is **step 1 of the HTML rescue ladder** (§7.1), not a separate mechanism. The rendered fetch is triggered **once** when SPA heuristics fire or when basic fetch text is below TEXT_MIN. No double rendering occurs.
+
 Trigger rendered fetch if:
 
 - extracted main text length is below TEXT_MIN
@@ -611,11 +667,15 @@ doc_type signals:
 
 ### 7.1 HTML rescue ladder (bounded)
 
-basic fetch + Unstructured
-basic fetch + trafilatura
-rendered fetch (Playwright) + Unstructured
-rendered fetch + trafilatura
-Stop when minimal viability passes. If time budget hit but viability passes, accept best output as DEGRADED.
+The rescue ladder proceeds as ordered steps. Stop when minimal viability passes. If time budget hit but viability passes, accept best output as DEGRADED.
+
+1. basic fetch + Unstructured → check viability
+2. basic fetch + trafilatura → check viability (only if step 1 failed viability)
+3. If steps 1–2 produced text below TEXT_MIN OR SPA heuristics triggered (§6.2): rendered fetch (Playwright)
+4. rendered fetch + Unstructured → check viability
+5. rendered fetch + trafilatura → check viability (only if step 4 failed viability)
+
+The rendered fetch is triggered **once**. No double rendering.
 
 ### 7.2 PDF rescue ladder (bounded)
 
@@ -650,6 +710,38 @@ Fields:
 - bbox (optional for PDF)
 
 - source_anchor (min info for citations)
+
+**Full JSON schema**:
+
+```json
+{
+  "element_index": 0,
+  "element_type": "paragraph",
+  "text": "string, required",
+  "heading_path": ["Section 1", "Subsection 1.1"],
+  "page": null,
+  "bbox": null,
+  "source_anchor": {
+    "url_final": "string",
+    "title": "string or null",
+    "heading_path": ["..."],
+    "page": null,
+    "element_index": 0,
+    "start_offset": null,
+    "end_offset": null
+  }
+}
+```
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| element_index | int >= 0 | yes | Sequential within doc, 0-based |
+| element_type | enum string | yes | title, heading, paragraph, list_item, table, table_row, code |
+| text | string | yes | Non-empty after normalization |
+| heading_path | string[] | yes | Empty array if no heading context |
+| page | int >= 1 or null | no | PDF only |
+| bbox | [x0, y0, x1, y1] or null | no | PDF only, float coordinates |
+| source_anchor | object | yes | Citation anchor (see sub-fields above) |
 
 Persist:
 
@@ -697,35 +789,37 @@ quality_tier:
 
 quality_score in [0,1]:
 
-Compute deterministic features (example set):
+Compute deterministic features:
 
-- f_len: normalized text length
+- f_len: `min(text_norm_length / f_len_cap_chars, 1.0)` where f_len_cap_chars = 50000
 
-- f_alpha: alphabetic ratio
+- f_alpha: `min(alpha_ratio / 1.0, 1.0)` (already a ratio)
 
-- f_boiler: 1 - boilerplate estimate
+- f_boiler: `1.0 - boilerplate_paragraph_ratio`
 
-- f_repeat: 1 - repetition score (headers/footers)
+- f_repeat: `1.0 - repeated_header_footer_ratio`
 
-- f_struct: structural richness (elements count distribution)
+- f_struct: `min(distinct_element_types / f_struct_richness_cap, 1.0)` where f_struct_richness_cap = 20
 
-- f_parse_conf: parser confidence proxy (grobid > unstructured > trafilatura; rendered fetch can increase)
+- f_parse_conf: lookup from parser_confidence_map + rendered_bonus if rendered fetch used
 
-Example scoring:
+Parser confidence map: grobid=0.95, unstructured=0.70, pymupdf=0.60, pdfplumber=0.55, trafilatura=0.50. rendered_bonus=0.10.
+
+Scoring (weights sum to 1.0, all features normalized to [0, 1]):
 
 quality_score = clamp01(
 
-w_len*f_len +
+0.15*f_len +
 
-w_alpha*f_alpha +
+0.20*f_alpha +
 
-w_boiler*f_boiler +
+0.15*f_boiler +
 
-w_repeat*f_repeat +
+0.15*f_repeat +
 
-w_struct*f_struct +
+0.15*f_struct +
 
-w_parse*f_parse_conf
+0.20*f_parse_conf
 
 )
 
@@ -790,6 +884,16 @@ Persist:
 - preserve clause numbering
 
 - Keep minimal overlap only when needed for coherence; do not intentionally duplicate content.
+
+**Overlap policy (`overlap_policy: "minimal"`)**: operates as a single-pass mechanism with post-hoc repair:
+
+1. **First pass (Chunker §11)**: Chunk without overlap. Set `overlap_tokens: 0` for all boundaries.
+2. **Validator pass (§12)**: Run chunk integrity checks. When a repair merges or re-splits chunks, the validator may insert overlap at the new boundary (up to `overlap_tokens` from config) **only** when:
+   - A sentence was split across chunks and the repair cannot cleanly re-split at a better boundary.
+   - A list header was separated from its items and merging would exceed `max_tokens`.
+3. The validator does **not** trigger a full re-chunk. It performs local repairs (merge/split adjacent chunks) with optional overlap insertion at repaired boundaries.
+
+The `overlap_policy: "minimal"` setting means: "do not add overlap by default; only add it as a repair action." This is the only supported mode in Phase 1.
 
 ### 11.3 Citation anchors
 
@@ -949,6 +1053,10 @@ Chunk metadata:
 
 - Store embedding_model_id and dim in manifest
 
+- During indexing, copy `doc.quality_score` and `doc.quality_tier` into `chunk.metadata_json` as `doc_quality_score` and `doc_quality_tier`. Also store `token_estimate`. This denormalization eliminates the chunk→doc join during Phase 2 reranking.
+
+- token_estimate computation: `token_estimate = len(text_norm) // chars_per_token`, where `chars_per_token` is from `runtime.token_estimation.chars_per_token` (default 4). Uses `text_norm` length because text_norm is the field used for embedding, BM25, and reranking.
+
 ### 16.2 Qdrant local (single collection, payload filtering)
 
 Collection name pattern:
@@ -957,11 +1065,13 @@ Collection name pattern:
 
 Point:
 
-- id = chunk_id
+- id = uuid5(NAMESPACE_CKB, chunk_id)   # stable UUID derived from chunk_id
 
 - vector = embedding
 
 - payload includes:
+
+- chunk_id
 
 - ckb_id
 
@@ -970,6 +1080,8 @@ Point:
 - source_id
 
 - doc_version
+
+- chunk_index
 
 - active (true)
 
@@ -1021,7 +1133,7 @@ Edges:
 
 - parent: heading chunk/node -> child chunks in that heading scope
 
-Extend “graph build” to extract + store explicit edges:
+Extend "graph build" to extract + store explicit edges:
 
 HTML/wiki/markdown hyperlinks
 legal section refs (Section/Article/§ patterns)
@@ -1033,6 +1145,8 @@ Set:
 - confidence=1.0
 
 - provenance="structure"
+
+- edge_type="references" (not adjacent/parent)
 
 ### 17.2 Explicit edges (high precision)
 
@@ -1054,11 +1168,15 @@ Edge types:
 
 - cites
 
+Provenance: `spacy_matcher`, `grobid`, or `lexnlp` (depending on source).
+
 confidence:
 
 - high (e.g., 0.9 to 1.0) when directly extracted
 
 If target cannot be resolved to a chunk, store to_external_ref.
+
+**Edge dedup rule**: Unique constraint on `(from_chunk_id, to_chunk_id, edge_type)`. If both structure (§17.1) and explicit extraction (§17.2) produce the same edge, keep the one with higher confidence. If equal, keep the structure-provenance edge.
 
 ### 17.3 Suggested edges (optional but supported, capped)
 
@@ -1141,6 +1259,27 @@ Persist:
 - quality_tier, quality_score
 
 - failure_reason (taxonomy)
+
+**Failure taxonomy** — categories for `source.error_reason` and `metrics_source.failure_reason`:
+
+| Category | Description |
+|----------|-------------|
+| `fetch_timeout` | Fetch exceeded timeout |
+| `fetch_http_error` | Non-2xx HTTP status |
+| `fetch_connection_error` | DNS/TCP/TLS failure |
+| `fetch_too_large` | Response exceeds MAX_DOWNLOAD_MB |
+| `fetch_blocked_scheme` | Unsafe URL scheme (file://, etc.) |
+| `render_timeout` | Playwright rendering exceeded timeout |
+| `render_crash` | Playwright process error |
+| `parse_timeout` | Parse exceeded budget |
+| `parse_error` | Parser threw unrecoverable exception |
+| `viability_failed` | Text below VIABLE_MIN_CHARS or ALPHA_MIN_RATIO after full rescue ladder |
+| `ocr_timeout` | OCR exceeded budget |
+| `ocr_error` | Tesseract process error |
+| `embed_error` | Ollama embedding call failed |
+| `qdrant_error` | Qdrant upsert failed |
+| `budget_exhausted` | Per-source total budget exceeded |
+| `unknown` | Uncategorized exception |
 
 ### 18.2 Ingest-run aggregates
 
@@ -1258,22 +1397,22 @@ A CKB is "ready" if:
 
 ---
 
-## 23. Config constants (placeholders to define)
+## 23. Config constants
 
-- TEXT_MIN, VIABLE_MIN_CHARS, ALPHA_MIN_RATIO
+All config constants referenced in this spec are defined in `ckb_config.yaml` under
+`ckb_config_yaml_defaults.runtime`. Key references:
 
-- OK_THRESHOLD
+- TEXT_MIN → `runtime.spa_detection.text_min` (200)
+- VIABLE_MIN_CHARS → `runtime.viability.viable_min_chars` (1000)
+- ALPHA_MIN_RATIO → `runtime.viability.alpha_min_ratio` (0.50)
+- OK_THRESHOLD → `runtime.quality.ok_threshold` (0.55)
+- Per-source time budgets → `runtime.budgets.*`
+- Concurrency limits → `runtime.concurrency.*`
+- Max chunk size targets → `runtime.chunking.*`
+- SimHash Hamming threshold → `runtime.dedup.hamming_threshold` (3)
+- BOILER_MIN_DOCS → `runtime.boilerplate.min_docs_floor` (5)
+- Max suggested edges → `runtime.graph.suggested_caps.*`
+- embedding_model_id, dim → `runtime.embedding.*`
+- MIN_CHUNKS → `runtime.readiness.min_chunks` (1)
 
-- per-source time budget (fetch, parse, OCR)
-
-- concurrency limits
-
-- max chunk size targets
-
-- SimHash Hamming threshold
-
-- BOILER_MIN_DOCS (or frequency threshold)
-
-- max suggested edges per chunk/doc/run
-
-- embedding_model_id, dim
+See ckb_config.yaml for the full resolved config with all defaults.

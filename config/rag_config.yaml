@@ -2,6 +2,29 @@ retrieval_profiles_v1:
   intent: "low latency + strong accuracy"
   note: "Two profiles: normal and deep. Deep changes recall/coverage, not adjacency depth."
 
+  models:
+    reranker:
+      primary:
+        type: "cross_encoder"
+        model_id: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+        source: "huggingface_local"
+        max_length: 512
+        batch_size: 32
+      fallback:
+        type: "heuristic"
+        description: "Deterministic scoring from fusion rank + metadata boosts"
+        formula: "0.40*(1/(rrf_rank+1)) + 0.20*quality_score + 0.15*bm25_hit + 0.15*dense_hit + 0.10*proximity_bonus"
+    generation:
+      model_id: "qwen2.5:14b-instruct"
+      source: "ollama"
+      decoding:
+        temperature: 0.1
+        top_p: 0.9
+        max_tokens_short: 1024
+        max_tokens_long: 3072
+        repeat_penalty: 1.1
+      context_window: 8192
+
   retrieval_and_fusion:
     mode: "hybrid"
     hybrid_components:
@@ -88,6 +111,23 @@ retrieval_profiles_v1:
         - "weak_lexical_anchoring_bm25_low_contribution"
         - "flat_rerank_confidence_top_not_separable"
       response_text: "Not found in selected sources"
+      signal_definitions:
+        low_doc_diversity_in_top_evidence:
+          description: "Top K evidence chunks come from too few distinct docs"
+          metric: "distinct_doc_count_in_top_k / k_evidence"
+          threshold: 0.15
+        low_entity_overlap_query_vs_evidence:
+          description: "Query entities not found in top evidence text"
+          metric: "matched_query_entities / total_query_entities"
+          threshold: 0.20
+        weak_lexical_anchoring_bm25_low_contribution:
+          description: "BM25 contributed very few candidates to final pool"
+          metric: "bm25_sourced_in_top_k / k_evidence"
+          threshold: 0.10
+        flat_rerank_confidence_top_not_separable:
+          description: "Top reranked score is not meaningfully above the rest"
+          metric: "(score_rank1 - score_rank_k) / score_rank1"
+          threshold: 0.05
     partial_answer:
       partial_answer_allowed: true
       behavior: "answer supported part with citations; label remainder as not found"
@@ -138,3 +178,18 @@ retrieval_profiles_v1:
       expansion_cap_total: 25
       explicit_depth: 2
       adjacent_parent_depth: 1
+
+  session:
+    storage: "sqlite"
+    table: "session"
+    turn_trace_table: "turn_trace"
+    max_topic_stack: 5
+    max_entity_registry: 200
+    session_timeout_minutes: 120
+    persist_turn_traces: true
+    trace_retention_days: 30
+
+  token_estimation:
+    method: "char_ratio"
+    chars_per_token: 4
+    fallback: "compute_on_fly"
