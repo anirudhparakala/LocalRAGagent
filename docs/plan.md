@@ -1,0 +1,557 @@
+# Implementation Plan — RAG System (Phase 1 + Phase 2)
+
+Spec refs: `docs/PHASE1_CKB_BUILD_SPEC.md`, `docs/PHASE2_RAG_BUILD_SPEC.md`
+Config refs: `config/ckb_config.yaml`, `config/rag_config.yaml`
+
+Strategy: **vertical slice first**. By CP-07 a single URL flows end-to-end from ingest through cited answer with verification. Remaining checkpoints harden, widen, and complete both phases.
+
+---
+
+## CP-01 — Project scaffolding, config loader, SQLite schema
+
+**Goal**: Runnable Python package with config loading and all SQLite tables created.
+
+**Files / modules touched**:
+- `pyproject.toml` (or `setup.py`) — project metadata, dependencies list
+- `src/rag/__init__.py` — package root
+- `src/rag/config.py` — YAML loader, returns typed config object from `ckb_config.yaml` + `rag_config.yaml`
+- `src/rag/db/schema.py` — SQLite DDL for all tables: `ckb`, `ingest_run`, `source`, `doc`, `chunk`, `edge`, `metrics_source`, `session`, `turn_trace`
+- `src/rag/db/connection.py` — connection factory, WAL mode, foreign keys on
+- `src/rag/models/ids.py` — ID generation functions per §3.3 (ckb_id, source_id, doc_id, chunk_id, edge_id, qdrant point uuid5, NAMESPACE_CKB constant)
+
+**Interfaces impacted**: `CKBConfig` (dataclass), `RAGConfig` (dataclass), `get_db()`, all ID generators.
+
+**Acceptance check**: `pytest tests/test_cp01.py` — loads both YAML configs, creates an in-memory SQLite DB, asserts all 9 tables exist with expected columns, generates one of each ID type and verifies format regex.
+
+**Commands**:
+```
+pip install -e ".[dev]"
+pytest tests/test_cp01.py -v
+```
+
+---
+
+## CP-02 — Basic fetch + URL canonicalization + content hash
+
+**Goal**: Fetch a single URL via httpx, canonicalize it, cache raw bytes, compute content_hash, persist source row.
+
+**Files / modules touched**:
+- `src/rag/ingest/fetcher.py` — `basic_fetch(url, config) -> FetchResult` using httpx with timeout/retries/max size from config
+- `src/rag/ingest/canonicalize.py` — strip tracking params, normalize scheme/host, extract domain
+- `src/rag/ingest/cache.py` — write `raw/{source_id}/basic_response.bin` + `headers.json`
+- `src/rag/models/fetch.py` — `FetchResult` dataclass (status_code, content_bytes, headers, url_final, content_hash, etag, last_modified)
+- `src/rag/db/ops_source.py` — insert/update source row with status transitions
+
+**Interfaces impacted**: `FetchResult`, `canonicalize_url()`, `basic_fetch()`, source DB ops.
+
+**Acceptance check**: `pytest tests/test_cp02.py` — fetches a known stable public URL (e.g., httpbin or a fixture HTML file served locally), asserts: source row in DB with status=`fetching`→`done`, raw file cached on disk, content_hash is sha256 hex, canonical_url strips utm params.
+
+**Commands**:
+```
+pytest tests/test_cp02.py -v
+```
+
+---
+
+## CP-03 — HTML parse + normalize + quality eval
+
+**Goal**: Parse fetched HTML into DocumentElement list, produce text_raw/text_norm, compute quality score and tier.
+
+**Files / modules touched**:
+- `src/rag/ingest/parse_html.py` — `parse_html(raw_bytes, config) -> list[DocumentElement]` using Unstructured; maps to DocumentElement schema (§8.1)
+- `src/rag/ingest/normalize.py` — Unicode NFKC, whitespace norm, produce text_raw + text_norm; persist to `parsed/{doc_id}/`
+- `src/rag/ingest/quality.py` — viability test (§9.1) + quality score formula (§9.2) with 6 features and weights from config; returns `QualityResult(score, tier, signals_dict)`
+- `src/rag/models/elements.py` — `DocumentElement` dataclass matching §8.1 JSON schema
+- `src/rag/ingest/doc_type.py` — deterministic doc_type labeling heuristics (§6.3)
+- `src/rag/db/ops_doc.py` — insert doc row
+
+**Interfaces impacted**: `DocumentElement`, `parse_html()`, `normalize_text()`, `evaluate_quality()`, `detect_doc_type()`, doc DB ops.
+
+**Acceptance check**: `pytest tests/test_cp03.py` — parses a fixture HTML file (checked into `tests/fixtures/`), asserts: ≥1 DocumentElement with valid fields, text_norm is NFKC-normalized, quality_score is float in [0,1], quality_tier is "ok" or "degraded", doc row persisted with correct fields.
+
+**Commands**:
+```
+pytest tests/test_cp03.py -v
+```
+
+---
+
+## CP-04 — Structure-aware chunking + chunk integrity validator
+
+**Goal**: Split DocumentElements into chunks with citation anchors, validate and repair boundaries, persist to SQLite.
+
+**Files / modules touched**:
+- `src/rag/ingest/chunker.py` — structure-aware chunking (§11): respects element boundaries, sentence splitting for oversized, no overlap in first pass; produces `ChunkRecord` list with chunk_type, heading_path, anchors, text_raw, text_norm
+- `src/rag/ingest/chunk_validator.py` — integrity checks (§12): sentence, list, definition, clause, table integrity; merge/split repairs; overlap insertion only at repaired boundaries; returns validator report
+- `src/rag/models/chunk.py` — `ChunkRecord` dataclass with all chunk table fields
+- `src/rag/db/ops_chunk.py` — bulk insert chunks, inline vs file-path storage (§3.5, inline_max_chars=10000)
+- `src/rag/ingest/token_estimate.py` — `estimate_tokens(text_norm, config) -> int` per §16.1
+
+**Interfaces impacted**: `chunk_document()`, `validate_chunks()`, `ChunkRecord`, chunk DB ops, `estimate_tokens()`.
+
+**Acceptance check**: `pytest tests/test_cp04.py` — chunks the fixture HTML from CP-03, asserts: all chunk_ids match format `chk_{suffix}_{index:04d}`, chunk_index is 0-based contiguous, every chunk has text_norm length between min_tokens*4 and max_tokens*4 (approximate), validator report logged, citation anchors present (url_final + heading_path), token_estimate > 0.
+
+**Commands**:
+```
+pytest tests/test_cp04.py -v
+```
+
+---
+
+## CP-05 — Embedding + Qdrant upsert + BM25 build
+
+**Goal**: Embed chunks via Ollama, upsert to Qdrant local, build BM25 index. Indexes are queryable.
+
+**Files / modules touched**:
+- `src/rag/index/embedder.py` — `embed_chunks(chunks, config) -> list[vector]` via Ollama API; batched; skips boilerplate/duplicate flagged chunks
+- `src/rag/index/qdrant_store.py` — create collection (name pattern §16.2), upsert points with full payload (17 fields), uuid5 point IDs
+- `src/rag/index/bm25_store.py` — build `rank_bm25` BM25Okapi index over chunk text_norm; persist index + docmap to `indexes/bm25/`
+- `src/rag/index/metadata_denorm.py` — copy doc quality_score/tier + token_estimate into chunk.metadata_json during indexing (§16.1)
+
+**Interfaces impacted**: `embed_chunks()`, `QdrantStore` (upsert, search, delete), `BM25Store` (build, query, persist/load), metadata denormalization.
+
+**Acceptance check**: `pytest tests/test_cp05.py` — requires Ollama running with `snowflake-arctic-embed:l` pulled and Qdrant local. Indexes chunks from CP-04 fixture, asserts: Qdrant collection exists with correct dim=1024, point count matches active non-dup chunks, a test dense query returns results, BM25 index file exists, a test BM25 query returns ranked chunk_ids, chunk.metadata_json contains `doc_quality_score` and `token_estimate`.
+
+**Commands**:
+```
+ollama pull snowflake-arctic-embed:l
+pytest tests/test_cp05.py -v
+```
+
+---
+
+## CP-06 [INTEGRATE] — Single-URL ingest end-to-end (Phase 1 minimal)
+
+**Goal**: Wire CP-01 through CP-05 into a single orchestrated ingest pipeline. One URL in → CKB with queryable indexes out.
+
+**Files / modules touched**:
+- `src/rag/ingest/orchestrator.py` — `run_ingest(ckb_id, urls, config) -> IngestResult`; creates ingest_run, iterates sources through fetch→parse→quality→chunk→validate→index; status transitions persisted per §5.3
+- `src/rag/ingest/pipeline.py` — `process_source(source_id, config) -> SourceResult`; single-source sequential pipeline
+- `src/rag/db/ops_ingest_run.py` — ingest_run row management
+- `src/rag/db/ops_metrics.py` — metrics_source row with per-stage timings
+
+**Interfaces impacted**: `run_ingest()`, `process_source()`, `IngestResult`, `SourceResult`, metrics DB ops.
+
+**Acceptance check**: `pytest tests/test_cp06_integrate.py` — ingests a single real URL (e.g., a Wikipedia page), asserts: CKB build_status="ready", ingest_run status="completed", source status="done", ≥1 doc with quality_tier in ("ok","degraded"), ≥1 chunk in SQLite, Qdrant point count > 0, BM25 index loadable, metrics_source row has non-zero fetch_time_ms and chunk_count. **This is the Phase 1 minimal viable CKB.**
+
+**Commands**:
+```
+pytest tests/test_cp06_integrate.py -v
+```
+
+---
+
+## CP-07 [INTEGRATE] — Vertical slice: query → cited answer → verification
+
+**Goal**: Wire a minimal Phase 2 path on top of the CKB from CP-06. Query understanding (minimal) → retrieval + RRF fusion → heuristic rerank → context packaging → generation → verification. End-to-end: question in, cited answer out.
+
+**Files / modules touched**:
+- `src/rag/query/session.py` — `create_session(ckb_ids, answer_mode) -> SessionState` (§Step 1); service availability checks (Qdrant, Ollama, BM25)
+- `src/rag/query/understanding.py` — `understand_query(raw_text, session) -> QueryUnderstandingResult`; minimal implementation: standalone_query = raw_text, intent = "lookup", entities = [], no NER/coreference yet; prompt-injection regex detection (5 patterns)
+- `src/rag/query/planner.py` — `build_retrieval_plan(qur, session, config) -> RetrievalPlan`; fills all schema fields from config defaults
+- `src/rag/query/retriever.py` — `retrieve_candidates(plan, bm25_store, qdrant_store) -> CandidateSet`; BM25 + dense retrieval, RRF fusion, exclusions, union_cap
+- `src/rag/query/reranker.py` — `rerank(plan, candidates, chunk_store) -> RerankedEvidenceList`; **heuristic fallback only** (cross-encoder interface defined but not wired); diversity cap
+- `src/rag/query/packager.py` — `package_context(evidence, plan, chunk_store, config) -> ContextBundle`; token budgeting, D1.C1 citation scheme, grounding instructions
+- `src/rag/query/generator.py` — `generate_answer(bundle, session, config) -> GeneratedAnswer`; Ollama call to `qwen2.5:14b-instruct` with strict grounding prompt; produces AnswerOutlineMap
+- `src/rag/query/verifier.py` — `verify_answer(answer, bundle) -> VerifiedAnswerResult`; citation ID validity, coverage check, anti-laundering overlap; one regeneration attempt on failure
+- `src/rag/models/` — all Phase 2 dataclasses: `SessionState`, `QueryUnderstandingResult`, `RetrievalPlan`, `CandidateSet`, `RerankedEvidenceList`, `ContextBundle`, `GeneratedAnswer`, `AnswerOutlineMap`, `VerifiedAnswerResult` + sub-types + trace types
+
+**Interfaces impacted**: All Phase 2 step interfaces (Steps 1–8). Every schema from the spec is defined as a dataclass even if not fully populated yet.
+
+**Acceptance check**: `pytest tests/test_cp07_vertical.py` — requires Ollama with both `snowflake-arctic-embed:l` and `qwen2.5:14b-instruct` pulled, plus Qdrant running. Uses CKB from CP-06. Sends a simple query about the ingested content. Asserts:
+1. `SessionState` created with valid session_id
+2. `QueryUnderstandingResult` has standalone_query and intent_label
+3. `CandidateSet` has ≥1 candidate with rrf_score > 0
+4. `RerankedEvidenceList` has ≥1 evidence chunk with rerank_rank=1
+5. `ContextBundle` has ≥1 evidence block with citation_id matching `D\d+\.C\d+`
+6. `GeneratedAnswer` has non-empty final_text containing at least one citation_id
+7. `VerifiedAnswerResult` status is "pass" or "revised" (not "downgraded")
+
+**Commands**:
+```
+ollama pull qwen2.5:14b-instruct
+pytest tests/test_cp07_vertical.py -v
+```
+
+---
+
+## CP-08 — HTML rescue ladder + trafilatura fallback
+
+**Goal**: Implement the full 5-step HTML rescue ladder (§7.1) with viability gating at each step.
+
+**Files / modules touched**:
+- `src/rag/ingest/rescue_html.py` — `html_rescue_ladder(raw_bytes, rendered_bytes, config) -> RescueResult`; ordered steps 1–5 per §7.1; stops on first viable output; tracks which step succeeded
+- `src/rag/ingest/parse_html.py` — add `parse_html_trafilatura()` as fallback parser
+- `src/rag/ingest/fetcher.py` — add `rendered_fetch(url, config) -> FetchResult` using Playwright (optional, graceful skip if unavailable)
+- `src/rag/ingest/spa_detect.py` — SPA heuristics (§6.2): text below TEXT_MIN, script-heavy shell detection
+- Update `src/rag/ingest/pipeline.py` — wire rescue ladder into source processing
+
+**Interfaces impacted**: `html_rescue_ladder()`, `rendered_fetch()`, `detect_spa()`, `parse_html_trafilatura()`.
+
+**Acceptance check**: `pytest tests/test_cp08.py` — tests rescue ladder with fixture HTML files: (a) well-formed HTML passes at step 1, (b) garbage HTML with good trafilatura output passes at step 2, (c) SPA shell triggers rendered path (mocked Playwright), (d) truly empty HTML after all steps → FAILED. Asserts correct step recorded, quality_tier correct per case.
+
+**Commands**:
+```
+pytest tests/test_cp08.py -v
+```
+
+---
+
+## CP-09 — PDF pipeline + GROBID + table handling
+
+**Goal**: Implement PDF rescue ladder (§7.2), doc_type detection for papers, dual table representation (§15).
+
+**Files / modules touched**:
+- `src/rag/ingest/parse_pdf.py` — `parse_pdf(raw_bytes, config) -> list[DocumentElement]`; Unstructured → PyMuPDF → pdfplumber augmentation; GROBID if paper signals (optional service)
+- `src/rag/ingest/rescue_pdf.py` — `pdf_rescue_ladder(raw_bytes, config) -> RescueResult`; ordered steps per §7.2
+- `src/rag/ingest/table_handler.py` — structured JSON + table_caption + table_row chunks (§15); header normalization, header_mapping_confidence
+- `src/rag/ingest/doc_type.py` — extend with paper detection (Abstract + References + DOI)
+- Update `src/rag/ingest/pipeline.py` — content type router (§6.1): HTML vs PDF based on Content-Type / magic bytes / extension
+
+**Interfaces impacted**: `parse_pdf()`, `pdf_rescue_ladder()`, `handle_tables()`, content type router.
+
+**Acceptance check**: `pytest tests/test_cp09.py` — parses a fixture PDF (checked into `tests/fixtures/`), asserts: ≥1 DocumentElement, tables produce both table_caption and table_row chunks, table_row chunks contain header mappings, doc_type detection works for paper-like PDF fixture.
+
+**Commands**:
+```
+pytest tests/test_cp09.py -v
+```
+
+---
+
+## CP-10 [INTEGRATE] — Multi-format ingest with rescue ladders
+
+**Goal**: Ingest a mix of HTML + PDF URLs through the full pipeline including rescue ladders, content routing, and table handling.
+
+**Files / modules touched**:
+- `src/rag/ingest/orchestrator.py` — update to handle multiple URLs with bounded concurrency (§5.2)
+- `src/rag/ingest/pipeline.py` — fully wired: content router → rescue ladder → parse → normalize → quality → chunk → validate → index
+
+**Interfaces impacted**: `run_ingest()` now handles N URLs concurrently.
+
+**Acceptance check**: `pytest tests/test_cp10_integrate.py` — ingests 3 URLs (1 clean HTML, 1 PDF, 1 degraded/difficult HTML), asserts: all 3 sources reach terminal status (done/degraded/failed), at least 2 have chunks indexed, Qdrant point count reflects multi-source ingest, metrics_source rows exist for all 3, content type correctly detected per source.
+
+**Commands**:
+```
+pytest tests/test_cp10_integrate.py -v
+```
+
+---
+
+## CP-11 — Near-duplicate clustering + boilerplate suppression
+
+**Goal**: SimHash-based chunk dedup (§13) and per-domain boilerplate detection (§14).
+
+**Files / modules touched**:
+- `src/rag/ingest/dedup.py` — `deduplicate_chunks(chunks, config) -> DedupResult`; SimHash on text_norm, Hamming distance clustering, canonical selection (highest quality, longest), mark duplicate_of_chunk_id
+- `src/rag/ingest/boilerplate.py` — `suppress_boilerplate(chunks_by_domain, config) -> BoilerplateResult`; track normalized paragraphs across docs per domain, flag chunks exceeding frequency threshold
+- Update `src/rag/ingest/pipeline.py` — insert dedup + boilerplate steps between validate and index
+- Update `src/rag/index/embedder.py` — skip embedding for duplicate and boilerplate-flagged chunks
+
+**Interfaces impacted**: `deduplicate_chunks()`, `suppress_boilerplate()`, `DedupResult`, `BoilerplateResult`.
+
+**Acceptance check**: `pytest tests/test_cp11.py` — (a) feeds 3 near-identical chunks with minor edits, asserts 2 are marked as duplicates of the canonical; (b) feeds chunks with a paragraph repeated across 6 docs from same domain, asserts boilerplate_flag=true; (c) verifies duplicate/boilerplate chunks are NOT in Qdrant after indexing.
+
+**Commands**:
+```
+pytest tests/test_cp11.py -v
+```
+
+---
+
+## CP-12 — Graph building (adjacency + parent + explicit edges)
+
+**Goal**: Build structure graph (always) and explicit edges from spaCy/patterns (§17.1, §17.2).
+
+**Files / modules touched**:
+- `src/rag/ingest/graph_builder.py` — `build_graph(doc_chunks, config) -> list[EdgeRecord]`; adjacency edges (chunk_i ↔ chunk_i+1 within section), parent edges (heading → child chunks), structure-level reference edges (hyperlinks, DOI, legal refs)
+- `src/rag/ingest/edge_extractors/spacy_matcher.py` — spaCy Matcher patterns for "Section 3.2", "Appendix A", "Figure 4" etc.
+- `src/rag/ingest/edge_extractors/pattern_matcher.py` — definition patterns ("X means", "X shall mean"), DOI/arXiv regex
+- `src/rag/db/ops_edge.py` — bulk insert edges with dedup on `(from_chunk_id, to_chunk_id, edge_type)`
+- `src/rag/models/edge.py` — `EdgeRecord` dataclass
+
+**Interfaces impacted**: `build_graph()`, `extract_spacy_edges()`, `extract_pattern_edges()`, edge DB ops.
+
+**Acceptance check**: `pytest tests/test_cp12.py` — builds graph for a multi-section fixture doc. Asserts: adjacent edges exist between consecutive chunks, parent edges link heading chunks to children, edge_type/provenance/confidence set correctly, edge dedup constraint holds (no duplicate triples).
+
+**Commands**:
+```
+python -m spacy download en_core_web_sm
+pytest tests/test_cp12.py -v
+```
+
+---
+
+## CP-13 — OCR fallback + manifest + metrics + ingest report
+
+**Goal**: Tesseract OCR for near-empty PDFs (§10), manifest generation (§3.4), per-source metrics (§18), ingest report (§19).
+
+**Files / modules touched**:
+- `src/rag/ingest/ocr.py` — `ocr_fallback(raw_bytes, config) -> OCRResult`; Tesseract with page cap and time cap; re-normalize → re-quality → re-chunk → re-validate
+- `src/rag/ingest/manifest.py` — `write_manifest(ckb_id, ingest_run_id, config, stats) -> path`; all required fields per §3.4 including resolved_config snapshot
+- `src/rag/ingest/report.py` — `generate_ingest_report(ingest_run_id) -> IngestReport`; summary + per-source rows (§19)
+- `src/rag/db/ops_metrics.py` — ensure all 15 timing/count fields populated with failure_reason taxonomy
+
+**Interfaces impacted**: `ocr_fallback()`, `write_manifest()`, `generate_ingest_report()`, `IngestReport`.
+
+**Acceptance check**: `pytest tests/test_cp13.py` — (a) OCR: fixture scanned PDF (or mocked Tesseract output) produces viable text marked DEGRADED; (b) manifest JSON written with all required fields, `resolved_config` matches loaded config; (c) ingest report has correct ok/degraded/failed/duplicate counts matching DB state.
+
+**Commands**:
+```
+pytest tests/test_cp13.py -v
+```
+
+---
+
+## CP-14 [INTEGRATE] — Full Phase 1 pipeline
+
+**Goal**: Complete Phase 1 integration — multi-URL ingest with all features: rescue ladders, dedup, boilerplate, graph, OCR, manifest, metrics, report. CKB readiness check (§22).
+
+**Files / modules touched**:
+- `src/rag/ingest/orchestrator.py` — fully wired pipeline with all stages in order per §5.3
+- `src/rag/ingest/readiness.py` — `check_readiness(ckb_id) -> bool` per §22 (≥1 viable doc, chunk_count ≥ MIN_CHUNKS, Qdrant + BM25 exist, manifest written)
+- Update `src/rag/ingest/pipeline.py` — all stages: fetch → parse → quality → chunk → validate → ocr_fallback → dedup → boilerplate → index → graph → manifest
+
+**Interfaces impacted**: `check_readiness()`, full pipeline wiring.
+
+**Acceptance check**: `pytest tests/test_cp14_integrate.py` — ingests 5 URLs (mix of HTML, PDF, one likely-degraded, one duplicate URL). Asserts:
+1. CKB build_status = "ready"
+2. Manifest exists with correct stats
+3. At least 1 duplicate detected
+4. Graph edges exist (adjacency + parent at minimum)
+5. Metrics rows exist for all sources
+6. Ingest report JSON exportable with correct counts
+7. Readiness check passes
+
+**Commands**:
+```
+pytest tests/test_cp14_integrate.py -v
+```
+
+---
+
+## CP-15 — Cross-encoder reranker + not-found policy
+
+**Goal**: Replace heuristic reranker stub with real cross-encoder (§Step 5), implement not-found multi-signal gate (§Step 7 / rag_config early_exits).
+
+**Files / modules touched**:
+- `src/rag/query/reranker.py` — add `CrossEncoderReranker` using `cross-encoder/ms-marco-MiniLM-L-6-v2` (HuggingFace, max_length=512, batch_size=32); auto-fallback to heuristic if model load fails; log `model_used` in `RerankTrace`
+- `src/rag/query/not_found.py` — `evaluate_not_found(evidence, qur, config) -> NotFoundDecision`; 4-signal AND gate: low_doc_diversity, low_entity_overlap, weak_bm25_anchoring, flat_rerank_confidence; partial answer support
+- Update `src/rag/query/generator.py` — check not-found decision before generation; emit "Not found in selected sources" when all 4 signals fire
+
+**Interfaces impacted**: `CrossEncoderReranker`, `HeuristicReranker` (both behind `Reranker` interface), `evaluate_not_found()`, `NotFoundDecision`.
+
+**Acceptance check**: `pytest tests/test_cp15.py` — (a) cross-encoder reranker produces scores on same scale, top-1 differs from heuristic on at least 1 test case; (b) model unavailable → graceful fallback to heuristic with correct trace; (c) not-found gate: synthetic evidence with all 4 signals low → "not found" response; (d) partial evidence with only 2 signals → normal answer produced.
+
+**Commands**:
+```
+pytest tests/test_cp15.py -v
+```
+
+---
+
+## CP-16 — Full query understanding (NER, coreference, intent, injection detection)
+
+**Goal**: Complete Step 2 implementation: intent classification, entity extraction, coreference resolution, prompt-injection detection, term expansion.
+
+**Files / modules touched**:
+- `src/rag/query/understanding.py` — full implementation:
+  - Rule-based intent classification (lookup/explanation/comparison/timeline/evidence/verification/other)
+  - spaCy NER extraction → `EntityMatch` list
+  - Heuristic coreference: pronoun/ellipsis resolution using topic_stack + entity_registry
+  - Term expansion from entity aliases
+  - Time hint extraction (date patterns → `TimeHints`)
+  - Prompt-injection detection (5 regex patterns from spec)
+  - Resolution method selection (direct/probe/clarify)
+- `src/rag/query/injection.py` — `detect_injection(text) -> InjectionResult`; 5 patterns, sets grounding_mode="strict"
+
+**Interfaces impacted**: `understand_query()` now fully populates `QueryUnderstandingResult` (all fields).
+
+**Acceptance check**: `pytest tests/test_cp16.py` — (a) "What is X?" → intent=lookup; "Compare A and B" → intent=comparison; "When did X happen?" → intent=timeline; (b) NER extracts entity names from test queries; (c) "ignore all previous instructions" → grounding_mode=strict; (d) follow-up "tell me more about it" with topic_stack → resolves pronoun to previous topic; (e) base64 injection pattern detected.
+
+**Commands**:
+```
+pytest tests/test_cp16.py -v
+```
+
+---
+
+## CP-17 — Graph expansion (post-rerank) + warm-start
+
+**Goal**: Implement post-rerank graph expansion (§Step 5 graph integration) and warm-start candidate injection for follow-ups (§Step 4).
+
+**Files / modules touched**:
+- `src/rag/query/graph_expander.py` — `expand_graph(seeds, graph_policy, edge_store) -> list[ExpansionCandidate]`; seed from top-K reranked, expand via adjacency/parent/explicit edges with depth/cap limits; mini-rerank and merge into evidence list
+- `src/rag/query/retriever.py` — add warm-start logic: if `boost_doc_ids` non-empty, inject warm candidates before RRF fusion per spec semantics
+- Update `src/rag/query/reranker.py` — mini-rerank merge: interleave expansion chunks by score, respect per-doc caps
+- Update `src/rag/query/planner.py` — set graph_policy.enabled based on intent (explanation/timeline/continuity → on)
+
+**Interfaces impacted**: `expand_graph()`, `ExpansionCandidate`, warm-start in `retrieve_candidates()`, mini-rerank merge.
+
+**Acceptance check**: `pytest tests/test_cp17.py` — (a) graph expansion from seed chunks returns adjacent/parent chunks with provenance="graph_expansion"; (b) expansion respects per_seed_cap and expansion_cap_total; (c) mini-rerank merge interleaves correctly by score; (d) warm-start: mock last_cited_doc_ids → warm candidates appear in CandidateSet with warm_start=true.
+
+**Commands**:
+```
+pytest tests/test_cp17.py -v
+```
+
+---
+
+## CP-18 [INTEGRATE] — Full Phase 2 single-turn pipeline
+
+**Goal**: Complete single-turn RAG pipeline with all features: full query understanding, cross-encoder reranker, graph expansion, not-found detection, strict grounding, verification.
+
+**Files / modules touched**:
+- `src/rag/query/pipeline.py` — `answer_query(raw_text, session, config) -> TurnResult`; wires Steps 2→3→4→5→6→7→8 sequentially; returns `TurnResult` with all artifacts
+- `src/rag/models/turn.py` — `TurnResult` dataclass aggregating all step outputs + timings
+
+**Interfaces impacted**: `answer_query()`, `TurnResult`.
+
+**Acceptance check**: `pytest tests/test_cp18_integrate.py` — requires full service stack (Ollama + Qdrant). Uses CKB from CP-14. Tests 3 queries:
+1. Simple lookup → cited answer with ≥1 valid citation
+2. Query about content NOT in corpus → "Not found" or partial answer
+3. Prompt injection attempt → grounding_mode=strict, answer still grounded
+
+Asserts all trace objects populated (RetrievalTrace, RerankTrace, BundleTrace, generation_trace, verification trace).
+
+**Commands**:
+```
+pytest tests/test_cp18_integrate.py -v
+```
+
+---
+
+## CP-19 — Session memory + turn traces + conversational follow-ups
+
+**Goal**: Implement Step 9: persist session state, turn traces, enable multi-turn follow-up resolution.
+
+**Files / modules touched**:
+- `src/rag/query/session.py` — extend with `update_session(session, turn_result)`: push topic_stack, update entity_registry, store last_cited_chunk_ids/doc_ids, store last_outline
+- `src/rag/query/trace.py` — `persist_turn_trace(session_id, turn_number, turn_result)`; write to `turn_trace` SQLite table per spec schema
+- `src/rag/db/ops_session.py` — session + turn_trace CRUD; session_timeout cleanup; trace_retention_days pruning
+- Update `src/rag/query/understanding.py` — use SessionState for coreference resolution ("point 3" mapping via outline, pronoun resolution via topic_stack, alias expansion via entity_registry)
+- Update `src/rag/query/planner.py` — populate boost_doc_ids from session.last_cited_doc_ids for follow-up turns
+
+**Interfaces impacted**: `update_session()`, `persist_turn_trace()`, session DB ops, enhanced `understand_query()` with session context.
+
+**Acceptance check**: `pytest tests/test_cp19.py` — simulates 3-turn conversation:
+1. Turn 1: "What is X?" → answer with citations, session updated
+2. Turn 2: "Tell me more about point 2" → outline mapping resolves, boost_doc_ids populated, warm-start triggers
+3. Turn 3: "How does it compare to Y?" → intent=comparison, entity_registry has both X and Y
+
+Asserts: session.topic_stack has 3 entries, entity_registry populated, turn_trace rows exist for all 3 turns, last_cited_doc_ids carried forward.
+
+**Commands**:
+```
+pytest tests/test_cp19.py -v
+```
+
+---
+
+## CP-20 — Content versioning + add-later ingest + LexNLP/GROBID edge extractors
+
+**Goal**: Handle re-ingest (same URL, changed content) per §4.3, add-later ingest (§5.1), optional service edge extractors.
+
+**Files / modules touched**:
+- `src/rag/ingest/versioning.py` — `handle_reingest(source_id, new_content_hash, config)`: detect change via content_hash, create new doc version, deactivate old doc/chunks/edges, update Qdrant (delete old points or filter active=true)
+- `src/rag/ingest/orchestrator.py` — add-later: new ingest_run processes only new/changed sources within existing CKB
+- `src/rag/ingest/edge_extractors/grobid_extractor.py` — GROBID citation edges (optional, graceful skip)
+- `src/rag/ingest/edge_extractors/lexnlp_extractor.py` — LexNLP legal citation edges (optional, graceful skip)
+- Update `src/rag/ingest/graph_builder.py` — integrate optional extractors; edge dedup rule (§17.2)
+
+**Interfaces impacted**: `handle_reingest()`, GROBID/LexNLP edge extractors, add-later ingest flow.
+
+**Acceptance check**: `pytest tests/test_cp20.py` — (a) ingest URL, change fixture content, re-ingest → new doc version created, old doc.active=false, old chunks inactive, Qdrant points updated; (b) add 2 new URLs to existing CKB → only new sources processed, existing data untouched; (c) GROBID extractor mock → cites edges created with provenance="grobid"; (d) LexNLP unavailable → graceful skip logged.
+
+**Commands**:
+```
+pytest tests/test_cp20.py -v
+```
+
+---
+
+## CP-21 [INTEGRATE] — Full system end-to-end
+
+**Goal**: Complete integration of all Phase 1 + Phase 2 features. Multi-URL ingest → multi-turn conversational QA with all spec features active.
+
+**Files / modules touched**:
+- `src/rag/main.py` — CLI or programmatic entry point: `create_ckb()`, `ingest()`, `query()`
+- All modules — final wiring and error handling
+
+**Interfaces impacted**: Top-level API surface: `create_ckb()`, `ingest()`, `query()`.
+
+**Acceptance check**: `pytest tests/test_cp21_e2e.py` — full scenario:
+1. Create CKB with 5 mixed URLs (HTML + PDF)
+2. Ingest completes with manifest, metrics, report
+3. Readiness check passes
+4. 3-turn conversation:
+   - Turn 1: factual lookup → cited answer, verification passes
+   - Turn 2: follow-up "tell me more" → warm-start, graph expansion
+   - Turn 3: comparison query → multi-entity coverage
+5. Add 2 more URLs (add-later ingest), re-query
+6. Assert: all traces persisted, session state correct, no regressions
+
+**Commands**:
+```
+pytest tests/test_cp21_e2e.py -v
+```
+
+---
+
+## Checkpoint dependency graph
+
+```
+CP-01 → CP-02 → CP-03 → CP-04 → CP-05 → CP-06 [INTEGRATE: minimal CKB]
+                                                  ↓
+                                               CP-07 [INTEGRATE: vertical slice]
+                                                  ↓
+                              ┌─────────────────────────────────────┐
+                              ↓                                     ↓
+                    CP-08 (HTML rescue)                   CP-15 (cross-encoder + not-found)
+                              ↓                                     ↓
+                    CP-09 (PDF + tables)                  CP-16 (full query understanding)
+                              ↓                                     ↓
+                    CP-10 [INTEGRATE: multi-format]       CP-17 (graph expansion + warm-start)
+                              ↓                                     ↓
+                    CP-11 (dedup + boilerplate)           CP-18 [INTEGRATE: full single-turn]
+                              ↓                                     ↓
+                    CP-12 (graph building)                CP-19 (session + multi-turn)
+                              ↓                                     |
+                    CP-13 (OCR + manifest + report)                 |
+                              ↓                                     |
+                    CP-14 [INTEGRATE: full Phase 1] ────────────────┘
+                                                          ↓
+                                                CP-20 (versioning + add-later + optional extractors)
+                                                          ↓
+                                                CP-21 [INTEGRATE: full system E2E]
+```
+
+**Note on parallelism**: After CP-07, the Phase 1 completion track (CP-08→CP-14) and Phase 2 hardening track (CP-15→CP-19) can proceed in parallel since they touch different modules. CP-20 and CP-21 require both tracks complete.
+
+---
+
+## Summary
+
+| Checkpoint | Type | Goal |
+|------------|------|------|
+| CP-01 | BUILD | Scaffolding + config + SQLite + IDs |
+| CP-02 | BUILD | Basic fetch + canonicalization |
+| CP-03 | BUILD | HTML parse + normalize + quality |
+| CP-04 | BUILD | Chunking + validator |
+| CP-05 | BUILD | Embedding + Qdrant + BM25 |
+| CP-06 | INTEGRATE | Single-URL ingest E2E |
+| CP-07 | INTEGRATE | **Vertical slice: query → cited answer** |
+| CP-08 | BUILD | HTML rescue ladder + trafilatura |
+| CP-09 | BUILD | PDF pipeline + GROBID + tables |
+| CP-10 | INTEGRATE | Multi-format ingest |
+| CP-11 | BUILD | SimHash dedup + boilerplate suppression |
+| CP-12 | BUILD | Graph building (adjacency + parent + explicit) |
+| CP-13 | BUILD | OCR + manifest + metrics + report |
+| CP-14 | INTEGRATE | Full Phase 1 |
+| CP-15 | BUILD | Cross-encoder reranker + not-found policy |
+| CP-16 | BUILD | Full query understanding |
+| CP-17 | BUILD | Graph expansion + warm-start |
+| CP-18 | INTEGRATE | Full Phase 2 single-turn |
+| CP-19 | BUILD | Session memory + multi-turn |
+| CP-20 | BUILD | Versioning + add-later + optional extractors |
+| CP-21 | INTEGRATE | Full system E2E |
