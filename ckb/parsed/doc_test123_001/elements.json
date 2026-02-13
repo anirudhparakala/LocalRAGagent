@@ -1,0 +1,249 @@
+[
+  {
+    "element_id": 0,
+    "element_type": "Title",
+    "text": "Introduction to Retrieval-Augmented Generation",
+    "metadata": {
+      "category_depth": 0,
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 1,
+    "element_type": "Title",
+    "text": "Abstract",
+    "metadata": {
+      "category_depth": 1,
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "dd402574d5eacbc89b14896892fd98fe"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 2,
+    "element_type": "NarrativeText",
+    "text": "Retrieval-Augmented Generation (RAG) combines information retrieval with language generation to produce more accurate and grounded responses. This approach addresses the hallucination problem in large language models by grounding generated text in retrieved evidence from a knowledge base.",
+    "metadata": {
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "1425352cbcc3dcd42dbf02d8a7399fd8"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 3,
+    "element_type": "Title",
+    "text": "Background",
+    "metadata": {
+      "category_depth": 1,
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "dd402574d5eacbc89b14896892fd98fe"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 4,
+    "element_type": "NarrativeText",
+    "text": "Traditional language models rely solely on parametric knowledge learned during pre-training. While powerful, they can produce plausible-sounding but factually incorrect information. RAG systems mitigate this by retrieving relevant documents before generation.",
+    "metadata": {
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "f2371211291ccb0669a62bcad498810e"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 5,
+    "element_type": "Title",
+    "text": "Key Components",
+    "metadata": {
+      "category_depth": 1,
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "dd402574d5eacbc89b14896892fd98fe"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 6,
+    "element_type": "NarrativeText",
+    "text": "A typical RAG system consists of three main components:",
+    "metadata": {
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "aff65c63388de68470a43f8dbe5a53fc"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 7,
+    "element_type": "ListItem",
+    "text": "A retrieval system (BM25, dense vectors, or hybrid)",
+    "metadata": {
+      "category_depth": 1,
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "aff65c63388de68470a43f8dbe5a53fc"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 8,
+    "element_type": "ListItem",
+    "text": "A reranking module to improve precision",
+    "metadata": {
+      "category_depth": 1,
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "aff65c63388de68470a43f8dbe5a53fc"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 9,
+    "element_type": "ListItem",
+    "text": "A generation model that conditions on retrieved evidence",
+    "metadata": {
+      "category_depth": 1,
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "aff65c63388de68470a43f8dbe5a53fc"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 10,
+    "element_type": "Title",
+    "text": "Implementation Strategies",
+    "metadata": {
+      "category_depth": 1,
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "dd402574d5eacbc89b14896892fd98fe"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 11,
+    "element_type": "NarrativeText",
+    "text": "When implementing RAG systems, developers must consider several trade-offs. Chunking strategies affect both retrieval quality and generation context. The choice between sparse and dense retrieval impacts latency and accuracy. Finally, citation mechanisms ensure that generated claims can be traced back to source documents.",
+    "metadata": {
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "467858e1146fb3ff134c7628e34d656d"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 12,
+    "element_type": "Title",
+    "text": "Chunking Approaches",
+    "metadata": {
+      "category_depth": 2,
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "467858e1146fb3ff134c7628e34d656d"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 13,
+    "element_type": "NarrativeText",
+    "text": "Fixed-size chunking is simple but may break semantic units. Structure-aware chunking preserves document boundaries like paragraphs and sections, improving retrieval relevance. Overlapping chunks can help with boundary cases but increase index size.",
+    "metadata": {
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "facf00bf96a505515163bc185a866136"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 14,
+    "element_type": "Title",
+    "text": "References",
+    "metadata": {
+      "category_depth": 1,
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "dd402574d5eacbc89b14896892fd98fe"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 15,
+    "element_type": "NarrativeText",
+    "text": "Lewis et al. (2020). Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. arXiv:2005.11401. doi:10.48550/arXiv.2005.11401",
+    "metadata": {
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "5f3eed6db8cbec50bd5211d1683d832c"
+    },
+    "page_number": null,
+    "parent_id": null
+  },
+  {
+    "element_id": 16,
+    "element_type": "NarrativeText",
+    "text": "This document provides a comprehensive overview of RAG architectures and best practices for production deployments.",
+    "metadata": {
+      "languages": [
+        "eng"
+      ],
+      "filetype": "text/html",
+      "parent_id": "5f3eed6db8cbec50bd5211d1683d832c"
+    },
+    "page_number": null,
+    "parent_id": null
+  }
+]
