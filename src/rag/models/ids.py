@@ -1,0 +1,97 @@
+"""ID generation functions for RAG system.
+
+All IDs follow deterministic generation schemes per PHASE1_CKB_BUILD_SPEC.md §3.3.
+"""
+
+import hashlib
+import uuid
+from typing import Optional
+
+# Fixed namespace UUID for deterministic Qdrant point IDs
+NAMESPACE_CKB = uuid.UUID("a1b2c3d4-e5f6-7890-abcd-ef1234567890")
+
+
+def generate_ckb_id(name: str) -> str:
+    """Generate deterministic CKB ID from name.
+
+    Args:
+        name: Human-readable CKB name
+
+    Returns:
+        ckb_id in format: ckb_{hash[:12]}
+    """
+    name_hash = hashlib.sha256(name.encode("utf-8")).hexdigest()[:12]
+    return f"ckb_{name_hash}"
+
+
+def generate_source_id(canonical_url: str) -> str:
+    """Generate deterministic source ID from canonical URL.
+
+    Args:
+        canonical_url: Canonicalized URL (normalized, tracking params stripped)
+
+    Returns:
+        source_id in format: src_{hash[:12]}
+    """
+    url_hash = hashlib.sha256(canonical_url.encode("utf-8")).hexdigest()[:12]
+    return f"src_{url_hash}"
+
+
+def generate_doc_id(source_id: str, version: int) -> str:
+    """Generate deterministic doc ID from source + version.
+
+    Args:
+        source_id: Source ID (e.g., src_abc123def456)
+        version: Document version number (1-indexed)
+
+    Returns:
+        doc_id in format: doc_{source_id_suffix}_{version:03d}
+    """
+    source_suffix = source_id.replace("src_", "")
+    return f"doc_{source_suffix}_{version:03d}"
+
+
+def generate_chunk_id(doc_id: str, chunk_index: int) -> str:
+    """Generate deterministic chunk ID from doc + index.
+
+    Args:
+        doc_id: Document ID (e.g., doc_abc123def456_001)
+        chunk_index: 0-based chunk index within document
+
+    Returns:
+        chunk_id in format: chk_{doc_id_suffix}_{chunk_index:04d}
+    """
+    doc_suffix = doc_id.replace("doc_", "")
+    return f"chk_{doc_suffix}_{chunk_index:04d}"
+
+
+def generate_edge_id(from_chunk_id: str, to_chunk_id: Optional[str], edge_type: str) -> str:
+    """Generate deterministic edge ID from source/target chunks + type.
+
+    Args:
+        from_chunk_id: Source chunk ID
+        to_chunk_id: Target chunk ID (None if external reference)
+        edge_type: Edge type (adjacent, parent, references, etc.)
+
+    Returns:
+        edge_id in format: edge_{hash[:16]}
+    """
+    # Use to_chunk_id or empty string for external refs
+    target = to_chunk_id if to_chunk_id else ""
+    edge_str = f"{from_chunk_id}:{target}:{edge_type}"
+    edge_hash = hashlib.sha256(edge_str.encode("utf-8")).hexdigest()[:16]
+    return f"edge_{edge_hash}"
+
+
+def generate_qdrant_point_id(chunk_id: str) -> uuid.UUID:
+    """Generate deterministic Qdrant point UUID from chunk ID.
+
+    Uses uuid5 with a fixed namespace for reproducibility.
+
+    Args:
+        chunk_id: Chunk ID (e.g., chk_abc123def456_001_0042)
+
+    Returns:
+        UUID (uuid5) for Qdrant point
+    """
+    return uuid.uuid5(NAMESPACE_CKB, chunk_id)

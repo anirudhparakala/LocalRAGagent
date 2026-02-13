@@ -24,8 +24,13 @@ Strategy: **vertical slice first**. By CP-07 a single URL flows end-to-end from 
 **Acceptance check**: `pytest tests/test_cp01.py` — loads both YAML configs, creates an in-memory SQLite DB, asserts all 9 tables exist with expected columns, generates one of each ID type and verifies format regex.
 
 **Commands**:
-```
-pip install -e ".[dev]"
+```bash
+# Install (ADR-0002 method to preserve CUDA PyTorch)
+pip install --no-deps -e .
+pip install "sentence-transformers>=2.7.0,<3.0.0" "transformers>=4.46.0,<5.0.0"
+pip install pytest pytest-cov black ruff
+
+# Run tests
 pytest tests/test_cp01.py -v
 ```
 
@@ -47,8 +52,12 @@ pytest tests/test_cp01.py -v
 **Acceptance check**: `pytest tests/test_cp02.py` — fetches a known stable public URL (e.g., httpbin or a fixture HTML file served locally), asserts: source row in DB with status=`fetching`→`done`, raw file cached on disk, content_hash is sha256 hex, canonical_url strips utm params.
 
 **Commands**:
-```
+```bash
+# Tests assume package already installed via CP-01 method
 pytest tests/test_cp02.py -v
+
+# Integration test (CP-01 + CP-02)
+pytest tests/test_cp01_cp02_integration.py -v -s
 ```
 
 ---

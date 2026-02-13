@@ -492,12 +492,12 @@ Table: metrics_source (recommended)
 
 All IDs are deterministic where possible to support reproducibility.
 
-- **ckb_id**: `ckb_{uuid4_hex8}` (e.g., `ckb_a1b2c3d4`). Generated at CKB creation. Immutable.
-- **ingest_run_id**: `run_{uuid4_hex8}`. Generated at ingest start.
+- **ckb_id**: `ckb_{sha256(name)[:12]}` (e.g., `ckb_a1b2c3d4e5f6`). Deterministic from CKB name. Immutable. Enables idempotent CKB creation and reproducible cross-session references.
+- **ingest_run_id**: `run_{uuid4_hex8}`. Generated at ingest start. Non-deterministic (each run is unique).
 - **source_id**: `src_{sha256(canonical_url)[:12]}`. Deterministic from canonical URL. If canonical_url is not yet known (pre-fetch), use `sha256(url_original)[:12]`. On redirect resolution, if canonical differs, create a new source_id and mark the old one as a redirect alias.
 - **doc_id**: `doc_{source_id_suffix}_{version:03d}` (e.g., `doc_a1b2c3d4e5f6_001`). Deterministic from source + version. Version starts at 1.
 - **chunk_id**: `chk_{doc_id_suffix}_{chunk_index:04d}` (e.g., `chk_a1b2c3d4e5f6_001_0001`). Deterministic from doc_id + chunk_index. chunk_index is 0-based, assigned after chunk integrity validation (post-repair ordering).
-- **edge_id**: `edg_{uuid4_hex8}`. Non-deterministic; edges are identified by `(from_chunk_id, to_chunk_id, edge_type)` for dedup.
+- **edge_id**: `edge_{sha256(from_chunk_id:to_chunk_id:edge_type)[:16]}` (e.g., `edge_a1b2c3d4e5f6a1b2`). Deterministic from edge endpoints + type. Prefix is `edge_` (not `edg_`). Enables stable edge references across re-ingests. Edges are also uniquely identified by `(from_chunk_id, to_chunk_id, edge_type)` tuple via UNIQUE constraint.
 - **Qdrant point id**: `uuid5(NAMESPACE_CKB, chunk_id)` to produce a stable UUID from the chunk_id string. `NAMESPACE_CKB = UUID("a1b2c3d4-e5f6-7890-abcd-ef1234567890")` — fixed code constant, never changes.
 
 **Suffix convention**: `{x_id}_suffix` means the portion of the ID after the type prefix and underscore. Specifically:

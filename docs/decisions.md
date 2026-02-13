@@ -154,9 +154,66 @@
 
 ---
 
+## ADR-0002: Installation method with CUDA PyTorch preservation
+
+**Status**: Accepted
+
+**Date**: 2026-02-12
+
+**Context**: Standard `pip install -e ".[dev]"` fails due to dependency resolution conflicts. The environment has pre-installed PyTorch 2.5.1+cu121 (CUDA 12.1 support). Standard pip install attempts to replace it with CPU-only PyTorch, breaking GPU acceleration for embedding and generation models.
+
+---
+
+### Decision
+
+Use a three-step installation process that preserves the existing CUDA PyTorch:
+
+```bash
+# Step 1: Install package in editable mode WITHOUT resolving dependencies
+pip install --no-deps -e .
+
+# Step 2: Install missing ML dependencies (transformers, sentence-transformers)
+# PyTorch is skipped since it's already installed with CUDA support
+pip install "sentence-transformers>=2.7.0,<3.0.0" "transformers>=4.46.0,<5.0.0"
+
+# Step 3: Install dev dependencies
+pip install pytest pytest-cov black ruff
+
+# Step 4: Verify CUDA PyTorch is still active
+python -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'CUDA: {torch.cuda.is_available()}')"
+```
+
+**Mandatory**: All checkpoint implementations and test instructions MUST use this method. Never suggest `pip install -e ".[dev]"` directly.
+
+---
+
+### Rationale
+
+1. **CUDA preservation**: `--no-deps` prevents pip from attempting to "resolve" the torch dependency, which would downgrade to CPU-only PyTorch.
+2. **Compatibility**: sentence-transformers and transformers are compatible with PyTorch 2.5.x and don't force a specific torch version when installed separately.
+3. **Deterministic environment**: Explicitly controlling the install order ensures reproducibility across checkpoints.
+
+---
+
+### Trade-offs
+
+- **Manual dependency management**: Requires explicit installation of dependencies that would normally be auto-resolved. Acceptable — only needed once per environment, and the command sequence is simple.
+- **Fragility**: If `pyproject.toml` dependencies change significantly, this sequence may need updates. Mitigated by: documenting this ADR, testing installation at each checkpoint.
+
+---
+
+### Consequences
+
+1. **All test commands** in checkpoint plans must include the full installation sequence, not just `pytest tests/test_cpXX.py -v`.
+2. **CI/CD pipelines** (if added) must use this installation method.
+3. **Documentation** must reflect this as the canonical install method for CUDA environments.
+4. **Checkpoints CP-02 onward** inherit this requirement — installation instructions are now standardized.
+
+---
+
 ### Open questions (for future ADRs)
 
-- **ADR-0002**: Async vs sync architecture for Phase 1 ingest pipeline (asyncio vs threading vs sequential).
-- **ADR-0003**: Chunk text storage format — JSONL vs Parquet vs inline-only for large CKBs.
-- **ADR-0004**: Graph traversal strategy for Phase 2 — NetworkX in-memory vs SQLite recursive CTE.
-- **ADR-0005**: Caching strategy for Phase 2 retrieval/rerank results.
+- **ADR-0003**: Async vs sync architecture for Phase 1 ingest pipeline (asyncio vs threading vs sequential).
+- **ADR-0004**: Chunk text storage format — JSONL vs Parquet vs inline-only for large CKBs.
+- **ADR-0005**: Graph traversal strategy for Phase 2 — NetworkX in-memory vs SQLite recursive CTE.
+- **ADR-0006**: Caching strategy for Phase 2 retrieval/rerank results.
