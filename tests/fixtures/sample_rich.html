@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Comprehensive Document: Machine Learning in Climate Science</title>
+</head>
+<body>
+    <h1>Machine Learning in Climate Science</h1>
+
+    <h2>Abstract</h2>
+    <p>
+        This document explores the application of machine learning techniques to climate
+        science problems, including weather prediction, carbon cycle modeling, and extreme
+        event detection. We review recent advances and discuss limitations of current approaches.
+    </p>
+
+    <h2>1. Introduction</h2>
+    <p>
+        Climate science has traditionally relied on physics-based numerical models to simulate
+        atmospheric and oceanic processes. These models, while grounded in fundamental physical
+        laws, require enormous computational resources and often struggle with sub-grid scale
+        phenomena. Machine learning offers complementary approaches that can learn patterns
+        directly from observational data.
+    </p>
+    <p>
+        The intersection of machine learning and climate science has grown rapidly since 2018,
+        with applications spanning from short-term weather forecasting to long-term climate
+        projections. This growth has been driven by the increasing availability of satellite
+        observations, reanalysis datasets, and computational infrastructure.
+    </p>
+
+    <h2>2. Key Components</h2>
+
+    <h3>2.1 Data Sources</h3>
+    <p>
+        Modern climate ML systems rely on several key data sources:
+    </p>
+    <ul>
+        <li>ERA5 reanalysis data from ECMWF providing hourly atmospheric variables on a 0.25° grid</li>
+        <li>CMIP6 climate model outputs from coupled atmosphere-ocean simulations</li>
+        <li>Satellite observations including MODIS, Landsat, and Sentinel missions</li>
+        <li>In-situ measurements from weather stations, buoys, and radiosondes</li>
+    </ul>
+
+    <h3>2.2 Model Architectures</h3>
+    <p>
+        Several neural network architectures have proven effective for climate applications.
+        Convolutional neural networks capture spatial patterns in gridded data. Graph neural
+        networks model irregular station networks. Transformer architectures handle long-range
+        temporal dependencies in climate time series.
+    </p>
+
+    <table>
+        <caption>Table 1 Performance comparison of ML models for weather prediction</caption>
+        <tr><th>Model</th><th>RMSE (°C)</th><th>Lead Time</th><th>Training Data</th></tr>
+        <tr><td>GraphCast</td><td>0.82</td><td>10 days</td><td>ERA5 1979-2017</td></tr>
+        <tr><td>Pangu-Weather</td><td>0.91</td><td>7 days</td><td>ERA5 1979-2021</td></tr>
+        <tr><td>FourCastNet</td><td>1.05</td><td>7 days</td><td>ERA5 1979-2015</td></tr>
+        <tr><td>IFS (ECMWF)</td><td>1.12</td><td>10 days</td><td>Physics-based</td></tr>
+    </table>
+
+    <h3>2.3 Code Example</h3>
+    <pre><code>
+import xarray as xr
+import torch
+from climate_model import GraphCastPredictor
+
+def predict_weather(input_path: str, lead_hours: int = 240):
+    """Generate weather forecast using GraphCast."""
+    ds = xr.open_dataset(input_path)
+    predictor = GraphCastPredictor.from_pretrained("graphcast-v1")
+    forecast = predictor.predict(ds, steps=lead_hours // 6)
+    return forecast
+
+class ClimateDataLoader:
+    def __init__(self, data_dir, variables):
+        self.data_dir = data_dir
+        self.variables = variables
+
+    def load_era5(self, year_range):
+        datasets = []
+        for year in range(*year_range):
+            ds = xr.open_dataset(f"{self.data_dir}/era5_{year}.nc")
+            datasets.append(ds[self.variables])
+        return xr.concat(datasets, dim="time")
+    </code></pre>
+
+    <h2>3. Mathematical Framework</h2>
+
+    <figure>
+        <figcaption>Figure 1 Architecture of the GraphCast neural weather prediction model showing encoder-processor-decoder structure with mesh-based message passing</figcaption>
+    </figure>
+
+    <p>
+        The prediction task can be formulated as learning a mapping from the current atmospheric
+        state to a future state. The loss function combines multiple objectives:
+    </p>
+
+    <div class="equation">
+        $$\mathcal{L} = \sum_{v \in V} w_v \cdot \text{MSE}(\hat{y}_v, y_v) + \lambda \|\nabla \hat{y}\|_2 (1)$$
+    </div>
+
+    <p>
+        where V is the set of predicted variables, w_v are variable-specific weights,
+        and the second term is a smoothness regularizer.
+    </p>
+
+    <img src="climate_regions.png" alt="Global map showing the six major climate regions used for model evaluation with color-coded boundaries and station locations marked">
+
+    <h2>4. Definitions</h2>
+    <p>
+        "Skill score" means the relative improvement of a forecast model over a reference
+        climatological baseline, expressed as a fraction between 0 and 1.
+    </p>
+    <p>
+        "Lead time" refers to the temporal gap between the initialization of a forecast
+        and the valid time of the prediction, typically measured in hours or days.
+    </p>
+
+    <h2>5. Legal Framework</h2>
+    <p>
+        (1) All climate data sharing agreements shall comply with the WMO Resolution 40
+        guidelines on the exchange of meteorological data.
+    </p>
+    <p>
+        (a) National meteorological services retain intellectual property rights over
+        value-added products derived from raw observational data.
+    </p>
+    <p>
+        (i) Sub-daily observational data from automatic weather stations may be shared
+        under the Essential designation without restrictions.
+    </p>
+
+    <blockquote>
+        "Climate change is the defining challenge of our time, and machine learning
+        can accelerate our understanding of Earth's complex systems by orders of magnitude."
+        — Dr. Maria Chen, Director of Climate AI Institute
+    </blockquote>
+
+    <h2>6. Discussion</h2>
+    <p>
+        Despite impressive results, ML-based weather and climate models face several
+        limitations. They require extensive training data, may not generalize well to
+        unprecedented climate states, and lack the physical consistency guarantees of
+        numerical models. Hybrid approaches that combine ML with physics-based constraints
+        show particular promise for addressing these challenges.
+    </p>
+
+    <div class="footnotes">
+        <p>[1] ERA5 data is freely available from the Copernicus Climate Data Store at https://cds.climate.copernicus.eu</p>
+        <p>[2] GraphCast model weights and code are available under the Apache 2.0 license at https://github.com/google-deepmind/graphcast</p>
+        <p>[3] CMIP6 data follows the ESGF data distribution framework with DOI-based citation requirements</p>
+    </div>
+
+    <h2>References</h2>
+    <p>
+        Lam et al. (2023). Learning skillful medium-range global weather forecasting.
+        Science, 382(6677). doi:10.1126/science.adi2336
+    </p>
+    <p>
+        Bi et al. (2023). Accurate medium-range global weather forecasting with 3D
+        neural networks. Nature, 619(7970). doi:10.1038/s41586-023-06185-3
+    </p>
+</body>
+</html>

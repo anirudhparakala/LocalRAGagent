@@ -1,0 +1,155 @@
+"""Chunk table operations.
+
+Bulk insert chunks with inline vs file-path storage per §3.5.
+inline_max_chars = 10000 from config.
+"""
+
+import sqlite3
+import json
+from pathlib import Path
+from typing import List, Optional, Dict, Any
+
+from ..models.chunk import ChunkRecord
+
+
+def bulk_insert_chunks(
+    conn: sqlite3.Connection,
+    chunks: List[ChunkRecord],
+    inline_max_chars: int = 10000,
+    storage_base: Optional[Path] = None,
+) -> int:
+    """Insert multiple chunks into the chunk table.
+
+    For chunks with text exceeding inline_max_chars, stores text to
+    filesystem and saves the path instead.
+
+    Args:
+        conn: SQLite connection
+        chunks: List of ChunkRecord objects
+        inline_max_chars: Max chars to store inline (default 10000)
+        storage_base: Base path for file storage (ckb/{ckb_id}/chunks/)
+
+    Returns:
+        Number of chunks inserted
+    """
+    if not chunks:
+        return 0
+
+    cursor = conn.cursor()
+    inserted = 0
+
+    for chunk in chunks:
+        text_raw = chunk.text_raw
+        text_norm = chunk.text_norm
+        text_raw_path = None
+        text_norm_path = None
+
+        # File-path storage for large chunks
+        if len(text_raw) > inline_max_chars or len(text_norm) > inline_max_chars:
+            if storage_base:
+                chunk_dir = storage_base / chunk.doc_id
+                chunk_dir.mkdir(parents=True, exist_ok=True)
+
+                raw_path = chunk_dir / f"{chunk.chunk_id}_raw.txt"
+                norm_path = chunk_dir / f"{chunk.chunk_id}_norm.txt"
+                raw_path.write_text(text_raw, encoding="utf-8")
+                norm_path.write_text(text_norm, encoding="utf-8")
+
+                text_raw_path = str(raw_path)
+                text_norm_path = str(norm_path)
+                text_raw = None
+                text_norm = None
+
+        metadata_str = json.dumps(chunk.metadata_json, ensure_ascii=False)
+
+        cursor.execute("""
+            INSERT OR REPLACE INTO chunk (
+                chunk_id, doc_id, ckb_id, chunk_index, active,
+                heading_path_json, chunk_type, page,
+                element_index_start, element_index_end,
+                start_offset, end_offset,
+                text_raw, text_norm, text_raw_path, text_norm_path,
+                duplicate_of_chunk_id, boilerplate_flag, metadata_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            chunk.chunk_id,
+            chunk.doc_id,
+            chunk.ckb_id,
+            chunk.chunk_index,
+            chunk.active,
+            json.dumps(chunk.heading_path),
+            chunk.chunk_type,
+            chunk.page,
+            chunk.element_index_start,
+            chunk.element_index_end,
+            chunk.start_offset,
+            chunk.end_offset,
+            text_raw,
+            text_norm,
+            text_raw_path,
+            text_norm_path,
+            chunk.duplicate_of_chunk_id,
+            chunk.boilerplate_flag,
+            metadata_str,
+        ))
+        inserted += 1
+
+    conn.commit()
+    return inserted
+
+
+def get_chunks_by_doc(
+    conn: sqlite3.Connection,
+    doc_id: str,
+) -> List[Dict[str, Any]]:
+    """Retrieve all chunks for a document, ordered by chunk_index.
+
+    Args:
+        conn: SQLite connection
+        doc_id: Document ID
+
+    Returns:
+        List of chunk dicts
+    """
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT * FROM chunk WHERE doc_id = ? ORDER BY chunk_index",
+        (doc_id,)
+    )
+    rows = cursor.fetchall()
+
+    columns = [desc[0] for desc in cursor.description]
+    result = []
+    for row in rows:
+        d = dict(zip(columns, row))
+        if d.get("heading_path_json"):
+            d["heading_path"] = json.loads(d["heading_path_json"])
+        if d.get("metadata_json"):
+            d["metadata"] = json.loads(d["metadata_json"])
+        result.append(d)
+    return result
+
+
+def get_chunk(conn: sqlite3.Connection, chunk_id: str) -> Optional[Dict[str, Any]]:
+    """Retrieve a single chunk by ID.
+
+    Args:
+        conn: SQLite connection
+        chunk_id: Chunk ID
+
+    Returns:
+        Chunk dict or None
+    """
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM chunk WHERE chunk_id = ?", (chunk_id,))
+    row = cursor.fetchone()
+    if row is None:
+        return None
+
+    columns = [desc[0] for desc in cursor.description]
+    d = dict(zip(columns, row))
+    if d.get("heading_path_json"):
+        d["heading_path"] = json.loads(d["heading_path_json"])
+    if d.get("metadata_json"):
+        d["metadata"] = json.loads(d["metadata_json"])
+    return d

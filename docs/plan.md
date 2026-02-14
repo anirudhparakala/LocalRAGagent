@@ -66,6 +66,8 @@ pytest tests/test_cp01_cp02_integration.py -v -s
 
 **Goal**: Parse fetched HTML into DocumentElement list, produce text_raw/text_norm, compute quality score and tier.
 
+**Note on element_type mapping**: CP-03 (already implemented) passes Unstructured's raw element types through (e.g., `Title`, `NarrativeText`, `ListItem`). The normalization to spec element_types (§8.1) and custom detection for `blockquote`/`footnote` (§8.1.1) is deferred to CP-04's chunker, which applies the element-type → chunk-type mapping (§11.0) as its first step.
+
 **Files / modules touched**:
 - `src/rag/ingest/parse_html.py` — `parse_html(raw_bytes, config) -> list[DocumentElement]` using Unstructured; maps to DocumentElement schema (§8.1)
 - `src/rag/ingest/normalize.py` — Unicode NFKC, whitespace norm, produce text_raw + text_norm; persist to `parsed/{doc_id}/`
@@ -87,18 +89,31 @@ pytest tests/test_cp03.py -v
 
 ## CP-04 — Structure-aware chunking + chunk integrity validator
 
-**Goal**: Split DocumentElements into chunks with citation anchors, validate and repair boundaries, persist to SQLite.
+**Goal**: Split DocumentElements into chunks with citation anchors, validate and repair boundaries, persist to SQLite. Supports all 12 chunk types per ADR-0003 with element-type → chunk-type mapping (§11.0).
 
 **Files / modules touched**:
-- `src/rag/ingest/chunker.py` — structure-aware chunking (§11): respects element boundaries, sentence splitting for oversized, no overlap in first pass; produces `ChunkRecord` list with chunk_type, heading_path, anchors, text_raw, text_norm
-- `src/rag/ingest/chunk_validator.py` — integrity checks (§12): sentence, list, definition, clause, table integrity; merge/split repairs; overlap insertion only at repaired boundaries; returns validator report
-- `src/rag/models/chunk.py` — `ChunkRecord` dataclass with all chunk table fields
+- `src/rag/ingest/chunker.py` — structure-aware chunking (§11): element-type → chunk-type mapping (§11.0), heading path tracking (§11.0.1), respects element boundaries, atomic handling for figure_caption/image_caption/footnote/equation (never split), sentence splitting for oversized paragraphs/blockquotes, pattern detection for definition/clause chunk types (§11.0 patterns), no overlap in first pass; basic table splitting (caption + row-to-text only; full §15 header normalization deferred to CP-09); produces `ChunkRecord` list with chunk_type (12 types), heading_path, enhanced citation anchors (§11.3), text_raw, text_norm
+- `src/rag/ingest/chunk_validator.py` — integrity checks (§12): sentence, list, definition, clause, table, figure_caption, image_caption, footnote, code, equation, blockquote integrity; merge/split repairs; overlap insertion only at repaired boundaries; returns validator report
+- `src/rag/models/chunk.py` — `ChunkRecord` dataclass with all chunk table fields including metadata_json with citation_anchors and flags (oversized, truncated, code_split)
 - `src/rag/db/ops_chunk.py` — bulk insert chunks, inline vs file-path storage (§3.5, inline_max_chars=10000)
 - `src/rag/ingest/token_estimate.py` — `estimate_tokens(text_norm, config) -> int` per §16.1
+- `tests/fixtures/sample_rich.html` — dedicated fixture with all 12 element types: paragraphs, lists, table with caption and rows, code block, figure with figcaption, image with alt-text caption, blockquote with attribution, footnote section, math equation (MathML or LaTeX), definition pattern ("X means ..."), numbered legal clause
+
+**Note on DocumentElement**: CP-03's `src/rag/models/elements.py` (`DocumentElement` dataclass) is consumed as-is by the chunker. It does NOT match the full §8.1 schema (which has `heading_path`, `source_anchor` as typed fields). Instead, the chunker extracts these from `DocumentElement.metadata` dict and from Unstructured's element metadata (e.g., `parent_id`, `tag`, `page_number`). No changes to `elements.py` are needed for CP-04.
 
 **Interfaces impacted**: `chunk_document()`, `validate_chunks()`, `ChunkRecord`, chunk DB ops, `estimate_tokens()`.
 
-**Acceptance check**: `pytest tests/test_cp04.py` — chunks the fixture HTML from CP-03, asserts: all chunk_ids match format `chk_{suffix}_{index:04d}`, chunk_index is 0-based contiguous, every chunk has text_norm length between min_tokens*4 and max_tokens*4 (approximate), validator report logged, citation anchors present (url_final + heading_path), token_estimate > 0.
+**Acceptance check**: `pytest tests/test_cp04.py` — uses both `tests/fixtures/sample.html` (basic, from CP-03) and `tests/fixtures/sample_rich.html` (comprehensive). Asserts:
+1. All chunk_ids match format `chk_{suffix}_{index:04d}`, chunk_index is 0-based contiguous
+2. Every chunk has text_norm length between min_tokens*4 and max_tokens*4 (approximate), token_estimate > 0
+3. Standard citation anchors present on all chunks (url_final + heading_path)
+4. At least 1 chunk of each type from rich fixture: paragraph, list_item, table_caption, table_row, code, figure_caption, blockquote, footnote, equation, definition, clause
+5. `figure_caption` chunk has `citation_anchors.figure_number` populated (non-null)
+6. `footnote` chunk has `citation_anchors.footnote_number` populated (non-null)
+7. `equation` chunk is not split (single chunk per equation element)
+8. `blockquote` chunk retains attribution text (integrity check)
+9. Validator report logged with counts and repair actions
+10. Oversized equation (if fixture includes one) flagged with `oversized: true` in metadata
 
 **Commands**:
 ```

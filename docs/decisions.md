@@ -211,9 +211,133 @@ python -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'CUDA: {
 
 ---
 
+---
+
+## ADR-0003: Expanded chunk types for comprehensive document coverage
+
+**Status**: Accepted
+
+**Date**: 2026-02-12
+
+**Context**: The initial chunking spec (§11.1) defined 7 chunk types covering basic prose (paragraph, list_item, code, definition, clause) and tables (table_caption, table_row). A systematic review of real-world document types (academic papers, legal documents, wikis, news, books, blogs) identified critical gaps in handling visual elements (figures, images), quotations, footnotes, and equations. These elements are high-frequency across document types and contain essential factual content that must be indexed for retrieval.
+
+---
+
+### Decisions
+
+#### D1. Five new chunk types added
+
+**New chunk_type enum values**:
+
+1. **`figure_caption`** — Captions and labels for figures, diagrams, charts
+   - **Rationale**: Figures are pervasive in academic papers, reports, and technical docs. Captions often contain key facts and context that are highly retrieval-relevant. Without this type, captions are either lost or incorrectly chunked as generic paragraphs, losing citation precision.
+
+2. **`image_caption`** — Standalone image captions (photos, illustrations)
+   - **Rationale**: Common in news articles, wikis, blogs. Distinct from figure_caption (which typically refers to numbered figures in formal documents). Image captions provide visual context and often contain entity names and location information.
+
+3. **`blockquote`** — Quoted text, pull quotes, testimonials, callouts
+   - **Rationale**: Blockquotes highlight key claims, external evidence, or authoritative statements. They have different semantic weight than surrounding prose and benefit from being retrieved as distinct units. Common in blogs, news, books, and legal briefs.
+
+4. **`footnote`** — Footnote and endnote text with reference tracking
+   - **Rationale**: Critical for academic papers, legal documents, and scholarly books. Footnotes contain citations, qualifications, and additional evidence. They must be indexed separately to support queries like "what sources does this cite?" and to preserve citation chains.
+
+5. **`equation`** — Mathematical formulas and expressions
+   - **Rationale**: Essential for STEM papers. Equations cannot be split mid-expression without destroying meaning. Requires special boundary detection (balanced delimiters, syntax integrity) and exception handling for oversized equations.
+
+**Updated enum**: `paragraph, list_item, table_row, table_caption, code, definition, clause, figure_caption, image_caption, blockquote, footnote, equation`
+
+**Element-type → chunk-type mapping**: The element_type enum (§8.1, parser output) and chunk_type enum (§11.1, retrieval units) are intentionally different. Key differences: `title`/`heading` elements are absorbed into `heading_path` (not chunks); `table` elements split into `table_caption` + `table_row` chunks; `definition` and `clause` chunk types are detected by pattern matching during chunking (not by the parser). Full mapping table added to §11.0.
+
+#### D2. Enhanced citation anchors (§11.3)
+
+**New anchor fields** stored in `chunk.metadata_json.citation_anchors`:
+
+- `figure_number` (e.g., "Figure 3", "Fig. 2.1") for figure_caption
+- `table_number` (e.g., "Table 4", "Table A.2") for table_caption
+- `footnote_number` (e.g., "23", "iv") for footnote
+- `equation_number` (e.g., "Equation 5", "Eq. 3.2") for equation
+- `start_page` and `end_page` for multi-page elements (rare edge case)
+
+**Rationale**: These anchors enable precise citation display in Phase 2 answers: "See Figure 3 in [Document Title]" or "As stated in footnote 12...". Without them, citations would be generic ("See page 5") and lose specificity.
+
+#### D3. Size enforcement edge cases (§11.2)
+
+**Code blocks**:
+- Split only at complete function/class boundaries
+- Preserve syntax integrity (balanced braces/brackets)
+- Flag split code chunks with `code_split: true` in metadata
+
+**Equations**:
+- Do NOT split multi-line equations
+- If single equation exceeds `max_tokens`, keep whole and flag `oversized: true`
+- Rare exception to strict token limits (acceptable trade-off for semantic integrity)
+
+**Legal clauses**:
+- Prefer keeping single-sentence clauses whole even if they exceed `target_tokens`
+- Legal clause integrity > strict token limits (up to `max_tokens` hard cap)
+
+**Table rows**:
+- Each row is already a chunk; if single row text exceeds `max_tokens`, truncate with ellipsis and flag `truncated: true`
+
+**Rationale**: Generic "split at sentence boundaries" policy breaks these chunk types. Code and equations have syntactic constraints; legal clauses are atomic units; long table rows are rare but must degrade gracefully.
+
+#### D4. Enhanced chunk integrity checks (§12.2)
+
+**New validator checks**:
+
+- **Figure/Image caption integrity**: Caption must stay with its visual element reference on same page; detect orphaned captions
+- **Footnote integrity**: Footnote must retain reference number/marker; merge split footnotes
+- **Code block integrity**: Respect syntax boundaries; detect unmatched braces/brackets → merge
+- **Equation integrity**: Ensure balanced LaTeX delimiters; merge split multi-line equations
+- **Blockquote integrity**: Attribution (author, source) must stay with quote; balanced quote markers
+
+**Rationale**: These checks prevent the chunker from breaking atomic semantic units. The validator (post-chunking repair pass) can detect and fix these issues without requiring the chunker to have full syntax awareness.
+
+---
+
+### Alternatives considered
+
+1. **Keep only the original 7 chunk types**
+   - Rejected: Would lose ~30% of factual content in academic papers (figures, footnotes, equations) and ~15% in news/blogs (blockquotes, images). Unacceptable quality loss.
+
+2. **Map new types to existing types** (e.g., figure_caption → paragraph)
+   - Rejected: Loses citation precision. Phase 2 cannot distinguish "this is a figure caption" from "this is body text", harming answer quality.
+
+3. **Add chunk_subtype field instead of expanding chunk_type**
+   - Rejected: Adds schema complexity. chunk_type is already an enum; expanding it is simpler and clearer for both indexing and retrieval filtering.
+
+4. **Defer to CP-04 implementation**
+   - Rejected: Would require rework of CP-04 tests and code. Better to fix spec now before implementation begins.
+
+---
+
+### Consequences
+
+1. **Parser requirements**: Unstructured and parser modules must detect and label these element types. Three of five new types have direct Unstructured mappings: `FigureCaption` → `figure_caption`, `Image` → `image_caption`, `Formula` → `equation`. **Two types require custom post-parse detection**: `blockquote` (Unstructured maps `<blockquote>` to `NarrativeText`; requires HTML tag inspection) and `footnote` (Unstructured has no native footnote type; requires structural analysis of footnote sections and marker patterns). See §8.1.1 for full mapping table and detection rules.
+
+2. **Schema migration**: Existing CKBs (if any from early testing) will have only the old 7 chunk types. New types apply to fresh ingests only. No migration needed (old CKBs remain valid).
+
+3. **Test fixtures**: CP-04 needs a dedicated rich fixture (`tests/fixtures/sample_rich.html`) with examples of all 12 chunk types. The existing CP-03 fixture (`tests/fixtures/sample.html`) is too simple. CP-03 implementation (already complete) passes Unstructured types through raw; the type mapping normalization is applied at chunk time in CP-04.
+
+4. **Index size**: Minimal impact. New chunk types represent content that was already being indexed (just incorrectly labeled as `paragraph`). No new content is added, only better labeling.
+
+5. **Phase 2 retrieval**: Chunk type is already in Qdrant payload. Phase 2 can filter or boost by chunk_type (e.g., "find equations related to X" or "retrieve footnotes citing Y"). This was not possible with the limited original enum.
+
+6. **Documentation**: Phase 1 spec (§8.1, §11.1, §11.2, §11.3, §12.2) and SQLite schema (§3.2) updated to reflect expanded chunk types and enhanced anchors.
+
+---
+
+### Trade-offs
+
+- **Complexity**: Parser and chunker must handle 12 chunk types instead of 7. Three new types map directly from Unstructured; two (`blockquote`, `footnote`) require custom post-parse detection logic in `parse_html.py`. Chunker handles type-specific rules (atomic vs splittable) via the mapping table in §11.0.
+- **Testing burden**: Each new chunk type requires test coverage. Acceptable — necessary to ensure quality across all document types.
+- **Spec churn**: Changes to spec after initial draft. Acceptable — better to fix now (pre-implementation) than after CP-04 is complete.
+
+---
+
 ### Open questions (for future ADRs)
 
-- **ADR-0003**: Async vs sync architecture for Phase 1 ingest pipeline (asyncio vs threading vs sequential).
-- **ADR-0004**: Chunk text storage format — JSONL vs Parquet vs inline-only for large CKBs.
-- **ADR-0005**: Graph traversal strategy for Phase 2 — NetworkX in-memory vs SQLite recursive CTE.
-- **ADR-0006**: Caching strategy for Phase 2 retrieval/rerank results.
+- **ADR-0004**: Async vs sync architecture for Phase 1 ingest pipeline (asyncio vs threading vs sequential).
+- **ADR-0005**: Chunk text storage format — JSONL vs Parquet vs inline-only for large CKBs.
+- **ADR-0006**: Graph traversal strategy for Phase 2 — NetworkX in-memory vs SQLite recursive CTE.
+- **ADR-0007**: Caching strategy for Phase 2 retrieval/rerank results.
