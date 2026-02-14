@@ -126,7 +126,7 @@ def test_create_all_tables():
     assert get_column_count("ingest_run") == 6
     assert get_column_count("source") == 18
     assert get_column_count("doc") == 19
-    assert get_column_count("chunk") == 19
+    assert get_column_count("chunk") == 20
     assert get_column_count("edge") == 12
     assert get_column_count("metrics_source") == 18
     assert get_column_count("session") == 6

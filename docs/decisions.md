@@ -337,7 +337,94 @@ python -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'CUDA: {
 
 ### Open questions (for future ADRs)
 
-- **ADR-0004**: Async vs sync architecture for Phase 1 ingest pipeline (asyncio vs threading vs sequential).
-- **ADR-0005**: Chunk text storage format — JSONL vs Parquet vs inline-only for large CKBs.
-- **ADR-0006**: Graph traversal strategy for Phase 2 — NetworkX in-memory vs SQLite recursive CTE.
-- **ADR-0007**: Caching strategy for Phase 2 retrieval/rerank results.
+- **ADR-0005**: Async vs sync architecture for Phase 1 ingest pipeline (asyncio vs threading vs sequential).
+- **ADR-0006**: Chunk text storage format — JSONL vs Parquet vs inline-only for large CKBs.
+- **ADR-0007**: Graph traversal strategy for Phase 2 — NetworkX in-memory vs SQLite recursive CTE.
+- **ADR-0008**: Caching strategy for Phase 2 retrieval/rerank results.
+
+---
+
+## ADR-0004: CP-05 indexing layer design decisions
+
+**Status**: Accepted
+
+**Date**: 2026-02-14
+
+**Context**: CP-05 implements the indexing layer (embedding via Ollama, Qdrant vector upsert, BM25 index build, metadata denormalization). Spec vetting revealed 7 ambiguities requiring resolution before implementation. This ADR records the decisions made.
+
+---
+
+### Decisions
+
+#### D1. Metadata denormalization scope: 10 fields, persisted to SQLite
+
+**Choice**: `denormalize_metadata(conn, chunks)` copies 10 fields from the doc/source tables into `chunk.metadata_json` and persists the update to SQLite before embedding/upsert. Queries doc + source tables (joins `doc.source_id → source` for `url_final` and `source_id`).
+
+**Fields copied**: `source_id`, `doc_quality_score`, `doc_quality_tier`, `token_estimate`, `doc_version`, `url_final`, `title`, `doc_type`, `language`, `published_at`.
+
+**Field sourcing**: 7 from doc table (`quality_score` → `doc_quality_score`, `quality_tier` → `doc_quality_tier`, `version` → `doc_version`, `title`, `doc_type`, `language`, `published_at`), 2 from source table via doc.source_id join (`source_id`, `url_final`), 1 from ChunkRecord itself (`token_estimate` — already computed during chunking, copied into metadata_json for Qdrant payload availability).
+
+**Rationale**: `QdrantStore.upsert()` builds its 17-field payload entirely from ChunkRecord + metadata_json, requiring no direct doc table joins. Persisting to SQLite ensures consistency between SQLite and Qdrant — Phase 2 modules reading chunk.metadata_json see the same data as Qdrant payloads.
+
+**Trade-off**: Denormalized data can become stale if doc fields change. Acceptable because CP-20 versioning creates new doc/chunk rows rather than updating existing ones.
+
+#### D2. BM25 scope: full CKB rebuild per ingest run
+
+**Choice**: `BM25Store.build(conn)` rebuilds the BM25 index over all active, non-duplicate, non-boilerplate chunks in the entire CKB. Called once per ingest run, not per source.
+
+**Alternatives considered**:
+- Per-source incremental build: rejected — rank_bm25 does not support incremental updates (IDF values change with corpus size).
+- Merge-based approach: rejected — adds complexity; full rebuild is fast (<1s for <100K chunks).
+
+**Rationale**: Full rebuild ensures BM25 statistics (IDF, document frequency) are always correct. Deterministic ordering by chunk_id ensures reproducible index.
+
+**Docmap format**: JSON list where index = BM25 internal corpus index, value = chunk_id. Example: `["chk_abc_0000", "chk_abc_0001", ...]`.
+
+**Tokenization**: Whitespace split + lowercase on `text_norm`. No stemming or stopword removal.
+
+#### D3. File path convention: CWD-relative with cache_root parameter
+
+**Choice**: Both `BM25Store` and `QdrantStore` follow CP-02's `cache.py` convention: CWD-relative paths with a `cache_root` parameter defaulting to `"ckb"`.
+
+- BM25: `ckb/{ckb_id}/indexes/bm25/bm25_index.bin` + `bm25_docmap.json`
+- Qdrant local: `ckb/{ckb_id}/qdrant/`
+
+**Rationale**: Consistency with CP-02 cache pattern. The `cache_root` parameter allows tests to use temp directories.
+
+#### D4. Qdrant collection: create-if-not-exists, Cosine distance, in-memory
+
+**Choice**: `QdrantStore.ensure_collection()` creates the collection if it doesn't exist. If it exists with matching vector config, no-op. If mismatched config, raise error.
+
+**Parameters**: distance=Cosine, on_disk_payload=False.
+
+**Collection name**: `chunks_{safe_model_id}_{dim}_v1` where `safe_model_id` sanitizes `/` and `:` to `_`. Version always `v1`; model-swap versioning deferred to CP-20.
+
+**Rationale**: Cosine distance is standard for normalized embedding models. In-memory matches architecture §4.2. Create-if-not-exists is idempotent for re-runs and add-later ingests.
+
+#### D5. Config disambiguation: runtime.* is canonical
+
+**Choice**: `runtime.dedup.skip_embed_duplicates` and `runtime.boilerplate.exclude_from_index` are canonical config values. `fixed_constants.index_hygiene` is documentation only, not read by code.
+
+**Rationale**: The `runtime` section is the established pattern for all operational parameters.
+
+#### D6. Error handling: per-source hard failure, pipeline continues
+
+**Choice**: Failures raise specific exceptions (`EmbedError`, `QdrantUpsertError`, `BM25BuildError`). The CP-06 orchestrator catches these and marks the source with the failure reason (`embed_error`, `qdrant_error`). The ingest run continues with remaining sources.
+
+**Rationale**: Matches architecture §7.1 failure taxonomy. A single source failing to embed should not block the entire ingest run.
+
+#### D7. embed_chunks return type: list of (chunk, vector) tuples
+
+**Choice**: `embed_chunks(chunks, config) -> list[tuple[ChunkRecord, list[float]]]` — returns only chunks that were actually embedded. Skipped chunks (duplicate, boilerplate, empty text_norm) are excluded.
+
+**Rationale**: The caller needs both the chunk and its vector for Qdrant payload construction. Excluding skipped chunks means the result can be passed directly to `QdrantStore.upsert()`.
+
+---
+
+### Consequences
+
+1. **metadata_denorm.py** is the single point where doc-level data flows into chunk metadata. Any new payload field from the doc table must be added here.
+2. **QdrantStore** is self-contained — only needs ChunkRecord + vectors, no doc table access.
+3. **BM25Store.build()** requires a SQLite connection (queries all CKB chunks). Not a pure function over a chunk list.
+4. **Exception classes** (`EmbedError`, `QdrantUpsertError`, `BM25BuildError`) are the contract between CP-05 and CP-06.
+5. **Tests** must handle that duplicate/boilerplate flags are null/false until CP-11 — skip logic is a no-op in CP-05 tests but must be present in code.

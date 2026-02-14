@@ -1,0 +1,105 @@
+"""Ollama embedding via /api/embed.
+
+Per CP-05, ADR-0004 D7.
+"""
+
+import httpx
+from typing import List, Tuple
+
+from ..models.chunk import ChunkRecord
+
+
+class EmbedError(Exception):
+    """Raised when Ollama embedding fails."""
+    pass
+
+
+def embed_chunks(
+    chunks: List[ChunkRecord],
+    config: dict,
+) -> List[Tuple[ChunkRecord, List[float]]]:
+    """Embed chunks via Ollama /api/embed.
+
+    Batched by embed_batch_size from config. Skips chunks that are:
+    - duplicate-flagged (duplicate_of_chunk_id is set)
+    - boilerplate-flagged (boilerplate_flag is True)
+    - empty text_norm
+
+    Per ADR-0004 D7: returns only chunks that were actually embedded.
+    Skipped chunks are excluded from the result.
+
+    Args:
+        chunks: List of ChunkRecord objects
+        config: CKBConfig.runtime dict
+
+    Returns:
+        List of (ChunkRecord, vector) tuples for embedded chunks only
+
+    Raises:
+        EmbedError: On Ollama API failure
+    """
+    if not chunks:
+        return []
+
+    # Get config values
+    model_id = config.get("embedding", {}).get("model_id", "snowflake-arctic-embed:l")
+    batch_size = config.get("concurrency", {}).get("embed_batch_size", 32)
+    skip_duplicates = config.get("dedup", {}).get("skip_embed_duplicates", True)
+    skip_boilerplate = config.get("boilerplate", {}).get("exclude_from_index", True)
+
+    # Filter chunks to embed
+    chunks_to_embed = []
+    for chunk in chunks:
+        # Skip duplicates if configured
+        if skip_duplicates and chunk.duplicate_of_chunk_id is not None:
+            continue
+
+        # Skip boilerplate if configured
+        if skip_boilerplate and chunk.boilerplate_flag:
+            continue
+
+        # Skip empty text_norm
+        if not chunk.text_norm or chunk.text_norm.strip() == "":
+            continue
+
+        chunks_to_embed.append(chunk)
+
+    if not chunks_to_embed:
+        return []
+
+    # Batch embed
+    result = []
+    for i in range(0, len(chunks_to_embed), batch_size):
+        batch = chunks_to_embed[i:i + batch_size]
+        texts = [chunk.text_norm for chunk in batch]
+
+        # Call Ollama /api/embed
+        try:
+            with httpx.Client(timeout=120.0) as client:
+                response = client.post(
+                    "http://localhost:11434/api/embed",
+                    json={
+                        "model": model_id,
+                        "input": texts,
+                    }
+                )
+                response.raise_for_status()
+                data = response.json()
+
+                # Extract embeddings
+                embeddings = data.get("embeddings", [])
+                if len(embeddings) != len(batch):
+                    raise EmbedError(
+                        f"Expected {len(batch)} embeddings, got {len(embeddings)}"
+                    )
+
+                # Pair chunks with their vectors
+                for chunk, embedding in zip(batch, embeddings):
+                    result.append((chunk, embedding))
+
+        except httpx.HTTPError as e:
+            raise EmbedError(f"Ollama /api/embed failed: {e}") from e
+        except Exception as e:
+            raise EmbedError(f"Embedding error: {e}") from e
+
+    return result

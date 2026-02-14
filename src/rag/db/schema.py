@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS chunk (
     text_norm TEXT,
     text_raw_path TEXT,
     text_norm_path TEXT,
+    token_estimate INTEGER,
     duplicate_of_chunk_id TEXT,
     boilerplate_flag BOOLEAN,
     metadata_json TEXT,

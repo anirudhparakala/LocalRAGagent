@@ -127,14 +127,24 @@ pytest tests/test_cp04.py -v
 **Goal**: Embed chunks via Ollama, upsert to Qdrant local, build BM25 index. Indexes are queryable.
 
 **Files / modules touched**:
-- `src/rag/index/embedder.py` — `embed_chunks(chunks, config) -> list[vector]` via Ollama API; batched; skips boilerplate/duplicate flagged chunks
-- `src/rag/index/qdrant_store.py` — create collection (name pattern §16.2), upsert points with full payload (17 fields), uuid5 point IDs
-- `src/rag/index/bm25_store.py` — build `rank_bm25` BM25Okapi index over chunk text_norm; persist index + docmap to `indexes/bm25/`
-- `src/rag/index/metadata_denorm.py` — copy doc quality_score/tier + token_estimate into chunk.metadata_json during indexing (§16.1)
+- `src/rag/index/__init__.py` — package root
+- `src/rag/index/embedder.py` — `embed_chunks(chunks, config) -> list[tuple[ChunkRecord, list[float]]]` via Ollama `/api/embed`; batched by `embed_batch_size` (32); skips duplicate/boilerplate flagged chunks and empty `text_norm`; raises `EmbedError` on Ollama failure
+- `src/rag/index/qdrant_store.py` — `QdrantStore(ckb_id, config, cache_root="ckb")` class; `ensure_collection()` creates if not exists (Cosine, on_disk_payload=False); `upsert(chunks_with_vectors)` with 17-field payload built from ChunkRecord + metadata_json; `search(query_vector, ...)` and `delete(point_ids)` for Phase 2; raises `QdrantUpsertError` on failure; Qdrant local data stored at `ckb/{ckb_id}/qdrant/`
+- `src/rag/index/bm25_store.py` — `BM25Store(ckb_id, config, cache_root="ckb")` class; `build(conn)` rebuilds over ALL active non-dup non-boilerplate chunks in CKB (queries SQLite, ordered by chunk_id for determinism); `query(text) -> list[tuple[str, float]]` returns (chunk_id, score) pairs; `persist()` / `load()` to `ckb/{ckb_id}/indexes/bm25/`; docmap is JSON list where index = BM25 corpus index, value = chunk_id; tokenization: whitespace + lowercase on text_norm; raises `BM25BuildError` on failure
+- `src/rag/index/metadata_denorm.py` — `denormalize_metadata(conn, chunks) -> list[ChunkRecord]`; runs BEFORE embedding; queries doc + source tables once per unique doc_id (joins doc.source_id → source for `url_final` and `source_id`); copies 10 fields into chunk.metadata_json: `source_id`, `doc_quality_score`, `doc_quality_tier`, `token_estimate`, `doc_version`, `url_final`, `title`, `doc_type`, `language`, `published_at` (`token_estimate` is copied from ChunkRecord.token_estimate, not from the doc table); persists updated metadata_json to SQLite
 
-**Interfaces impacted**: `embed_chunks()`, `QdrantStore` (upsert, search, delete), `BM25Store` (build, query, persist/load), metadata denormalization.
+**Qdrant payload fields** (17, canonical per spec_patch_round3 R3-1):
+`chunk_id, ckb_id, doc_id, source_id, doc_version, chunk_index, active, url_final, title, doc_type, language, published_at, heading_path, chunk_type, page, quality_tier, quality_score`
 
-**Acceptance check**: `pytest tests/test_cp05.py` — requires Ollama running with `snowflake-arctic-embed:l` pulled and Qdrant local. Indexes chunks from CP-04 fixture, asserts: Qdrant collection exists with correct dim=1024, point count matches active non-dup chunks, a test dense query returns results, BM25 index file exists, a test BM25 query returns ranked chunk_ids, chunk.metadata_json contains `doc_quality_score` and `token_estimate`.
+**Collection name**: `chunks_{safe_model_id}_{dim}_v1` where `safe_model_id` replaces `/` and `:` with `_` (e.g., `chunks_snowflake-arctic-embed_l_1024_v1`). Version always `v1` for CP-05; model-swap versioning deferred to CP-20.
+
+**Config canonical values**: `runtime.dedup.skip_embed_duplicates` and `runtime.boilerplate.exclude_from_index` are the implementation sources. `fixed_constants.index_hygiene` is documentation only.
+
+**Error handling**: Per architecture §7.1 — Ollama/Qdrant/BM25 failures are per-source hard failures. The failing source is marked with `embed_error` / `qdrant_error`. Pipeline continues with remaining sources. Exception classes: `EmbedError`, `QdrantUpsertError`, `BM25BuildError`.
+
+**Interfaces impacted**: `embed_chunks()`, `QdrantStore` (ensure_collection, upsert, search, delete), `BM25Store` (build, query, persist, load), `denormalize_metadata()`.
+
+**Acceptance check**: `pytest tests/test_cp05.py` — requires Ollama running with `snowflake-arctic-embed:l` pulled and Qdrant local. Indexes chunks from CP-04 fixture, asserts: Qdrant collection exists with correct dim=1024, point count matches active non-dup chunks, a test dense query returns results, BM25 index file exists and docmap is valid JSON list, a test BM25 query returns ranked chunk_ids, chunk.metadata_json contains `doc_quality_score`, `doc_quality_tier`, `token_estimate`, and doc-sourced fields (`url_final`, `title`, `doc_type`, etc.).
 
 **Commands**:
 ```
