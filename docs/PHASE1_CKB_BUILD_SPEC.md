@@ -200,7 +200,9 @@ Storage:
 
 Embeddings:
 
-- Ollama embeddings endpoint with a dedicated embedding model. Default model: `snowflake-arctic-embed:l` (1024 dim). Configurable via `runtime.embedding.model_id` and `runtime.embedding.dim`.
+- Ollama embeddings endpoint with a dedicated embedding model. Default model: `snowflake-arctic-embed2:568m` (1024 dim, 8192 token context window). Configurable via `runtime.embedding.model_id`, `runtime.embedding.dim`, and `runtime.embedding.context_tokens`.
+- **Constraint**: `CHUNK_MAX_TOKENS` MUST be strictly less than `embedding.context_tokens`. Config loader MUST validate this at startup and raise an error if violated.
+- **Pre-embed guard**: If a chunk's `token_estimate` exceeds `embedding.context_tokens`, the embedder MUST skip that chunk, flag it with `embed_skipped: true` in `metadata_json`, and log a warning. The chunk is still stored in SQLite and BM25 but excluded from Qdrant.
 
 Graph:
 
@@ -520,7 +522,7 @@ Required fields:
 - `config_version` (string, e.g. `"phase1_v1"`)
 - `resolved_config` (full ckb_config snapshot used for this run)
 - `embedding.model_id`, `embedding.dim`
-- `qdrant.collection_name` (e.g. `chunks_snowflake-arctic-embed-l_1024_v1`)
+- `qdrant.collection_name` (e.g. `chunks_snowflake-arctic-embed2-568m_1024_v1`)
 - `bm25.algorithm`, `bm25.index_path`, `bm25.docmap_path`
 - `stats`: `total_sources`, `ok_count`, `degraded_count`, `failed_count`, `duplicate_count`, `total_chunks_indexed`, `total_chunks_skipped_dedup`, `total_chunks_skipped_boilerplate`
 

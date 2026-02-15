@@ -221,7 +221,7 @@ pipeline.answer_query(raw_text, session, config)
 
 - Collection name: `chunks_{model_id}_{dim}_v{n}`
 - Point ID: `uuid5(NAMESPACE_CKB, chunk_id)` — deterministic
-- Vector: 1024-dim from `snowflake-arctic-embed:l`
+- Vector: 1024-dim from `snowflake-arctic-embed2:568m` (8192 token context window)
 - Payload: 17 fields (chunk_id, ckb_id, doc_id, source_id, doc_version, chunk_index, active, url_final, title, doc_type, language, published_at, heading_path, chunk_type, page, quality_tier, quality_score)
 
 ### 4.3 Filesystem
@@ -257,7 +257,7 @@ ckb/{ckb_id}/
 
 | Service | Used by | Required? | Fallback |
 |---------|---------|-----------|----------|
-| **Ollama** (embedding: `snowflake-arctic-embed:l`) | Phase 1 index build, Phase 2 dense retrieval | Yes (Phase 1 build, Phase 2 query) | None — hard failure |
+| **Ollama** (embedding: `snowflake-arctic-embed2:568m`, 8192 ctx) | Phase 1 index build, Phase 2 dense retrieval | Yes (Phase 1 build, Phase 2 query) | None — hard failure |
 | **Ollama** (generation: `qwen2.5:14b-instruct`) | Phase 2 answer generation | Yes (Phase 2 only) | None — hard failure |
 | **Qdrant** (local mode) | Phase 1 vector store, Phase 2 dense retrieval | Yes | None — hard failure |
 | **Playwright** | Phase 1 rendered fetch for SPAs | No | Skip rendered steps, log `playwright_available: false` |
@@ -357,7 +357,7 @@ Step 9 → updated SessionState     → Step 2 (next turn)
 
 | Model | VRAM (approx) | When loaded |
 |-------|--------------|-------------|
-| `snowflake-arctic-embed:l` (1024d) | ~1.2 GB | Phase 1 build + Phase 2 query |
+| `snowflake-arctic-embed2:568m` (1024d, 8192 ctx) | ~1.2 GB | Phase 1 build + Phase 2 query |
 | `qwen2.5:14b-instruct` | ~7.5 GB | Phase 2 generation only |
 | `cross-encoder/ms-marco-MiniLM-L-6-v2` | ~0.4 GB | Phase 2 reranking |
 | **Total peak** | **~9.1 GB** | Phase 2 (all three loaded) |

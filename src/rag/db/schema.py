@@ -21,8 +21,8 @@ DDL_INGEST_RUN = """
 CREATE TABLE IF NOT EXISTS ingest_run (
     ingest_run_id TEXT PRIMARY KEY,
     ckb_id TEXT NOT NULL,
-    created_at TEXT,
-    finished_at TEXT,
+    started_at TEXT,
+    completed_at TEXT,
     status TEXT,
     stats_json TEXT,
     FOREIGN KEY (ckb_id) REFERENCES ckb(ckb_id)
@@ -134,6 +134,8 @@ CREATE TABLE IF NOT EXISTS metrics_source (
     ingest_run_id TEXT NOT NULL,
     fetch_time_ms INTEGER,
     parse_time_ms INTEGER,
+    normalize_time_ms INTEGER,
+    quality_time_ms INTEGER,
     chunk_time_ms INTEGER,
     validate_time_ms INTEGER,
     ocr_time_ms INTEGER,
@@ -143,6 +145,7 @@ CREATE TABLE IF NOT EXISTS metrics_source (
     qdrant_time_ms INTEGER,
     bm25_time_ms INTEGER,
     graph_time_ms INTEGER,
+    total_time_ms INTEGER,
     extracted_chars INTEGER,
     chunk_count INTEGER,
     quality_tier TEXT,

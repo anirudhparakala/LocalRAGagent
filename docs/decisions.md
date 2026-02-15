@@ -63,16 +63,19 @@
 
 **Exception**: Cross-encoder reranker (`cross-encoder/ms-marco-MiniLM-L-6-v2`) is loaded directly via HuggingFace `transformers` because Ollama does not support cross-encoder scoring. This model is small (~0.4 GB VRAM) and loads on first use.
 
-#### D5. Embedding model: `snowflake-arctic-embed:l` (1024 dim)
+#### D5. Embedding model: `snowflake-arctic-embed2:568m` (1024 dim, 8192 token context)
 
-**Choice**: `snowflake-arctic-embed:l` via Ollama. 1024-dimensional vectors.
+**Choice**: `snowflake-arctic-embed2:568m` via Ollama. 1024-dimensional vectors. 8192 token context window.
 
 **Alternatives considered**:
-- `nomic-embed-text` (768 dim): rejected — lower retrieval accuracy (~71% MTEB avg vs ~78% for arctic-embed-l).
+- `snowflake-arctic-embed:l` (1024 dim, 512 token context): rejected — 512 token context window is smaller than CHUNK_MAX_TOKENS (800), making it fundamentally incompatible with the chunking strategy. Any chunk > 512 tokens would fail at embedding time.
+- `nomic-embed-text` (768 dim): rejected — lower retrieval accuracy (~71% MTEB avg vs ~78% for arctic-embed).
 - `bge-large-en-v1.5` (1024 dim): comparable quality but less Ollama-native.
-- `mxbai-embed-large` (1024 dim): comparable; arctic-embed-l chosen for slightly better benchmark performance.
+- `mxbai-embed-large` (1024 dim): comparable; arctic-embed2 chosen for better context window and benchmark performance.
 
-**Rationale**: Best retrieval quality among models fitting within VRAM budget (~1.2 GB). 1024 dim provides good discrimination without excessive index size.
+**Rationale**: Best retrieval quality among models fitting within VRAM budget (~1.2 GB). 1024 dim provides good discrimination without excessive index size. 8192 token context window provides 10x headroom over CHUNK_MAX_TOKENS (800), ensuring all chunks can be embedded without truncation or failure.
+
+**Constraint**: `CHUNK_MAX_TOKENS` MUST be < `embedding.context_tokens`. This is validated at config load time.
 
 **Trade-off**: ~1.2 GB VRAM vs ~0.5 GB for nomic-embed-text. Acceptable given 12 GB total with ~2.9 GB headroom even with all Phase 2 models loaded.
 

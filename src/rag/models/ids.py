@@ -95,3 +95,16 @@ def generate_qdrant_point_id(chunk_id: str) -> uuid.UUID:
         UUID (uuid5) for Qdrant point
     """
     return uuid.uuid5(NAMESPACE_CKB, chunk_id)
+
+
+def generate_ingest_run_id() -> str:
+    """Generate non-deterministic ingest run ID.
+
+    Non-deterministic because each run is a unique event.
+    Uses uuid4 for randomness.
+
+    Returns:
+        ingest_run_id in format: run_{uuid4_hex[:12]}
+    """
+    run_uuid = uuid.uuid4().hex[:12]
+    return f"run_{run_uuid}"

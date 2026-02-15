@@ -4,9 +4,12 @@ Per CP-05, ADR-0004 D7.
 """
 
 import httpx
+import logging
 from typing import List, Tuple
 
 from ..models.chunk import ChunkRecord
+
+logger = logging.getLogger(__name__)
 
 
 class EmbedError(Exception):
@@ -42,7 +45,7 @@ def embed_chunks(
         return []
 
     # Get config values
-    model_id = config.get("embedding", {}).get("model_id", "snowflake-arctic-embed:l")
+    model_id = config.get("embedding", {}).get("model_id", "snowflake-arctic-embed2:568m")
     batch_size = config.get("concurrency", {}).get("embed_batch_size", 32)
     skip_duplicates = config.get("dedup", {}).get("skip_embed_duplicates", True)
     skip_boilerplate = config.get("boilerplate", {}).get("exclude_from_index", True)
@@ -67,39 +70,59 @@ def embed_chunks(
     if not chunks_to_embed:
         return []
 
-    # Batch embed
+    # Embed chunks individually via Ollama /api/embeddings (v0.16.1 format)
+    # Note: /api/embeddings doesn't support batching; must call once per chunk
+    # snowflake-arctic-embed2:568m has 8K token context window (~32K chars)
+    # Note: This model is slower (~20s per chunk), so use longer timeout
     result = []
-    for i in range(0, len(chunks_to_embed), batch_size):
-        batch = chunks_to_embed[i:i + batch_size]
-        texts = [chunk.text_norm for chunk in batch]
+    try:
+        with httpx.Client(timeout=300.0) as client:
+            for chunk in chunks_to_embed:
+                # Debug: log chunk details before embedding
+                text = chunk.text_norm
+                logger.debug(
+                    "Embedding chunk %s: text_norm_type=%s, len=%d, first_100=%s",
+                    chunk.chunk_id,
+                    type(text).__name__,
+                    len(text) if text else 0,
+                    repr(text[:100]) if text else "None"
+                )
 
-        # Call Ollama /api/embed
-        try:
-            with httpx.Client(timeout=120.0) as client:
                 response = client.post(
-                    "http://localhost:11434/api/embed",
+                    "http://localhost:11434/api/embeddings",
                     json={
                         "model": model_id,
-                        "input": texts,
+                        "prompt": text,
                     }
                 )
                 response.raise_for_status()
                 data = response.json()
 
-                # Extract embeddings
-                embeddings = data.get("embeddings", [])
-                if len(embeddings) != len(batch):
-                    raise EmbedError(
-                        f"Expected {len(batch)} embeddings, got {len(embeddings)}"
-                    )
+                # Extract single embedding (response field is "embedding" singular)
+                embedding = data.get("embedding")
+                if not embedding:
+                    raise EmbedError(f"No embedding returned for chunk {chunk.chunk_id}")
 
-                # Pair chunks with their vectors
-                for chunk, embedding in zip(batch, embeddings):
-                    result.append((chunk, embedding))
+                result.append((chunk, embedding))
 
-        except httpx.HTTPError as e:
-            raise EmbedError(f"Ollama /api/embed failed: {e}") from e
-        except Exception as e:
-            raise EmbedError(f"Embedding error: {e}") from e
+    except httpx.HTTPError as e:
+        # Log failing chunk details and response body
+        if 'chunk' in locals():
+            logger.error(
+                "Failed chunk: chunk_id=%s, text_norm_type=%s, len=%d, text=%s",
+                chunk.chunk_id,
+                type(chunk.text_norm).__name__,
+                len(chunk.text_norm) if chunk.text_norm else 0,
+                repr(chunk.text_norm[:500]) if chunk.text_norm else "None"
+            )
+        if 'response' in locals():
+            try:
+                error_body = response.text
+                logger.error("Ollama error response: %s", error_body)
+            except:
+                pass
+        raise EmbedError(f"Ollama /api/embeddings failed: {e}") from e
+    except Exception as e:
+        raise EmbedError(f"Embedding error: {e}") from e
 
     return result

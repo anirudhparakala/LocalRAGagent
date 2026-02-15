@@ -136,7 +136,7 @@ pytest tests/test_cp04.py -v
 **Qdrant payload fields** (17, canonical per spec_patch_round3 R3-1):
 `chunk_id, ckb_id, doc_id, source_id, doc_version, chunk_index, active, url_final, title, doc_type, language, published_at, heading_path, chunk_type, page, quality_tier, quality_score`
 
-**Collection name**: `chunks_{safe_model_id}_{dim}_v1` where `safe_model_id` replaces `/` and `:` with `_` (e.g., `chunks_snowflake-arctic-embed_l_1024_v1`). Version always `v1` for CP-05; model-swap versioning deferred to CP-20.
+**Collection name**: `chunks_{safe_model_id}_{dim}_v1` where `safe_model_id` replaces `/` and `:` with `_` (e.g., `chunks_snowflake-arctic-embed2_568m_1024_v1`). Version always `v1` for CP-05; model-swap versioning deferred to CP-20.
 
 **Config canonical values**: `runtime.dedup.skip_embed_duplicates` and `runtime.boilerplate.exclude_from_index` are the implementation sources. `fixed_constants.index_hygiene` is documentation only.
 
@@ -144,11 +144,11 @@ pytest tests/test_cp04.py -v
 
 **Interfaces impacted**: `embed_chunks()`, `QdrantStore` (ensure_collection, upsert, search, delete), `BM25Store` (build, query, persist, load), `denormalize_metadata()`.
 
-**Acceptance check**: `pytest tests/test_cp05.py` — requires Ollama running with `snowflake-arctic-embed:l` pulled and Qdrant local. Indexes chunks from CP-04 fixture, asserts: Qdrant collection exists with correct dim=1024, point count matches active non-dup chunks, a test dense query returns results, BM25 index file exists and docmap is valid JSON list, a test BM25 query returns ranked chunk_ids, chunk.metadata_json contains `doc_quality_score`, `doc_quality_tier`, `token_estimate`, and doc-sourced fields (`url_final`, `title`, `doc_type`, etc.).
+**Acceptance check**: `pytest tests/test_cp05.py` — requires Ollama running with `snowflake-arctic-embed2:568m` pulled and Qdrant local. Indexes chunks from CP-04 fixture, asserts: Qdrant collection exists with correct dim=1024, point count matches active non-dup chunks, a test dense query returns results, BM25 index file exists and docmap is valid JSON list, a test BM25 query returns ranked chunk_ids, chunk.metadata_json contains `doc_quality_score`, `doc_quality_tier`, `token_estimate`, and doc-sourced fields (`url_final`, `title`, `doc_type`, etc.).
 
 **Commands**:
 ```
-ollama pull snowflake-arctic-embed:l
+ollama pull snowflake-arctic-embed2:568m
 pytest tests/test_cp05.py -v
 ```
 
@@ -159,14 +159,107 @@ pytest tests/test_cp05.py -v
 **Goal**: Wire CP-01 through CP-05 into a single orchestrated ingest pipeline. One URL in → CKB with queryable indexes out.
 
 **Files / modules touched**:
-- `src/rag/ingest/orchestrator.py` — `run_ingest(ckb_id, urls, config) -> IngestResult`; creates ingest_run, iterates sources through fetch→parse→quality→chunk→validate→index; status transitions persisted per §5.3
-- `src/rag/ingest/pipeline.py` — `process_source(source_id, config) -> SourceResult`; single-source sequential pipeline
-- `src/rag/db/ops_ingest_run.py` — ingest_run row management
-- `src/rag/db/ops_metrics.py` — metrics_source row with per-stage timings
+- `src/rag/ingest/orchestrator.py` — `run_ingest(ckb_id, urls, config) -> IngestResult`; creates CKB row + ingest_run, iterates sources through pipeline, calls BM25 build once at end, sets CKB build_status
+- `src/rag/ingest/pipeline.py` — `process_source(conn, source_id, ckb_id, ingest_run_id, url, config, qdrant_store) -> SourceResult`; single-source sequential pipeline with per-stage timing
+- `src/rag/db/ops_ingest_run.py` — CKB row upsert + ingest_run row management
+- `src/rag/db/ops_metrics.py` — metrics_source row insert with per-stage timings
+- `src/rag/models/ids.py` — add `generate_ingest_run_id()` (non-deterministic, uuid4-based)
+- `src/rag/ingest/normalize.py` — **fix**: add `ckb_id` parameter so parsed artifacts write to `ckb/{ckb_id}/parsed/{doc_id}/` (currently writes to `ckb/parsed/{doc_id}/`, inconsistent with cache.py pattern)
 
-**Interfaces impacted**: `run_ingest()`, `process_source()`, `IngestResult`, `SourceResult`, metrics DB ops.
+**Dataclass definitions**:
 
-**Acceptance check**: `pytest tests/test_cp06_integrate.py` — ingests a single real URL (e.g., a Wikipedia page), asserts: CKB build_status="ready", ingest_run status="completed", source status="done", ≥1 doc with quality_tier in ("ok","degraded"), ≥1 chunk in SQLite, Qdrant point count > 0, BM25 index loadable, metrics_source row has non-zero fetch_time_ms and chunk_count. **This is the Phase 1 minimal viable CKB.**
+```python
+# In src/rag/ingest/orchestrator.py
+@dataclass
+class IngestResult:
+    ckb_id: str
+    ingest_run_id: str
+    status: str                 # "completed" or "failed"
+    sources_ok: int             # count with quality_tier OK
+    sources_degraded: int       # count with quality_tier DEGRADED
+    sources_failed: int         # count that failed at any stage
+    total_chunks: int           # total chunks inserted to SQLite
+    total_time_ms: int          # wall-clock time for entire run
+
+# In src/rag/ingest/pipeline.py
+@dataclass
+class SourceResult:
+    source_id: str
+    doc_id: Optional[str]       # None if source failed before doc creation
+    status: str                 # terminal: "done", "degraded", "failed"
+    quality_tier: Optional[str] # OK / DEGRADED / FAILED / None
+    chunk_count: int            # 0 if failed
+    error_reason: Optional[str] # None if successful
+    timings: Dict[str, int]     # per-stage timing in ms (fetch_time_ms, parse_time_ms, etc.)
+```
+
+**DB operations interface**:
+
+```python
+# src/rag/db/ops_ingest_run.py
+def upsert_ckb(conn, ckb_id, name, build_status="building", config_version="phase1_v1") -> None
+def update_ckb_status(conn, ckb_id, build_status) -> None
+def insert_ingest_run(conn, ingest_run_id, ckb_id, status="running") -> None
+def update_ingest_run(conn, ingest_run_id, status, stats_json=None) -> None
+def get_ingest_run(conn, ingest_run_id) -> Optional[dict]
+
+# src/rag/db/ops_metrics.py
+def insert_metrics_source(conn, source_id, ingest_run_id, timings: Dict[str, int],
+                          chunk_count: int, extracted_chars: int,
+                          quality_tier: Optional[str], quality_score: Optional[float],
+                          failure_reason: Optional[str]) -> None
+```
+
+**ID generation addition**:
+
+```python
+# In src/rag/models/ids.py — non-deterministic (runs are unique events)
+def generate_ingest_run_id() -> str:
+    """Returns run_{uuid4().hex[:12]}"""
+```
+
+**Orchestrator flow** (`run_ingest`):
+
+1. `upsert_ckb(conn, ckb_id, name, build_status="building")`
+2. `insert_ingest_run(conn, ingest_run_id, ckb_id, status="running")`
+3. `qdrant_store = QdrantStore(ckb_id, config.runtime)` → `ensure_collection()` (once)
+4. For each URL:
+   a. Canonicalize URL, generate source_id, extract domain
+   b. `insert_source(conn, ckb_id, ingest_run_id, url, canonical_url, domain)`
+   c. `result = process_source(conn, source_id, ckb_id, ingest_run_id, url, config, qdrant_store)`
+   d. Catch exceptions → mark source as `failed` with error_reason, continue to next URL
+5. `bm25_store = BM25Store(ckb_id, config.runtime)` → `build(conn)` → `persist()` (once, CKB-wide)
+6. `update_ingest_run(conn, ingest_run_id, status="completed", stats_json=...)`
+7. `update_ckb_status(conn, ckb_id, "ready")` — or `"failed"` if 0 sources produced chunks
+8. Return `IngestResult`
+
+**Pipeline flow** (`process_source`) — sequential stages with timing:
+
+1. **Fetch**: `update_source_status(conn, source_id, "fetching")` → `basic_fetch(url, config)` → `cache_fetch_result(ckb_id, source_id, ...)` → `update_source_fetch_result(conn, source_id, ...)`
+2. **Parse**: `update_source_status(conn, source_id, "parsing")` → `parse_html(content_bytes, config)` → elements
+3. **Normalize**: `normalize_text(elements, doc_id, ckb_id, config)` → text_raw, text_norm
+4. **Quality**: `evaluate_quality(text_raw, text_norm, elements, "unstructured", config)` → QualityResult — if FAILED, abort source with error_reason="viability_failed"
+5. **Doc type**: `detect_doc_type(elements, text_norm)` → doc_type
+6. **Insert doc**: `insert_doc(conn, doc_id, source_id, ckb_id, ...)` with version=1, active=True
+7. **Chunk**: `chunk_document(elements, doc_id, ckb_id, config, doc_type, url_final, title)` → chunks
+8. **Validate**: `validate_chunks(chunks, config)` → repaired_chunks, report
+9. **Insert chunks**: `bulk_insert_chunks(conn, repaired_chunks, storage_base=f"ckb/{ckb_id}")`
+10. **Denormalize**: `denormalize_metadata(conn, repaired_chunks)`
+11. **Embed**: `update_source_status(conn, source_id, "indexing")` → `embed_chunks(repaired_chunks, config.runtime)` → chunks_with_vectors
+12. **Qdrant upsert**: `qdrant_store.upsert(chunks_with_vectors)`
+13. **Update source**: `update_source_status(conn, source_id, "done")`
+14. **Write metrics**: `insert_metrics_source(conn, source_id, ingest_run_id, timings, ...)`
+15. Return `SourceResult`
+
+**Error handling**: Per architecture §7.1, any exception in steps 1–12 is caught by the orchestrator. The source is marked `failed` with the appropriate `error_reason` from the failure taxonomy (`fetch_timeout`, `fetch_http_error`, `fetch_too_large`, `parse_error`, `viability_failed`, `embed_error`, `qdrant_error`). The ingest run continues with remaining URLs. If BM25 build fails (step 5 in orchestrator) and there are chunks, log warning but don't fail the run — BM25 is a soft dependency for Phase 2.
+
+**Source status state machine**: `pending → fetching → parsing → indexing → done` or `→ failed` at any stage. The pipeline updates status at the start of each major phase.
+
+**normalize_text fix**: Current signature `normalize_text(elements, doc_id, config)` writes to `ckb/parsed/{doc_id}/`. Updated signature: `normalize_text(elements, doc_id, ckb_id, config)` writes to `ckb/{ckb_id}/parsed/{doc_id}/`. This is a minimal one-line path fix in `_persist_normalized_text` to match `cache.py`'s `ckb/{ckb_id}/raw/{source_id}/` pattern per architecture §4.3.
+
+**Interfaces impacted**: `run_ingest()`, `process_source()`, `IngestResult`, `SourceResult`, `generate_ingest_run_id()`, `upsert_ckb()`, `update_ckb_status()`, `insert_ingest_run()`, `update_ingest_run()`, `insert_metrics_source()`, `normalize_text()` (signature change).
+
+**Acceptance check**: `pytest tests/test_cp06_integrate.py` — ingests a single real URL (e.g., a Wikipedia page), asserts: CKB build_status="ready", ingest_run status="completed", source status="done", ≥1 doc with quality_tier in ("OK","DEGRADED"), ≥1 chunk in SQLite, Qdrant point count > 0, BM25 index loadable, metrics_source row has non-zero fetch_time_ms and chunk_count. **This is the Phase 1 minimal viable CKB.**
 
 **Commands**:
 ```
@@ -192,7 +285,7 @@ pytest tests/test_cp06_integrate.py -v
 
 **Interfaces impacted**: All Phase 2 step interfaces (Steps 1–8). Every schema from the spec is defined as a dataclass even if not fully populated yet.
 
-**Acceptance check**: `pytest tests/test_cp07_vertical.py` — requires Ollama with both `snowflake-arctic-embed:l` and `qwen2.5:14b-instruct` pulled, plus Qdrant running. Uses CKB from CP-06. Sends a simple query about the ingested content. Asserts:
+**Acceptance check**: `pytest tests/test_cp07_vertical.py` — requires Ollama with both `snowflake-arctic-embed2:568m` and `qwen2.5:14b-instruct` pulled, plus Qdrant running. Uses CKB from CP-06. Sends a simple query about the ingested content. Asserts:
 1. `SessionState` created with valid session_id
 2. `QueryUnderstandingResult` has standalone_query and intent_label
 3. `CandidateSet` has ≥1 candidate with rrf_score > 0

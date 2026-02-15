@@ -13,15 +13,16 @@ from ..models.elements import DocumentElement
 from ..config import CKBConfig
 
 
-def normalize_text(elements: List[DocumentElement], doc_id: str, config: CKBConfig) -> Tuple[str, str]:
+def normalize_text(elements: List[DocumentElement], doc_id: str, ckb_id: str, config: CKBConfig) -> Tuple[str, str]:
     """Normalize document elements into text_raw and text_norm.
 
     Applies Unicode NFKC normalization and whitespace normalization.
-    Persists to parsed/{doc_id}/ directory.
+    Persists to ckb/{ckb_id}/parsed/{doc_id}/ directory.
 
     Args:
         elements: List of DocumentElement objects
         doc_id: Document ID for file path
+        ckb_id: CKB ID for root directory path
         config: CKB configuration object
 
     Returns:
@@ -52,12 +53,12 @@ def normalize_text(elements: List[DocumentElement], doc_id: str, config: CKBConf
     text_norm = text_norm.strip()
 
     # Persist to filesystem
-    _persist_normalized_text(doc_id, text_raw, text_norm, elements)
+    _persist_normalized_text(doc_id, ckb_id, text_raw, text_norm, elements)
 
     return text_raw, text_norm
 
 
-def _persist_normalized_text(doc_id: str, text_raw: str, text_norm: str, elements: List[DocumentElement]) -> None:
+def _persist_normalized_text(doc_id: str, ckb_id: str, text_raw: str, text_norm: str, elements: List[DocumentElement]) -> None:
     """Persist normalized text and elements to filesystem.
 
     Creates: ckb/{ckb_id}/parsed/{doc_id}/
@@ -67,13 +68,13 @@ def _persist_normalized_text(doc_id: str, text_raw: str, text_norm: str, element
 
     Args:
         doc_id: Document ID for directory name
+        ckb_id: CKB ID for root directory path
         text_raw: Raw concatenated text
         text_norm: Normalized text
         elements: List of DocumentElement objects
     """
-    # Extract ckb_id from doc_id pattern: doc_{source_suffix}_{version}
-    # For now, use a simple directory structure
-    parsed_dir = Path("ckb") / "parsed" / doc_id
+    # Use ckb_id to create correct path: ckb/{ckb_id}/parsed/{doc_id}/
+    parsed_dir = Path("ckb") / ckb_id / "parsed" / doc_id
     parsed_dir.mkdir(parents=True, exist_ok=True)
 
     # Write text files

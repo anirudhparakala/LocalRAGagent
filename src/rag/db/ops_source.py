@@ -1,7 +1,7 @@
 """Source table database operations."""
 
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from ..models.ids import generate_source_id
@@ -91,7 +91,7 @@ def update_source_fetch_result(
         etag: ETag header if present
         last_modified: Last-Modified header if present
     """
-    fetched_at = datetime.utcnow().isoformat()
+    fetched_at = datetime.now(timezone.utc).isoformat()
 
     conn.execute("""
         UPDATE source

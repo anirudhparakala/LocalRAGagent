@@ -1,0 +1,351 @@
+"""Single-source ingest pipeline with per-stage timing.
+
+Per CP-06 specification.
+"""
+
+import sqlite3
+import logging
+import time
+from dataclasses import dataclass
+from typing import Optional, Dict
+from pathlib import Path
+
+from ..config import CKBConfig
+from ..db.ops_source import update_source_status, update_source_fetch_result
+from ..db.ops_doc import insert_doc
+from ..db.ops_chunk import bulk_insert_chunks
+from ..db.ops_metrics import insert_metrics_source
+from ..models.ids import generate_doc_id
+from ..index.qdrant_store import QdrantStore
+from ..index.embedder import embed_chunks, EmbedError
+from ..index.metadata_denorm import denormalize_metadata
+from .fetcher import basic_fetch, FetchError, FetchTimeoutError, FetchHTTPError, FetchTooLargeError, FetchBlockedSchemeError
+from .cache import cache_fetch_result
+from .parse_html import parse_html
+from .normalize import normalize_text
+from .quality import evaluate_quality
+from .doc_type import detect_doc_type
+from .chunker import chunk_document
+from .chunk_validator import validate_chunks
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class SourceResult:
+    """Result of single-source processing.
+
+    Attributes:
+        source_id: Source identifier
+        doc_id: Document ID (None if source failed before doc creation)
+        status: Terminal status (done, degraded, failed)
+        quality_tier: Quality tier (OK, DEGRADED, FAILED, None if failed early)
+        chunk_count: Number of chunks produced (0 if failed)
+        error_reason: Error reason from failure taxonomy (None if successful)
+        timings: Dict of per-stage timings in ms
+    """
+    source_id: str
+    doc_id: Optional[str]
+    status: str
+    quality_tier: Optional[str]
+    chunk_count: int
+    error_reason: Optional[str]
+    timings: Dict[str, int]
+
+
+def process_source(
+    conn: sqlite3.Connection,
+    source_id: str,
+    ckb_id: str,
+    ingest_run_id: str,
+    url: str,
+    config: CKBConfig,
+    qdrant_store: QdrantStore
+) -> SourceResult:
+    """Process a single source through the full ingest pipeline.
+
+    Sequential stages with per-stage timing (per CP-06 spec):
+    1. Fetch → cache → update source
+    2. Parse HTML → DocumentElements
+    3. Normalize → text_raw, text_norm
+    4. Quality eval → QualityResult (abort if FAILED)
+    5. Doc type detection
+    6. Insert doc row
+    7. Chunk → ChunkRecords
+    8. Validate → repaired chunks
+    9. Insert chunks to SQLite
+    10. Denormalize metadata
+    11. Embed via Ollama
+    12. Qdrant upsert
+    13. Update source status=done
+    14. Write metrics
+    15. Return SourceResult
+
+    Failure handling per architecture §7.1:
+    - Fetch failures → retry with backoff, mark fetch_timeout/fetch_http_error/fetch_too_large
+    - Parse failures → mark parse_error
+    - Viability FAILED → mark viability_failed
+    - Embed/Qdrant failures → mark embed_error/qdrant_error
+    - Any exception caught → source marked failed, pipeline continues with next URL
+
+    Args:
+        conn: SQLite connection
+        source_id: Source identifier
+        ckb_id: CKB identifier
+        ingest_run_id: Ingest run identifier
+        url: URL to fetch
+        config: CKB configuration object
+        qdrant_store: QdrantStore instance (shared across sources)
+
+    Returns:
+        SourceResult with status, stats, and timings
+    """
+    pipeline_start = time.time()
+    timings = {}
+    doc_id = None
+    quality_tier = None
+    quality_score = None
+    chunk_count = 0
+    extracted_chars = 0
+
+    try:
+        # --- Stage 1: Fetch ---
+        update_source_status(conn, source_id, "fetching")
+        fetch_start = time.time()
+
+        try:
+            fetch_result = basic_fetch(url, config)
+        except FetchTimeoutError as e:
+            logger.warning("Fetch timeout for %s: %s", url, e)
+            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="fetch_timeout")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_timeout")
+            return SourceResult(source_id, None, "failed", None, 0, "fetch_timeout", timings)
+        except FetchHTTPError as e:
+            logger.warning("HTTP error for %s: %s", url, e)
+            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="fetch_http_error")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_http_error")
+            return SourceResult(source_id, None, "failed", None, 0, "fetch_http_error", timings)
+        except FetchTooLargeError as e:
+            logger.warning("Fetch too large for %s: %s", url, e)
+            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="fetch_too_large")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_too_large")
+            return SourceResult(source_id, None, "failed", None, 0, "fetch_too_large", timings)
+        except FetchBlockedSchemeError as e:
+            logger.warning("Blocked scheme for %s: %s", url, e)
+            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="fetch_blocked_scheme")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_blocked_scheme")
+            return SourceResult(source_id, None, "failed", None, 0, "fetch_blocked_scheme", timings)
+        except FetchError as e:
+            logger.warning("Fetch error for %s: %s", url, e)
+            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="fetch_error")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_error")
+            return SourceResult(source_id, None, "failed", None, 0, "fetch_error", timings)
+
+        # Cache fetch result
+        cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers)
+
+        # Update source with fetch metadata
+        update_source_fetch_result(
+            conn, source_id, "fetching",
+            fetch_result.url_final,
+            fetch_result.content_hash,
+            fetch_result.etag,
+            fetch_result.last_modified
+        )
+
+        timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+        logger.debug("Fetch completed in %d ms", timings["fetch_time_ms"])
+
+        # --- Stage 2: Parse ---
+        update_source_status(conn, source_id, "parsing")
+        parse_start = time.time()
+
+        try:
+            elements = parse_html(fetch_result.content_bytes, config)
+        except Exception as e:
+            logger.warning("Parse error for %s: %s", url, e)
+            timings["parse_time_ms"] = int((time.time() - parse_start) * 1000)
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="parse_error")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "parse_error")
+            return SourceResult(source_id, None, "failed", None, 0, "parse_error", timings)
+
+        timings["parse_time_ms"] = int((time.time() - parse_start) * 1000)
+        logger.debug("Parse completed in %d ms, %d elements", timings["parse_time_ms"], len(elements))
+
+        # --- Stage 3: Normalize ---
+        normalize_start = time.time()
+
+        # Generate doc_id (version=1 for first doc from this source)
+        doc_id = generate_doc_id(source_id, version=1)
+
+        text_raw, text_norm = normalize_text(elements, doc_id, ckb_id, config)
+        extracted_chars = len(text_raw)
+
+        timings["normalize_time_ms"] = int((time.time() - normalize_start) * 1000)
+        logger.debug("Normalize completed in %d ms, %d chars", timings["normalize_time_ms"], extracted_chars)
+
+        # --- Stage 4: Quality eval ---
+        quality_start = time.time()
+
+        quality_result = evaluate_quality(text_raw, text_norm, elements, "unstructured", config)
+        quality_tier = quality_result.tier
+        quality_score = quality_result.score
+
+        timings["quality_time_ms"] = int((time.time() - quality_start) * 1000)
+        logger.debug("Quality: tier=%s score=%.2f in %d ms", quality_tier, quality_score, timings["quality_time_ms"])
+
+        # Abort if FAILED
+        if quality_tier == "FAILED":
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="viability_failed")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, extracted_chars, quality_tier, quality_score, "viability_failed")
+            return SourceResult(source_id, doc_id, "failed", quality_tier, 0, "viability_failed", timings)
+
+        # --- Stage 5: Doc type detection ---
+        doc_type = detect_doc_type(elements, text_norm)
+        logger.debug("Doc type: %s", doc_type)
+
+        # --- Stage 6: Insert doc ---
+        # Extract title from first Title element if available
+        title = None
+        for elem in elements:
+            if elem.element_type == "Title":
+                title = elem.text.strip()
+                break
+
+        insert_doc(
+            conn=conn,
+            doc_id=doc_id,
+            source_id=source_id,
+            ckb_id=ckb_id,
+            version=1,
+            active=True,
+            title=title,
+            author=None,
+            published_at=None,
+            date_confidence=None,
+            language="en",  # Assume English for now
+            doc_type=doc_type,
+            parser_used="unstructured",
+            ocr_used=False,
+            quality_tier=quality_tier,
+            quality_score=quality_score,
+            quality_signals=quality_result.signals
+        )
+        logger.debug("Inserted doc %s", doc_id)
+
+        # --- Stage 7: Chunk ---
+        chunk_start = time.time()
+
+        chunks = chunk_document(
+            elements=elements,
+            doc_id=doc_id,
+            ckb_id=ckb_id,
+            config=config,
+            doc_type=doc_type,
+            url_final=fetch_result.url_final,
+            title=title
+        )
+
+        timings["chunk_time_ms"] = int((time.time() - chunk_start) * 1000)
+        logger.debug("Chunking completed in %d ms, %d chunks", timings["chunk_time_ms"], len(chunks))
+
+        # --- Stage 8: Validate ---
+        validate_start = time.time()
+
+        repaired_chunks, validator_report = validate_chunks(chunks, config)
+        validator_report.log_summary(doc_id)
+
+        timings["validate_time_ms"] = int((time.time() - validate_start) * 1000)
+
+        # --- Stage 9: Insert chunks ---
+        storage_base = Path("ckb") / ckb_id / "chunks"
+        inline_max_chars = config.runtime.get("chunk_storage", {}).get("inline_max_chars", 10000)
+        chunk_count = bulk_insert_chunks(conn, repaired_chunks, inline_max_chars, storage_base)
+        logger.debug("Inserted %d chunks to SQLite", chunk_count)
+
+        # --- Stage 10: Denormalize metadata ---
+        repaired_chunks = denormalize_metadata(conn, repaired_chunks)
+        logger.debug("Denormalized metadata for %d chunks", len(repaired_chunks))
+
+        # --- Stage 11: Embed ---
+        update_source_status(conn, source_id, "indexing")
+        embed_start = time.time()
+
+        try:
+            chunks_with_vectors = embed_chunks(repaired_chunks, config.runtime)
+        except EmbedError as e:
+            logger.error("Embed error for %s: %s", url, e)
+            timings["embed_time_ms"] = int((time.time() - embed_start) * 1000)
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="embed_error")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, chunk_count, extracted_chars, quality_tier, quality_score, "embed_error")
+            return SourceResult(source_id, doc_id, "failed", quality_tier, chunk_count, "embed_error", timings)
+
+        timings["embed_time_ms"] = int((time.time() - embed_start) * 1000)
+        logger.debug("Embedded %d chunks in %d ms", len(chunks_with_vectors), timings["embed_time_ms"])
+
+        # --- Stage 12: Qdrant upsert ---
+        qdrant_start = time.time()
+
+        try:
+            qdrant_store.upsert(chunks_with_vectors)
+        except Exception as e:
+            logger.error("Qdrant upsert error for %s: %s", url, e)
+            timings["qdrant_time_ms"] = int((time.time() - qdrant_start) * 1000)
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="qdrant_error")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, chunk_count, extracted_chars, quality_tier, quality_score, "qdrant_error")
+            return SourceResult(source_id, doc_id, "failed", quality_tier, chunk_count, "qdrant_error", timings)
+
+        timings["qdrant_time_ms"] = int((time.time() - qdrant_start) * 1000)
+        logger.debug("Qdrant upsert completed in %d ms", timings["qdrant_time_ms"])
+
+        # --- Stage 13: Update source status ---
+        update_source_status(conn, source_id, "done")
+
+        # --- Stage 14: Write metrics ---
+        timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+        insert_metrics_source(
+            conn, source_id, ingest_run_id, timings,
+            chunk_count, extracted_chars,
+            quality_tier, quality_score,
+            failure_reason=None
+        )
+
+        # Determine final status (done vs degraded)
+        final_status = "done" if quality_tier == "OK" else "degraded"
+
+        logger.info(
+            "Source %s completed: status=%s, tier=%s, chunks=%d, time=%d ms",
+            source_id, final_status, quality_tier, chunk_count, timings["total_time_ms"]
+        )
+
+        return SourceResult(
+            source_id=source_id,
+            doc_id=doc_id,
+            status=final_status,
+            quality_tier=quality_tier,
+            chunk_count=chunk_count,
+            error_reason=None,
+            timings=timings
+        )
+
+    except Exception as e:
+        # Catch-all for unexpected errors
+        logger.error("Unexpected error in pipeline for %s: %s", url, e, exc_info=True)
+        timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+        update_source_status(conn, source_id, "failed", error_reason="pipeline_error")
+        insert_metrics_source(conn, source_id, ingest_run_id, timings, chunk_count, extracted_chars, quality_tier, quality_score, "pipeline_error")
+        return SourceResult(source_id, doc_id, "failed", quality_tier, chunk_count, "pipeline_error", timings)

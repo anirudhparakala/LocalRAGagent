@@ -50,6 +50,7 @@ Collected automatically via `metrics_source` table. Eval harness reads these pos
 | Metric | How measured | Target |
 |--------|-------------|--------|
 | **Chunk size compliance** | % of chunks with `min_tokens ≤ token_estimate ≤ max_tokens` | ≥ 90% |
+| **Embedding context compliance** | % of chunks with `token_estimate < embedding.context_tokens` (8192) | 100% |
 | **Sentence integrity** | % of chunks NOT ending mid-sentence (regex: ends with `.!?;:")\]`) | ≥ 95% |
 | **Citation anchor completeness** | % of chunks with non-null `url_final` + non-empty `heading_path` in metadata | 100% |
 | **Chunk ID determinism** | Same input → same chunk_ids on re-run | 100% |

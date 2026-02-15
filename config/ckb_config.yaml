@@ -149,8 +149,9 @@ ckb_config_yaml_defaults:
     readiness:
       min_chunks: 1
     embedding:
-      model_id: "snowflake-arctic-embed:l"
+      model_id: "snowflake-arctic-embed2:568m"
       dim: 1024
+      context_tokens: 8192
     bm25:
       algorithm: "okapi_bm25"
       library: "rank_bm25"
