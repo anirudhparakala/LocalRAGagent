@@ -152,6 +152,7 @@ ckb_config_yaml_defaults:
       model_id: "snowflake-arctic-embed2:568m"
       dim: 1024
       context_tokens: 8192
+      query_keep_alive: "0"  # Unload embed model after query embedding (Phase 2 only)
     bm25:
       algorithm: "okapi_bm25"
       library: "rank_bm25"

@@ -126,3 +126,46 @@ def embed_chunks(
         raise EmbedError(f"Embedding error: {e}") from e
 
     return result
+
+
+def embed_query(text: str, config: dict) -> List[float]:
+    """Embed a single query string via Ollama /api/embeddings.
+
+    Uses the same model and endpoint as embed_chunks but operates on
+    raw text (not a ChunkRecord). Single call, no batching.
+
+    Per CP-07 P1.
+    Per spec_patch_latency L-3: uses keep_alive for VRAM sequencing.
+
+    Args:
+        text: Query text to embed
+        config: CKBConfig.runtime dict (reads embedding.model_id, embedding.query_keep_alive)
+
+    Returns:
+        Embedding vector (list of floats, length = config embedding.dim)
+
+    Raises:
+        EmbedError: On Ollama API failure
+    """
+    embedding_config = config.get("embedding", {})
+    model_id = embedding_config.get("model_id", "snowflake-arctic-embed2:568m")
+    keep_alive = embedding_config.get("query_keep_alive", "0")  # Unload after query embedding
+
+    try:
+        with httpx.Client(timeout=30.0) as client:
+            response = client.post(
+                "http://localhost:11434/api/embeddings",
+                json={
+                    "model": model_id,
+                    "prompt": text,
+                    "keep_alive": keep_alive,
+                },
+            )
+            response.raise_for_status()
+            data = response.json()
+            embedding = data.get("embedding")
+            if not embedding:
+                raise EmbedError(f"No embedding returned for query")
+            return embedding
+    except httpx.HTTPError as e:
+        raise EmbedError(f"Ollama /api/embeddings failed for query: {e}") from e

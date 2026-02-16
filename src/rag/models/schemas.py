@@ -1,0 +1,384 @@
+"""Phase 2 dataclasses for query pipeline.
+
+Per PHASE2_RAG_BUILD_SPEC.md and docs/plan.md CP-07.
+All schemas match spec exactly.
+"""
+
+from dataclasses import dataclass, field
+from typing import List, Dict, Any, Optional
+
+
+# ===== Session (Step 1) =====
+
+@dataclass
+class TopicEntry:
+    """Topic stack entry."""
+    turn_number: int
+    topic_phrase: str
+    entity_mentions: List[str]
+
+
+@dataclass
+class EntityEntry:
+    """Entity registry entry."""
+    entity_text: str
+    aliases: List[str]
+    first_turn: int
+    last_turn: int
+
+
+@dataclass
+class LastTurnAnchors:
+    """Anchors from last turn for warm-start."""
+    last_cited_chunk_ids: List[str]
+    last_cited_doc_ids: List[str]
+    last_outline: Optional[Dict[str, Any]]
+
+
+@dataclass
+class SessionState:
+    """Session state for conversational QA."""
+    session_id: str
+    ckb_ids: List[str]
+    answer_mode: str  # "short" or "long"
+    topic_stack: List[TopicEntry]
+    entity_registry: List[EntityEntry]
+    last_turn_anchors: LastTurnAnchors
+    turn_count: int
+    created_at: str
+    last_updated_at: str
+
+
+# ===== Query Understanding (Step 2) =====
+
+@dataclass
+class EntityMatch:
+    """Detected entity."""
+    entity_text: str
+    entity_type: str  # PERSON, ORG, GPE, DATE, etc.
+    start_pos: int
+    end_pos: int
+
+
+@dataclass
+class TimeHints:
+    """Temporal hints extracted from query."""
+    date_mentions: List[str]
+    relative_time: Optional[str]
+
+
+@dataclass
+class QueryFilters:
+    """Hard filters from query."""
+    doc_type: Optional[str]
+    language: Optional[str]
+    time_range: Optional[Dict[str, str]]
+
+
+@dataclass
+class AmbiguityOption:
+    """Clarification option for ambiguous query."""
+    option_text: str
+    confidence: float
+
+
+@dataclass
+class QueryUnderstandingResult:
+    """Result of query understanding step."""
+    standalone_query: str
+    intent_label: str  # lookup, explanation, comparison, timeline, evidence, verification, other
+    entities: List[EntityMatch]
+    time_hints: TimeHints
+    filters: QueryFilters
+    grounding_mode: str  # "normal" or "strict"
+    must_have_terms: List[str]
+    boost_terms: List[str]
+    ambiguity_detected: bool
+    clarification_options: List[AmbiguityOption]
+    resolution_method: str  # direct, probe, clarify
+
+
+# ===== Retrieval Plan (Step 3) =====
+
+@dataclass
+class QueryForms:
+    """Query variants for different retrievers."""
+    bm25_query: str
+    dense_query: str
+    filter_query: str
+
+
+@dataclass
+class HardFilters:
+    """Hard filters for retrieval."""
+    ckb_ids: List[str]
+    doc_types: List[str]
+    languages: List[str]
+    time_range: Optional[Dict[str, str]]
+    quality_tiers: List[str]
+
+
+@dataclass
+class Exclusions:
+    """Exclusion rules."""
+    exclude_boilerplate: bool
+    exclude_duplicates: bool
+    exclude_chunk_ids: List[str]
+
+
+@dataclass
+class SoftBoosts:
+    """Soft ranking boosts."""
+    boost_doc_ids: List[str]
+    boost_terms: List[str]
+    recency_weight: float
+
+
+@dataclass
+class RetrieverConfig:
+    """Retriever budget config."""
+    n_bm25: int
+    n_dense: int
+    n_warm: int
+    union_cap: int
+
+
+@dataclass
+class FusionConfig:
+    """Fusion method config."""
+    method: str  # "rrf"
+    rrf_k: int
+
+
+@dataclass
+class Budgets:
+    """Retrieval budgets."""
+    retrieval_time_ms: int
+    n_bm25: int
+    n_dense: int
+    n_warm: int
+    union_cap: int
+
+
+@dataclass
+class RerankConfig:
+    """Reranking config."""
+    enabled: bool
+    k_rerank_in: int
+    k_evidence: int
+    max_per_doc_post_rerank: int
+
+
+@dataclass
+class CoverageConfig:
+    """Coverage requirements."""
+    min_doc_diversity: int
+    min_sources: int
+
+
+@dataclass
+class GraphPolicyConfig:
+    """Graph expansion policy."""
+    enabled: bool
+    seed_k: int
+    depth_adjacent_parent: int
+    depth_explicit: int
+    per_seed_cap: int
+    expansion_cap_total: int
+
+
+@dataclass
+class RetrievalPlan:
+    """Complete retrieval plan.
+
+    Note: Includes grounding_mode and intent_label copied from QUR
+    to avoid passing QUR through the entire pipeline.
+    """
+    query_forms: QueryForms
+    hard_filters: HardFilters
+    exclusions: Exclusions
+    soft_boosts: SoftBoosts
+    budgets: Budgets
+    fusion: FusionConfig
+    rerank: RerankConfig
+    coverage: CoverageConfig
+    graph_policy: GraphPolicyConfig
+    # Added for downstream steps (not in spec schema but needed)
+    grounding_mode: str  # "normal" or "strict"
+    intent_label: str  # copied from QUR
+
+
+# ===== Candidates (Step 4) =====
+
+@dataclass
+class Candidate:
+    """Single candidate chunk."""
+    chunk_id: str
+    doc_id: str
+    ckb_id: str
+    rrf_score: float
+    bm25_score: Optional[float]
+    dense_score: Optional[float]
+    source_retrievers: List[str]  # ["bm25", "dense", "warm"]
+    warm_start: bool
+
+
+@dataclass
+class RetrievalTrace:
+    """Trace of retrieval step."""
+    bm25_count: int
+    dense_count: int
+    warm_count: int
+    union_count_pre_cap: int
+    union_count_post_cap: int
+    fusion_method: str
+    time_ms: int
+
+
+@dataclass
+class CandidateSet:
+    """Set of candidates from retrieval."""
+    candidates: List[Candidate]
+    trace: RetrievalTrace
+
+
+# ===== Reranking (Step 5) =====
+
+@dataclass
+class EvidenceChunk:
+    """Reranked evidence chunk."""
+    chunk_id: str
+    doc_id: str
+    ckb_id: str
+    rerank_score: float
+    rerank_rank: int  # 1-based
+    provenance: str  # "retrieval" or "graph_expansion"
+
+
+@dataclass
+class RerankTrace:
+    """Trace of reranking step."""
+    k_rerank_in: int
+    k_evidence_out: int
+    model_used: str  # "cross_encoder" or "heuristic_fallback"
+    graph_expansion_count: int
+    time_ms: int
+
+
+@dataclass
+class RerankedEvidenceList:
+    """Reranked and filtered evidence."""
+    evidence: List[EvidenceChunk]
+    trace: RerankTrace
+
+
+# ===== Context Packaging (Step 6) =====
+
+@dataclass
+class ContextChunk:
+    """Chunk packaged for generation."""
+    chunk_id: str
+    text: str  # text_raw for display, possibly truncated
+    citation_id: str  # e.g., "D1.C1"
+    heading_path: List[str]
+    page: Optional[int]
+    truncated: bool = False  # True if text was truncated for token budget
+
+
+@dataclass
+class EvidenceBlock:
+    """Document-level evidence block."""
+    doc_id: str
+    doc_label: str  # e.g., "D1"
+    doc_title: str
+    doc_url: str
+    chunks: List[ContextChunk]
+
+
+@dataclass
+class CitationEntry:
+    """Citation index entry."""
+    citation_id: str  # e.g., "D1.C1"
+    chunk_id: str
+    doc_id: str
+
+
+@dataclass
+class BundleTrace:
+    """Trace of packaging step."""
+    evidence_token_count: int
+    overhead_token_count: int
+    total_prompt_tokens: int
+    ctx_evidence_ratio_actual: float
+    time_ms: int
+    dropped_chunk_ids: List[str] = field(default_factory=list)  # Chunks dropped due to budget
+    drop_reasons: Dict[str, str] = field(default_factory=dict)  # chunk_id -> reason
+    budget_used_ratio: float = 0.0  # evidence_tokens / evidence_budget
+
+
+@dataclass
+class ContextBundle:
+    """Packaged context for generation."""
+    grounding_instructions: str
+    query_block: str
+    evidence_blocks: List[EvidenceBlock]
+    citation_index: List[CitationEntry]
+    trace: BundleTrace
+
+
+# ===== Generation (Step 7) =====
+
+@dataclass
+class GenerationTrace:
+    """Trace of generation step."""
+    model_id: str
+    prompt_tokens: int
+    completion_tokens: int
+    time_ms: int
+    temperature: float
+
+
+@dataclass
+class AnswerUnit:
+    """Single unit in answer outline."""
+    unit_index: int
+    unit_type: str  # "bullet" or "paragraph"
+    text_snippet: str  # first 200 chars
+    citation_ids: List[str]
+    chunk_ids: List[str]
+    entities: List[str]  # deferred to CP-19
+
+
+@dataclass
+class AnswerOutlineMap:
+    """Structured outline of generated answer."""
+    units: List[AnswerUnit]
+
+
+@dataclass
+class GeneratedAnswer:
+    """Generated answer with metadata."""
+    final_text: str
+    outline_map: AnswerOutlineMap
+    generation_trace: GenerationTrace
+
+
+# ===== Verification (Step 8) =====
+
+@dataclass
+class VerificationIssue:
+    """Issue found during verification."""
+    issue_type: str  # "invalid_citation", "low_coverage", "low_overlap"
+    severity: str  # "error", "warning"
+    detail: str
+    unit_index: Optional[int]
+
+
+@dataclass
+class VerifiedAnswerResult:
+    """Verified answer with status."""
+    final_text: str
+    outline_map: AnswerOutlineMap
+    status: str  # "pass", "revised", "downgraded"
+    issues: List[VerificationIssue]
+    revision_count: int

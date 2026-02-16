@@ -153,3 +153,70 @@ def get_chunk(conn: sqlite3.Connection, chunk_id: str) -> Optional[Dict[str, Any
     if d.get("metadata_json"):
         d["metadata"] = json.loads(d["metadata_json"])
     return d
+
+
+def get_chunks_by_ids(
+    conn: sqlite3.Connection,
+    chunk_ids: List[str],
+) -> List[Dict[str, Any]]:
+    """Retrieve multiple chunks by their IDs.
+
+    Handles file-path text storage: if text_raw is NULL and text_raw_path
+    is set, reads text from file. Same for text_norm / text_norm_path.
+
+    Per CP-07 P2.
+
+    Args:
+        conn: SQLite connection
+        chunk_ids: List of chunk IDs to retrieve
+
+    Returns:
+        List of chunk dicts (same format as get_chunk), preserving
+        input order. Missing IDs are silently skipped.
+    """
+    if not chunk_ids:
+        return []
+
+    cursor = conn.cursor()
+
+    # Query all chunks by IDs
+    placeholders = ",".join("?" for _ in chunk_ids)
+    cursor.execute(
+        f"SELECT * FROM chunk WHERE chunk_id IN ({placeholders})",
+        chunk_ids
+    )
+    rows = cursor.fetchall()
+
+    # Build chunk_id -> row mapping
+    columns = [desc[0] for desc in cursor.description]
+    chunk_map = {}
+    for row in rows:
+        d = dict(zip(columns, row))
+
+        # Handle file-path storage for text_raw
+        if d.get("text_raw") is None and d.get("text_raw_path"):
+            text_raw_path_obj = Path(d["text_raw_path"])
+            if text_raw_path_obj.exists():
+                d["text_raw"] = text_raw_path_obj.read_text(encoding="utf-8")
+
+        # Handle file-path storage for text_norm
+        if d.get("text_norm") is None and d.get("text_norm_path"):
+            text_norm_path_obj = Path(d["text_norm_path"])
+            if text_norm_path_obj.exists():
+                d["text_norm"] = text_norm_path_obj.read_text(encoding="utf-8")
+
+        # Parse JSON fields
+        if d.get("heading_path_json"):
+            d["heading_path"] = json.loads(d["heading_path_json"])
+        if d.get("metadata_json"):
+            d["metadata"] = json.loads(d["metadata_json"])
+
+        chunk_map[d["chunk_id"]] = d
+
+    # Return in input order, skipping missing IDs
+    result = []
+    for chunk_id in chunk_ids:
+        if chunk_id in chunk_map:
+            result.append(chunk_map[chunk_id])
+
+    return result

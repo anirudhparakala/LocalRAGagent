@@ -353,14 +353,14 @@ Step 9 → updated SessionState     → Step 2 (next turn)
 
 ---
 
-## 9. VRAM budget (RTX 4070, 12 GB)
+## 9. VRAM budget (RTX 4070 Laptop, 8 GB)
 
 | Model | VRAM (approx) | When loaded |
 |-------|--------------|-------------|
-| `snowflake-arctic-embed2:568m` (1024d, 8192 ctx) | ~1.2 GB | Phase 1 build + Phase 2 query |
-| `qwen2.5:14b-instruct` | ~7.5 GB | Phase 2 generation only |
-| `cross-encoder/ms-marco-MiniLM-L-6-v2` | ~0.4 GB | Phase 2 reranking |
-| **Total peak** | **~9.1 GB** | Phase 2 (all three loaded) |
-| **Headroom** | **~2.9 GB** | Available for OS/Qdrant/buffers |
+| `snowflake-arctic-embed2:568m` (1024d, 8192 ctx) | ~1.2 GB | Phase 1 build + Phase 2 query (unloaded before generation) |
+| `qwen2.5:14b-instruct` (Q4_K_M) | ~7.5 GB | Phase 2 generation only (after embed unload) |
+| `cross-encoder/ms-marco-MiniLM-L-6-v2` | ~0.4 GB | Phase 2 reranking (CPU, no VRAM) |
+| **Peak (sequenced)** | **~7.5 GB** | Phase 2 generation (embed unloaded) |
+| **Headroom** | **~0.5 GB** | OS/driver overhead |
 
-Phase 1 build only needs the embedding model (~1.2 GB). The generation model is loaded on-demand for Phase 2.
+Phase 1 build only needs the embedding model (~1.2 GB). Phase 2 uses VRAM sequencing (spec_patch_latency L-3): the embed model unloads immediately after query embedding via `keep_alive: "0"`, freeing full 8GB for the generation model. Cross-encoder runs on CPU (tiny model, CPU-fast).
