@@ -603,6 +603,7 @@ class RescueResult:
     viable: bool                 # True if viability passed at any step
     rendered_used: bool          # True if Playwright rendered fetch was triggered
     time_budget_hit: bool        # True if per-source budget was hit during ladder
+    table_structures: list = field(default_factory=list)  # list[TableStructure]; populated by PDF path (CP-09), empty for HTML
 ```
 
 ### Rescue ladder flow (`html_rescue_ladder`)
@@ -686,18 +687,287 @@ pytest tests/test_cp08.py -v
 
 ## CP-09 — PDF pipeline + GROBID + table handling
 
-**Goal**: Implement PDF rescue ladder (§7.2), doc_type detection for papers, dual table representation (§15).
+**Goal**: Implement PDF rescue ladder (§7.2), content type router (§6.1), doc_type detection for papers, dual table representation (§15) with header normalization.
 
 **Files / modules touched**:
-- `src/rag/ingest/parse_pdf.py` — `parse_pdf(raw_bytes, config) -> list[DocumentElement]`; Unstructured → PyMuPDF → pdfplumber augmentation; GROBID if paper signals (optional service)
-- `src/rag/ingest/rescue_pdf.py` — `pdf_rescue_ladder(raw_bytes, config) -> RescueResult`; ordered steps per §7.2
-- `src/rag/ingest/table_handler.py` — structured JSON + table_caption + table_row chunks (§15); header normalization, header_mapping_confidence
-- `src/rag/ingest/doc_type.py` — extend with paper detection (Abstract + References + DOI)
-- Update `src/rag/ingest/pipeline.py` — content type router (§6.1): HTML vs PDF based on Content-Type / magic bytes / extension
+- `src/rag/ingest/parse_pdf.py` — `parse_pdf_unstructured(raw_bytes, config) -> list[DocumentElement]`, `parse_pdf_pymupdf(raw_bytes, config) -> list[DocumentElement]`, `extract_tables_pdfplumber(raw_bytes, config) -> list[TableStructure]`, `parse_pdf_grobid(raw_bytes, config) -> list[DocumentElement]`; each parser is a standalone function; pdfplumber is table-extraction only (augmentation, not full parse)
+- Update `src/rag/ingest/rescue_html.py` — add `table_structures: list = field(default_factory=list)` to `RescueResult` dataclass; backwards compatible (HTML paths always have empty list)
+- `src/rag/ingest/rescue_pdf.py` — `pdf_rescue_ladder(raw_bytes, source_id, ckb_id, config, elapsed_time) -> RescueResult`; ordered steps with viability gating; reuses `RescueResult` from `rescue_html.py` (rendered_used always False for PDF); populates `table_structures` from pdfplumber augmentation
+- `src/rag/ingest/table_handler.py` — `extract_and_chunk_tables(table_structures, doc_id, ckb_id, heading_path, url_final, title, config) -> list[ChunkRecord]`; converts `TableStructure` list into table_caption + table_row chunks with header normalization and §15 metadata; also `persist_tables_json(tables, doc_id, ckb_id)` to write `parsed/{doc_id}/tables.json`
+- `src/rag/ingest/doc_type.py` — extend `_is_paper()` with lightweight PDF pre-signals (first-page "Abstract" keyword, PDF metadata author/subject, DOI in first 2 pages) that can be checked before full parse; existing post-parse detection unchanged
+- Update `src/rag/ingest/pipeline.py` — add `_detect_content_type(fetch_result, url) -> str` (§6.1); route to `html_rescue_ladder()` or `pdf_rescue_ladder()` based on result; integrate table extraction into the pipeline between parse and chunk stages
+- Update `src/rag/ingest/chunker.py` — replace `_handle_table()` stub with delegation to `table_handler.extract_and_chunk_tables()` when structured `TableStructure` data is available (passed via element metadata); fall back to current text-based `_handle_table()` when no structured data is present (HTML tables without pdfplumber)
+- `tests/fixtures/sample_table.pdf` — fixture PDF with at least 2 tables (one with multi-row headers, one simple) for table handler testing
+- `tests/fixtures/sample_paper.pdf` — fixture PDF with paper signals (Abstract, References, DOI) for doc_type and GROBID testing
 
-**Interfaces impacted**: `parse_pdf()`, `pdf_rescue_ladder()`, `handle_tables()`, content type router.
+### Dataclass definitions
 
-**Acceptance check**: `pytest tests/test_cp09.py` — parses a fixture PDF (checked into `tests/fixtures/`), asserts: ≥1 DocumentElement, tables produce both table_caption and table_row chunks, table_row chunks contain header mappings, doc_type detection works for paper-like PDF fixture.
+```python
+# In src/rag/ingest/parse_pdf.py
+@dataclass
+class TableStructure:
+    table_index: int             # 0-based index within the document
+    table_id: str                # "tbl_{doc_id_suffix}_{table_index:04d}"
+    page: Optional[int]          # PDF page number (1-based) or None
+    caption: Optional[str]       # Extracted caption text or None
+    headers: list[str]           # Canonical header list after normalization
+    rows: list[list[str]]        # Each row is a list of cell values (strings)
+    header_mapping_confidence: float  # 0.0–1.0; how reliable the header extraction is
+    raw_html: Optional[str]      # Original table HTML if available (pdfplumber/Unstructured)
+```
+
+**Note**: `RescueResult` is reused from `rescue_html.py` without changes. For PDF, `rendered_used` is always `False` and `step_succeeded` maps to PDF steps 1–4 (not HTML steps 1–5).
+
+### Content type router (`_detect_content_type`)
+
+Added to `pipeline.py` as a private function. Detection cascade per §6.1:
+
+```python
+def _detect_content_type(fetch_result: FetchResult, url: str) -> str:
+    """Detect content type: 'html' or 'pdf'.
+
+    Cascade:
+    1. HTTP Content-Type header: 'application/pdf' → 'pdf'; 'text/html' → 'html'
+    2. Magic bytes: first 5 bytes == b'%PDF-' → 'pdf'
+    3. URL extension: '.pdf' → 'pdf'; '.html'/'.htm' → 'html'
+    4. Default: 'html' (most web URLs serve HTML)
+    """
+```
+
+### PDF rescue ladder flow (`pdf_rescue_ladder`)
+
+**Signature**: `pdf_rescue_ladder(raw_bytes, source_id, ckb_id, config, elapsed_time) -> RescueResult`
+
+No `url` or `playwright_available` parameters — PDFs don't have rendered fetch.
+
+The ladder has **3 primary steps** for text extraction, plus a **conditional GROBID step** and a **table augmentation pass**:
+
+1. **Step 1**: `parse_pdf_unstructured(raw_bytes, config)` → `_check_viability(text_norm)` → if viable, return `RescueResult(step=1, parser="unstructured_pdf")`
+2. **Step 2** (only if step 1 failed viability): `parse_pdf_pymupdf(raw_bytes, config)` → `_check_viability(text_norm)` → if viable, return `RescueResult(step=2, parser="pymupdf")`
+3. **Step 3** (only if step 2 failed viability): text extracted from pdfplumber page-by-page as last-resort fallback → `_check_viability(text_norm)` → if viable, return `RescueResult(step=3, parser="pdfplumber")`
+4. **GROBID conditional** (runs if `grobid_available` AND `_has_paper_presignals(raw_bytes)`):
+   - Triggered **before step 1** when pre-signals are strong (preferred per §7.2 "prefer earlier")
+   - `parse_pdf_grobid(raw_bytes, config)` → `_check_viability(text_norm)` → if viable, return `RescueResult(step=1, parser="grobid")`
+   - If GROBID fails or produces non-viable output, fall through to standard steps 1–3
+5. **All failed**: Return `RescueResult(step=0, viable=False, elements=[])`
+
+**Table augmentation** (runs after a viable step is found, not as a rescue step):
+- After the ladder selects a viable parser, call `extract_tables_pdfplumber(raw_bytes, config)` unconditionally (pdfplumber is best at table structure regardless of which parser won text extraction)
+- Attach `TableStructure` list to the rescue result elements via a new field on `RescueResult`: `table_structures: list[TableStructure]` (default `[]`)
+- This is an **augmentation**, not a fallback — it enriches the winning parser's output with structured table data
+
+**RescueResult extension for table augmentation**:
+```python
+# RescueResult gains one optional field (backwards compatible with HTML usage):
+table_structures: list = field(default_factory=list)  # list[TableStructure]; empty for HTML
+```
+
+**Viability check**: Same as HTML ladder — reuses `quality.py`'s `_check_viability()`.
+
+**Time budget**: Same pattern as HTML — checks elapsed time before each step. Uses `per_source_total_budget_s` with 5% margin.
+
+**GROBID pre-signal detection** (`_has_paper_presignals`):
+Lightweight check on raw PDF bytes (no full parse required):
+1. Extract first 2 pages of text using `fitz.open(stream=raw_bytes)` → page.get_text()
+2. Check for "Abstract" keyword (case-insensitive) in first page
+3. Check for DOI pattern (`10\.\d{4,}`) in first 2 pages
+4. Check PDF metadata (fitz `doc.metadata`) for `subject` containing "paper"/"journal"/"proceedings"
+5. If ≥2 signals present → True
+
+This avoids the chicken-and-egg problem: pre-signals are detected with minimal PyMuPDF text extraction (fast, <100ms) before committing to full GROBID parsing.
+
+### GROBID availability check
+
+`check_grobid_available(config) -> bool` is called once at ingest start (in `orchestrator.py`), same pattern as `check_playwright_available()`. Checks `GET {config.runtime.optional_services.grobid.endpoint}/api/isalive`. If not reachable or `grobid.enabled` is False, returns False. Result is passed to `pipeline.process_source()` and forwarded to the rescue ladder.
+
+**GROBID API contract** (in `parse_pdf_grobid`):
+- Endpoint: `POST {grobid_endpoint}/api/processFulltextDocument`
+- Request: multipart form with `input` field containing PDF bytes
+- Response: TEI XML
+- Parse TEI XML → extract `<body>` sections, `<head>` titles, `<p>` paragraphs, `<figure>` captions, `<formula>` equations, `<note type="foot">` footnotes, `<table>` tables, `<ref>` citations
+- Map TEI elements to `DocumentElement` types:
+  - `<head>` → `heading`
+  - `<p>` → `paragraph`
+  - `<figure>` with `<figDesc>` → `figure_caption`
+  - `<formula>` → `equation`
+  - `<note type="foot">` → `footnote`
+  - `<table>` → `table`
+  - `<ref>` → stored in element metadata for edge extraction (CP-12)
+- Timeout: `config.runtime.optional_services.grobid.timeout_s` (default 30s)
+- On failure (timeout, HTTP error, XML parse error): raise `GrobidError`; rescue ladder catches and falls through to standard steps
+
+### Parser-specific PDF → DocumentElement mapping
+
+Each PDF parser populates `DocumentElement` fields differently:
+
+**Unstructured** (`parse_pdf_unstructured`):
+- Uses `partition_pdf()` with `strategy="auto"`
+- Maps element categories same as HTML (Title→title, NarrativeText→paragraph, Table→table, etc.)
+- Populates `page_number` from Unstructured's `metadata.page_number`
+- Populates `metadata["bbox"]` from Unstructured's coordinates when available
+
+**PyMuPDF** (`parse_pdf_pymupdf`):
+- Uses `fitz.open(stream=raw_bytes)` → iterate pages → `page.get_text("dict")` for block-level structure
+- Maps blocks: text blocks → `paragraph`, image blocks → `image_caption` (if extractable alt/caption)
+- Populates `page_number` from page index + 1
+- Populates `metadata["bbox"]` from block bounding box
+- Less structural awareness than Unstructured (no heading/list detection) — elements are mostly paragraphs
+- Heading detection heuristic: blocks with large font size (> 1.3x median) or bold flags → `heading`
+
+**pdfplumber** (table extraction only — `extract_tables_pdfplumber`):
+- Uses `pdfplumber.open(stream=BytesIO(raw_bytes))` → iterate pages → `page.extract_tables()`
+- Returns `list[TableStructure]` — does NOT produce `DocumentElement` list
+- Each extracted table: first row(s) checked for header patterns, remaining rows become data
+- `header_mapping_confidence` calculation:
+  - 1.0: Single header row, all cells non-empty, no merged cells
+  - 0.8: Single header row but some empty cells
+  - 0.6: Multi-row headers collapsed successfully
+  - 0.4: Headers guessed from first data row (no clear header row)
+  - 0.2: No headers extractable; column indices used as headers ("Col_0", "Col_1", ...)
+
+**GROBID** (`parse_pdf_grobid`):
+- Highest structural awareness for papers (sections, figures, equations, footnotes, citations)
+- Populates `page_number` when available from TEI coordinates
+- Populates `metadata["grobid_section"]` with section type (abstract, body, bibliography)
+
+### Parser confidence values for quality scoring
+
+`parser_used` string from the PDF rescue ladder maps to `ckb_config.yaml` `parser_confidence_map`:
+- `"unstructured_pdf"` → `f_parse_conf = 0.70` (same as HTML unstructured; maps to config key `unstructured`)
+- `"pymupdf"` → `f_parse_conf = 0.60`
+- `"pdfplumber"` → `f_parse_conf = 0.55`
+- `"grobid"` → `f_parse_conf = 0.95`
+
+No `rendered_bonus` applies to PDF parsers (no rendered fetch for PDFs).
+
+**quality.py update**: The existing `evaluate_quality()` already reads `parser_confidence_map` from config. The new `parser_used` strings (`"unstructured_pdf"`, `"pymupdf"`, `"pdfplumber"`, `"grobid"`) must be mapped to the config keys. Add a mapping in quality.py:
+```python
+_PARSER_USED_TO_CONFIG_KEY = {
+    "unstructured": "unstructured",
+    "unstructured_pdf": "unstructured",
+    "trafilatura": "trafilatura",
+    "unstructured_rendered": "unstructured",  # + rendered_bonus
+    "trafilatura_rendered": "trafilatura",     # + rendered_bonus
+    "pymupdf": "pymupdf",
+    "pdfplumber": "pdfplumber",
+    "grobid": "grobid",
+}
+```
+
+### Table handler details (`table_handler.py`)
+
+**Primary function**: `extract_and_chunk_tables(table_structures, doc_id, ckb_id, heading_path, url_final, title, config) -> list[ChunkRecord]`
+
+For each `TableStructure`:
+
+1. **Emit table_caption chunk** (if `table_structure.caption` is non-empty):
+   - `chunk_type = "table_caption"`
+   - `text_raw = text_norm = caption`
+   - `metadata_json.citation_anchors.table_number` populated from caption pattern match (`Table N`)
+   - `metadata_json.table_id = table_structure.table_id`
+
+2. **Emit table_row chunks** (one per data row):
+   - `chunk_type = "table_row"`
+   - `text_norm = "Header1: val1 | Header2: val2 | ..."` — human-readable key-value format using canonical headers
+   - `text_raw` = same format (no distinction for table rows)
+   - `metadata_json.table_id = table_structure.table_id`
+   - `metadata_json.row_id = row_index` (0-based within this table)
+   - `metadata_json.row_key = first_column_value` if first column looks like a key (non-numeric, unique across rows); else `null`
+   - `metadata_json.header_mapping_confidence = table_structure.header_mapping_confidence`
+   - If row text exceeds `max_tokens * chars_per_token`, truncate with ellipsis and set `metadata_json.truncated = true`
+
+3. **Persist structured JSON**: `persist_tables_json(tables, doc_id, ckb_id)` writes to `ckb/{ckb_id}/parsed/{doc_id}/tables.json`. Format:
+   ```json
+   [
+     {
+       "table_id": "tbl_abc123_0000",
+       "page": 3,
+       "caption": "Table 1: Results",
+       "headers": ["Metric", "Value", "Unit"],
+       "rows": [["Accuracy", "0.95", "%"], ...],
+       "header_mapping_confidence": 0.8
+     }
+   ]
+   ```
+
+**table_id generation**: `tbl_{doc_id_suffix}_{table_index:04d}` where `doc_id_suffix` is the last 6 chars of `doc_id` and `table_index` is 0-based sequential within the document.
+
+### Chunker integration
+
+The current `_handle_table()` in `chunker.py` (lines 470-544) handles table elements as text blobs. For CP-09:
+
+1. **When `TableStructure` data is available** (PDF path with pdfplumber augmentation):
+   - The pipeline attaches `table_structures` to elements via `element.metadata["table_structures"]` before chunking
+   - The chunker detects this metadata and delegates to `table_handler.extract_and_chunk_tables()` instead of `_handle_table()`
+   - The table handler produces the proper §15-compliant chunks
+
+2. **When no `TableStructure` data is available** (HTML path, or PDF without pdfplumber):
+   - Fall back to existing `_handle_table()` text-based splitting (CP-04 behavior)
+   - `header_mapping_confidence` set to `0.0` (no structural table data)
+   - `table_id` still generated (sequential, same scheme)
+
+This preserves backward compatibility — HTML tables continue to work as before.
+
+### Pipeline integration
+
+The current `pipeline.py` `process_source()` Stage 2 changes from unconditional `html_rescue_ladder()` to router-based dispatch:
+
+```
+# After (CP-09):
+1.5. Content type: _detect_content_type(fetch_result, url) → "html" or "pdf"
+2a.  If HTML: html_rescue_ladder(...) → RescueResult (unchanged from CP-08)
+2b.  If PDF: pdf_rescue_ladder(raw_bytes, source_id, ckb_id, config, elapsed_time) → RescueResult
+2c.  Table augmentation: if RescueResult has table_structures, attach to elements metadata
+3.   Normalize: normalize_text(rescue_result.elements, doc_id, ckb_id, config) (unchanged)
+4.   Quality: evaluate_quality(..., rescue_result.parser_used, config) (unchanged; new parser_used strings handled)
+```
+
+Stages 5–14 remain unchanged. The chunker picks up table_structures from element metadata automatically.
+
+**process_source signature change**: Gains `grobid_available: bool` parameter (same pattern as `playwright_available`).
+
+### GROBID availability check integration
+
+Same pattern as Playwright in CP-08:
+- `check_grobid_available(config)` called once in `orchestrator.py` at ingest start
+- Result passed to `process_source()` as `grobid_available: bool`
+- Forwarded to `pdf_rescue_ladder()` which uses it to gate the GROBID conditional step
+- If `grobid_available=False`, GROBID step is skipped entirely and `grobid_available: false` logged in metrics
+
+### Doc type extension for papers
+
+`doc_type.py` changes:
+- Existing `_is_paper(elements, text_norm) -> bool` (post-parse, checks Abstract + References + DOI in full text) — unchanged
+- New `_has_paper_presignals(raw_bytes) -> bool` — lightweight check on raw PDF bytes for GROBID triggering (see rescue ladder section above); reusable from both rescue_pdf.py and doc_type.py
+- When `parser_used == "grobid"`, `_is_paper()` returns True unconditionally (GROBID only runs on papers)
+- Add `book_report` detection: PDF with long continuous sections (>20 paragraphs without heading breaks), no paper markers, no legal markers
+
+### Error handling
+
+- `GrobidError` exception class added to `parse_pdf.py` — raised on GROBID API failure
+- `PdfParseError` exception class — raised when all PDF ladder steps fail
+- Both are caught by the rescue ladder and mapped to `error_reason="parse_error"` in the pipeline
+- pdfplumber table extraction failures are non-fatal — logged as warning, `table_structures` returned as empty list
+
+### OCR boundary
+
+CP-09 does NOT implement OCR. The doc table columns `ocr_used`, `ocr_engine`, `ocr_pages_processed` are set to `False`, `None`, `None` respectively for all PDF sources. OCR fallback for near-empty PDFs is deferred to CP-13 per the plan dependency graph.
+
+**Interfaces impacted**: `parse_pdf_unstructured()`, `parse_pdf_pymupdf()`, `extract_tables_pdfplumber()`, `parse_pdf_grobid()`, `pdf_rescue_ladder()`, `_detect_content_type()`, `extract_and_chunk_tables()`, `persist_tables_json()`, `TableStructure`, `check_grobid_available()`, `_has_paper_presignals()`, `RescueResult` (gains `table_structures` field), `process_source()` (gains `grobid_available: bool`), `quality.py` (gains `_PARSER_USED_TO_CONFIG_KEY` mapping).
+
+**Acceptance check**: `pytest tests/test_cp09.py` — tests with fixture PDFs:
+1. Simple PDF (text-heavy) → passes at step 1, `parser_used="unstructured_pdf"`, `step_succeeded=1`, ≥1 DocumentElement with `page_number` set
+2. PDF with tables → pdfplumber table augmentation produces `TableStructure` list, table_caption + table_row chunks have `table_id`, `row_id`, `header_mapping_confidence` in metadata
+3. Multi-row header table → headers collapsed, `header_mapping_confidence` in [0.4, 1.0]
+4. Table row chunks use "Header: value | Header: value" format in `text_norm`
+5. `tables.json` persisted at `ckb/{ckb_id}/parsed/{doc_id}/tables.json` with correct structure
+6. Paper-like PDF → `_has_paper_presignals()` returns True, `detect_doc_type()` returns "paper"
+7. GROBID available (mocked) + paper signals → `parser_used="grobid"`, elements include footnotes/equations if present
+8. GROBID unavailable → falls through to standard steps, no error
+9. Content type router: PDF bytes with `%PDF-` magic → `_detect_content_type()` returns "pdf"
+10. Content type router: HTML bytes → returns "html"
+11. Near-empty PDF (minimal text) → ladder exhausts all steps, `viable=False`, `step_succeeded=0`
+12. Correct `parser_used` value flows through to `evaluate_quality()` for f_parse_conf scoring
 
 **Commands**:
 ```

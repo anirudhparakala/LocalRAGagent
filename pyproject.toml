@@ -18,6 +18,7 @@ dependencies = [
 
     # Parsing - use specific extras, not [all-docs]
     "unstructured>=0.12.0",
+    "pi-heif>=0.16.0",  # Required by unstructured for HEIF image support
     "trafilatura>=1.8.0",
     "PyMuPDF>=1.23.0",
     "pdfplumber>=0.11.0",
@@ -48,6 +49,7 @@ dev = [
     "pytest-cov>=4.1.0",
     "black>=23.0.0",
     "ruff>=0.1.0",
+    "reportlab>=4.0.0",  # For generating test PDFs
 ]
 # NOTE: Install PyTorch separately with CUDA support before installing:
 # pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121

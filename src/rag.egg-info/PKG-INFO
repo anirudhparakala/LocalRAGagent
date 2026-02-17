@@ -8,6 +8,7 @@ Requires-Dist: pyyaml>=6.0
 Requires-Dist: httpx>=0.27.0
 Requires-Dist: playwright>=1.40.0
 Requires-Dist: unstructured>=0.12.0
+Requires-Dist: pi-heif>=0.16.0
 Requires-Dist: trafilatura>=1.8.0
 Requires-Dist: PyMuPDF>=1.23.0
 Requires-Dist: pdfplumber>=0.11.0
@@ -24,6 +25,7 @@ Requires-Dist: pytest>=7.4.0; extra == "dev"
 Requires-Dist: pytest-cov>=4.1.0; extra == "dev"
 Requires-Dist: black>=23.0.0; extra == "dev"
 Requires-Dist: ruff>=0.1.0; extra == "dev"
+Requires-Dist: reportlab>=4.0.0; extra == "dev"
 
 # Local RAG with Citation-First Answers
 
@@ -94,26 +96,35 @@ All configuration via YAML (`config/ckb_config.yaml`, `config/rag_config.yaml`) 
 
 ## Quick Start
 
-**Prerequisites**: Python 3.11+, Ollama installed
+**Prerequisites**: Python 3.11+, Ollama installed, CUDA-enabled PyTorch (optional but recommended)
 
 ```bash
-# 1. Install dependencies
-pip install -e ".[dev]"
+# 1. Install package (preserves CUDA PyTorch - see docs/decisions.md ADR-0002)
+pip install --no-deps -e .
+pip install "sentence-transformers>=2.7.0,<3.0.0" "transformers>=4.46.0,<5.0.0"
+pip install pytest pytest-cov black ruff
 
-# 2. Pull required models (~10 GB total)
+# 2. Verify PyTorch installation
+python -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'CUDA: {torch.cuda.is_available()}')"
+
+# 3. Pull required models (~10 GB total)
 ollama pull snowflake-arctic-embed:l  # ~1.2 GB
 ollama pull qwen2.5:14b-instruct      # ~7.5 GB
 
-# 3. Download spaCy model
+# 4. Download spaCy model
 python -m spacy download en_core_web_sm
 
-# 4. Run tests to verify setup
+# 5. Run tests to verify setup
 pytest tests/test_cp01.py -v
 ```
 
 ## Project Status
 
-**Current**: CP-01 complete (scaffolding, config, SQLite schema, ID generation)
+**Current**: CP-02 complete (scaffolding, config, schema, IDs, fetch, canonicalization, caching)
+
+**Completed Checkpoints**:
+- ✅ **CP-01**: Project scaffolding, config loader, SQLite schema, ID generation
+- ✅ **CP-02**: Basic fetch + URL canonicalization + content hash + filesystem caching
 
 **Roadmap**: See `docs/plan.md` for the full 21-checkpoint implementation plan. Key milestones:
 - **CP-07**: Vertical slice (single URL → cited answer end-to-end)

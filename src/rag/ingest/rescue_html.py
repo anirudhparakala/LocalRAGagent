@@ -28,6 +28,7 @@ class RescueResult:
         viable: True if viability passed at any step
         rendered_used: True if Playwright rendered fetch was triggered
         time_budget_hit: True if per-source budget was hit during ladder
+        table_structures: List of TableStructure (PDF only, empty for HTML)
     """
     step_succeeded: int
     parser_used: str
@@ -35,6 +36,11 @@ class RescueResult:
     viable: bool
     rendered_used: bool
     time_budget_hit: bool
+    table_structures: list = None
+
+    def __post_init__(self):
+        if self.table_structures is None:
+            self.table_structures = []
 
 
 def html_rescue_ladder(

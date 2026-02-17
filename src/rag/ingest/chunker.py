@@ -77,6 +77,8 @@ def chunk_document(
     doc_type: str = "other",
     url_final: str = "",
     title: Optional[str] = None,
+    table_structures: Optional[List] = None,
+    heading_path: Optional[List[str]] = None,
 ) -> List[ChunkRecord]:
     """Chunk a parsed document into retrieval units.
 
@@ -88,6 +90,7 @@ def chunk_document(
     5. Detect definition/clause patterns
     6. Enforce size limits with sentence splitting
     7. Assign IDs and citation anchors
+    8. (PDF only) Append structured table chunks from pdfplumber
 
     Args:
         elements: Parsed DocumentElement list from CP-03
@@ -97,6 +100,8 @@ def chunk_document(
         doc_type: Document type from doc_type.py
         url_final: Final URL for citation anchors
         title: Document title for citation anchors
+        table_structures: Optional list of TableStructure from pdfplumber (PDF path only)
+        heading_path: Optional heading path to use for table chunks (if not provided, uses [])
 
     Returns:
         List of ChunkRecord objects, 0-indexed contiguous
@@ -121,7 +126,23 @@ def chunk_document(
         url_final, title, target_chars, max_chars, min_chars
     )
 
-    # Step 5: Assign contiguous 0-based indices and IDs
+    # Step 5 (PDF only): Append structured table chunks from pdfplumber
+    if table_structures:
+        from .table_handler import extract_and_chunk_tables
+        table_heading = heading_path if heading_path is not None else []
+        table_chunks = extract_and_chunk_tables(
+            table_structures=table_structures,
+            doc_id=doc_id,
+            ckb_id=ckb_id,
+            heading_path=table_heading,
+            url_final=url_final,
+            title=title,
+            config=config,
+            chunk_index_start=len(raw_chunks),
+        )
+        raw_chunks.extend(table_chunks)
+
+    # Step 6: Assign contiguous 0-based indices and IDs
     final_chunks = []
     for idx, chunk in enumerate(raw_chunks):
         chunk.chunk_index = idx
@@ -269,8 +290,32 @@ def _build_raw_chunks(
         else:
             clause_streak = 0
 
-        # --- Table handling (basic: caption + rows) ---
+        # --- Table handling ---
         if spec_type == "table":
+            # Check if structured TableStructure data is available (PDF path)
+            if elem.metadata and "table_structures" in elem.metadata:
+                # Import table_handler here to avoid circular import
+                from .table_handler import extract_and_chunk_tables
+
+                table_structures = elem.metadata["table_structures"]
+                if table_structures:
+                    # Delegate to table_handler for structured table chunking
+                    table_chunks = extract_and_chunk_tables(
+                        table_structures=table_structures,
+                        doc_id=doc_id,
+                        ckb_id=ckb_id,
+                        heading_path=current_heading,
+                        url_final=url_final,
+                        title=title,
+                        config=config,
+                        chunk_index_start=len(raw_chunks),
+                    )
+                    raw_chunks.extend(table_chunks)
+                    # Clear table_structures to avoid processing again
+                    elem.metadata["table_structures"] = []
+                    continue
+
+            # Fall back to text-based table handling (HTML tables or PDF without pdfplumber)
             table_chunks = _handle_table(
                 elem, current_heading, doc_id, ckb_id, url_final, title,
                 max_chars, config

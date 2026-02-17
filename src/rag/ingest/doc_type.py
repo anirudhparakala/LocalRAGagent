@@ -9,7 +9,7 @@ import re
 from ..models.elements import DocumentElement
 
 
-def detect_doc_type(elements: List[DocumentElement], text_norm: str) -> str:
+def detect_doc_type(elements: List[DocumentElement], text_norm: str, parser_used: str = "") -> str:
     """Detect document type using heuristics.
 
     Heuristics:
@@ -17,15 +17,21 @@ def detect_doc_type(elements: List[DocumentElement], text_norm: str) -> str:
     - Article: narrative structure with Title + paragraphs
     - Documentation: code blocks or API patterns
     - Legal: clause numbering patterns
+    - Book/Report: long continuous sections without paper/legal markers
     - Other: default
 
     Args:
         elements: List of DocumentElement objects
         text_norm: Normalized text
+        parser_used: Parser name (if "grobid", automatically return "paper")
 
     Returns:
-        doc_type label (paper, article, documentation, legal, other)
+        doc_type label (paper, article, documentation, legal, book_report, other)
     """
+    # If parsed with GROBID, it's a paper (GROBID only runs on papers)
+    if parser_used == "grobid":
+        return "paper"
+
     # Check for paper signals
     if _is_paper(elements, text_norm):
         return "paper"
@@ -37,6 +43,10 @@ def detect_doc_type(elements: List[DocumentElement], text_norm: str) -> str:
     # Check for legal signals
     if _is_legal(elements, text_norm):
         return "legal"
+
+    # Check for book/report signals
+    if _is_book_report(elements, text_norm):
+        return "book_report"
 
     # Check for article structure
     if _is_article(elements):
@@ -132,3 +142,41 @@ def _is_article(elements: List[DocumentElement]) -> bool:
     narrative_count = sum(1 for elem in elements if elem.element_type == "NarrativeText")
 
     return has_title and narrative_count >= 3
+
+
+def _is_book_report(elements: List[DocumentElement], text_norm: str) -> bool:
+    """Check if document is a book or report.
+
+    Signals:
+    - Long continuous sections (>20 paragraphs without heading breaks)
+    - No paper markers (Abstract, References, DOI)
+    - No legal markers
+    """
+    # Count paragraphs without heading breaks
+    consecutive_paragraphs = 0
+    max_consecutive = 0
+
+    for elem in elements:
+        if elem.element_type in ("NarrativeText", "ListItem"):
+            consecutive_paragraphs += 1
+            max_consecutive = max(max_consecutive, consecutive_paragraphs)
+        elif elem.element_type in ("Title", "Header"):
+            consecutive_paragraphs = 0
+
+    # If max consecutive paragraphs > 20, likely book/report
+    if max_consecutive <= 20:
+        return False
+
+    # Check for absence of paper/legal markers
+    text_lower = text_norm.lower()
+    has_abstract = "abstract" in text_lower
+    has_references = "references" in text_lower
+    doi_pattern = r'\b(doi|DOI):\s*10\.\d{4,}'
+    has_doi = bool(re.search(doi_pattern, text_norm))
+
+    # Check for legal terms
+    clause_pattern = r'\b(Section|Article|Clause)\s+\d+\.?\d*'
+    has_clause_numbering = bool(re.search(clause_pattern, text_norm))
+
+    # Book/report if long continuous text without paper/legal markers
+    return not (has_abstract or has_references or has_doi or has_clause_numbering)

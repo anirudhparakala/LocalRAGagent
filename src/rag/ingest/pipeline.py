@@ -22,6 +22,9 @@ from ..index.metadata_denorm import denormalize_metadata
 from .fetcher import basic_fetch, check_playwright_available, FetchError, FetchTimeoutError, FetchHTTPError, FetchTooLargeError, FetchBlockedSchemeError
 from .cache import cache_fetch_result
 from .rescue_html import html_rescue_ladder
+from .rescue_pdf import pdf_rescue_ladder
+from .parse_pdf import check_grobid_available
+from .table_handler import persist_tables_json
 from .normalize import normalize_text
 from .quality import evaluate_quality
 from .doc_type import detect_doc_type
@@ -61,18 +64,21 @@ def process_source(
     url: str,
     config: CKBConfig,
     qdrant_store: QdrantStore,
-    playwright_available: bool = False
+    playwright_available: bool = False,
+    grobid_available: bool = False
 ) -> SourceResult:
     """Process a single source through the full ingest pipeline.
 
-    Sequential stages with per-stage timing (per CP-06/CP-08 spec):
+    Sequential stages with per-stage timing (per CP-06/CP-08/CP-09 spec):
     1. Fetch → cache → update source
-    2. Rescue ladder (5 steps with viability gating) → DocumentElements
+    1.5. Content type detection (HTML vs PDF)
+    2a. If HTML: Rescue ladder (5 steps with viability gating) → DocumentElements
+    2b. If PDF: PDF rescue ladder (3 steps + GROBID conditional + table augmentation) → DocumentElements + TableStructures
     3. Normalize → text_raw, text_norm
     4. Quality eval → QualityResult (abort if FAILED, cap DEGRADED if time_budget_hit)
     5. Doc type detection
     6. Insert doc row
-    7. Chunk → ChunkRecords
+    7. Chunk → ChunkRecords (table handler integration for PDFs)
     8. Validate → repaired chunks
     9. Insert chunks to SQLite
     10. Denormalize metadata
@@ -98,6 +104,7 @@ def process_source(
         config: CKB configuration object
         qdrant_store: QdrantStore instance (shared across sources)
         playwright_available: Whether Playwright is available (checked once at ingest start)
+        grobid_available: Whether GROBID is available (checked once at ingest start)
 
     Returns:
         SourceResult with status, stats, and timings
@@ -168,22 +175,36 @@ def process_source(
         timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
         logger.debug("Fetch completed in %d ms", timings["fetch_time_ms"])
 
-        # --- Stage 2: Rescue ladder (replaces direct parse_html call) ---
+        # --- Stage 1.5: Content type detection ---
+        content_type = _detect_content_type(fetch_result, url)
+        logger.debug("Content type detected: %s", content_type)
+
+        # --- Stage 2: Rescue ladder (HTML or PDF) ---
         update_source_status(conn, source_id, "parsing")
         parse_start = time.time()
 
         # Calculate elapsed time so far for time budget check
         elapsed_time = time.time() - pipeline_start
 
-        rescue_result = html_rescue_ladder(
-            url=url,
-            raw_bytes=fetch_result.content_bytes,
-            source_id=source_id,
-            ckb_id=ckb_id,
-            config=config,
-            playwright_available=playwright_available,
-            elapsed_time=elapsed_time
-        )
+        if content_type == "pdf":
+            rescue_result = pdf_rescue_ladder(
+                raw_bytes=fetch_result.content_bytes,
+                source_id=source_id,
+                ckb_id=ckb_id,
+                config=config,
+                grobid_available=grobid_available,
+                elapsed_time=elapsed_time
+            )
+        else:  # html
+            rescue_result = html_rescue_ladder(
+                url=url,
+                raw_bytes=fetch_result.content_bytes,
+                source_id=source_id,
+                ckb_id=ckb_id,
+                config=config,
+                playwright_available=playwright_available,
+                elapsed_time=elapsed_time
+            )
 
         # Check if rescue ladder produced viable output
         if not rescue_result.viable:
@@ -250,8 +271,13 @@ def process_source(
             return SourceResult(source_id, doc_id, "failed", quality_tier, 0, "viability_failed", timings)
 
         # --- Stage 5: Doc type detection ---
-        doc_type = detect_doc_type(elements, text_norm)
+        doc_type = detect_doc_type(elements, text_norm, parser_used)
         logger.debug("Doc type: %s", doc_type)
+
+        # --- Stage 5.5: Persist table structures (PDF only) ---
+        if rescue_result.table_structures:
+            persist_tables_json(rescue_result.table_structures, doc_id, ckb_id)
+            logger.debug("Persisted %d tables to JSON", len(rescue_result.table_structures))
 
         # --- Stage 6: Insert doc ---
         # Extract title from first Title element if available
@@ -292,7 +318,8 @@ def process_source(
             config=config,
             doc_type=doc_type,
             url_final=fetch_result.url_final,
-            title=title
+            title=title,
+            table_structures=rescue_result.table_structures or None,
         )
 
         timings["chunk_time_ms"] = int((time.time() - chunk_start) * 1000)
@@ -386,3 +413,42 @@ def process_source(
         update_source_status(conn, source_id, "failed", error_reason="pipeline_error")
         insert_metrics_source(conn, source_id, ingest_run_id, timings, chunk_count, extracted_chars, quality_tier, quality_score, "pipeline_error")
         return SourceResult(source_id, doc_id, "failed", quality_tier, chunk_count, "pipeline_error", timings)
+
+
+def _detect_content_type(fetch_result, url: str) -> str:
+    """Detect content type: 'html' or 'pdf'.
+
+    Cascade per §6.1:
+    1. HTTP Content-Type header: 'application/pdf' → 'pdf'; 'text/html' → 'html'
+    2. Magic bytes: first 5 bytes == b'%PDF-' → 'pdf'
+    3. URL extension: '.pdf' → 'pdf'; '.html'/'.htm' → 'html'
+    4. Default: 'html' (most web URLs serve HTML)
+
+    Args:
+        fetch_result: FetchResult from basic_fetch
+        url: URL string
+
+    Returns:
+        'html' or 'pdf'
+    """
+    # 1. Check Content-Type header
+    content_type_header = fetch_result.headers.get("content-type", "").lower()
+    if "application/pdf" in content_type_header:
+        return "pdf"
+    if "text/html" in content_type_header:
+        return "html"
+
+    # 2. Check magic bytes
+    if len(fetch_result.content_bytes) >= 5:
+        if fetch_result.content_bytes[:5] == b'%PDF-':
+            return "pdf"
+
+    # 3. Check URL extension
+    url_lower = url.lower()
+    if url_lower.endswith('.pdf'):
+        return "pdf"
+    if url_lower.endswith('.html') or url_lower.endswith('.htm'):
+        return "html"
+
+    # 4. Default to HTML
+    return "html"
