@@ -584,15 +584,98 @@ pytest tests/test_cp07_vertical.py -v
 **Goal**: Implement the full 5-step HTML rescue ladder (§7.1) with viability gating at each step.
 
 **Files / modules touched**:
-- `src/rag/ingest/rescue_html.py` — `html_rescue_ladder(raw_bytes, rendered_bytes, config) -> RescueResult`; ordered steps 1–5 per §7.1; stops on first viable output; tracks which step succeeded
-- `src/rag/ingest/parse_html.py` — add `parse_html_trafilatura()` as fallback parser
-- `src/rag/ingest/fetcher.py` — add `rendered_fetch(url, config) -> FetchResult` using Playwright (optional, graceful skip if unavailable)
-- `src/rag/ingest/spa_detect.py` — SPA heuristics (§6.2): text below TEXT_MIN, script-heavy shell detection
-- Update `src/rag/ingest/pipeline.py` — wire rescue ladder into source processing
+- `src/rag/ingest/rescue_html.py` — `html_rescue_ladder(url, raw_bytes, source_id, ckb_id, config) -> RescueResult`; ordered steps 1–5 per §7.1; stops on first viable output; triggers rendered fetch internally at step 3 when needed; tracks which step succeeded
+- `src/rag/ingest/parse_html.py` — add `parse_html_trafilatura(raw_bytes, config) -> list[DocumentElement]`; uses trafilatura `extract()` with `output_format="xml"` for structural tags when available, falls back to plain text split by `\n\n` into paragraph DocumentElements
+- `src/rag/ingest/fetcher.py` — add `rendered_fetch(url, config) -> FetchResult` using Playwright (optional, graceful skip if unavailable); add `check_playwright_available() -> bool` for one-time availability check at ingest start
+- `src/rag/ingest/spa_detect.py` — `detect_spa(raw_bytes, text_length, config) -> bool`; returns True if ANY of: (a) `text_length < runtime.spa_detection.text_min` (200), (b) `script_tag_count > 5 AND text_length < text_min`, (c) `<div id="root"></div>` or `<div id="app"></div>` empty container patterns
+- `src/rag/ingest/cache.py` — add `cache_rendered_result(ckb_id, source_id, rendered_bytes, cache_root)` writing to `raw/{source_id}/rendered_response.bin`
+- Update `src/rag/ingest/pipeline.py` — replace direct `parse_html()` call with `html_rescue_ladder()` call; the ladder returns elements, then pipeline continues with normalize → quality as before
 
-**Interfaces impacted**: `html_rescue_ladder()`, `rendered_fetch()`, `detect_spa()`, `parse_html_trafilatura()`.
+### Dataclass definitions
 
-**Acceptance check**: `pytest tests/test_cp08.py` — tests rescue ladder with fixture HTML files: (a) well-formed HTML passes at step 1, (b) garbage HTML with good trafilatura output passes at step 2, (c) SPA shell triggers rendered path (mocked Playwright), (d) truly empty HTML after all steps → FAILED. Asserts correct step recorded, quality_tier correct per case.
+```python
+# In src/rag/ingest/rescue_html.py
+@dataclass
+class RescueResult:
+    step_succeeded: int          # 1–5 per §7.1, or 0 if all failed
+    parser_used: str             # "unstructured", "trafilatura", "unstructured_rendered", "trafilatura_rendered"
+    elements: list               # list[DocumentElement]; empty if all steps failed
+    viable: bool                 # True if viability passed at any step
+    rendered_used: bool          # True if Playwright rendered fetch was triggered
+    time_budget_hit: bool        # True if per-source budget was hit during ladder
+```
+
+### Rescue ladder flow (`html_rescue_ladder`)
+
+1. **Step 1**: `parse_html(raw_bytes, config)` → `_check_viability(text_norm)` → if viable, return `RescueResult(step=1, parser="unstructured")`
+2. **Step 2** (only if step 1 failed viability): `parse_html_trafilatura(raw_bytes, config)` → `_check_viability(text_norm)` → if viable, return `RescueResult(step=2, parser="trafilatura")`
+3. **Step 3 trigger**: if `detect_spa(raw_bytes, best_text_length, config)` is True AND `playwright_available`:
+   - Call `rendered_fetch(url, config)` → cache rendered bytes
+   - If Playwright fails (`render_timeout` or `render_crash`), log failure reason, skip steps 4–5
+4. **Step 4** (only if rendered bytes obtained): `parse_html(rendered_bytes, config)` → `_check_viability(text_norm)` → if viable, return `RescueResult(step=4, parser="unstructured_rendered")`
+5. **Step 5** (only if step 4 failed viability): `parse_html_trafilatura(rendered_bytes, config)` → `_check_viability(text_norm)` → if viable, return `RescueResult(step=5, parser="trafilatura_rendered")`
+6. **All failed**: Return `RescueResult(step=0, viable=False, elements=[])`
+
+**Viability check**: reuses `quality.py`'s `_check_viability()` logic (text_norm length ≥ VIABLE_MIN_CHARS AND alpha ratio ≥ ALPHA_MIN_RATIO). The rescue ladder calls this as a lightweight check — full quality scoring happens later in the pipeline.
+
+**Time budget**: The ladder checks elapsed time before each step. If `per_source_total_budget_s` is nearly exhausted, it stops and returns the best viable result found so far (with `time_budget_hit=True`). If the best result is viable, the pipeline marks the source DEGRADED (not FAILED).
+
+### Trafilatura → DocumentElement mapping
+
+`parse_html_trafilatura()` converts trafilatura output to `list[DocumentElement]`:
+
+1. **Primary**: call `trafilatura.extract(raw_bytes, output_format="xml")` → parse XML tags (`<head>`, `<p>`, `<list>`, `<code>`, `<quote>`) → map to DocumentElement types:
+   - `<head>` → `element_type="heading"`
+   - `<p>` → `element_type="paragraph"`
+   - `<list>` items → `element_type="list_item"`
+   - `<code>` → `element_type="code"`
+   - `<quote>` → `element_type="blockquote"`
+   - All others → `element_type="paragraph"`
+2. **Fallback** (if XML parsing fails): call `trafilatura.extract(raw_bytes)` → plain text → split by `\n\n` → each non-empty block becomes `DocumentElement(element_type="paragraph", text=block)`
+
+### Parser confidence values for quality scoring
+
+When the rescue ladder returns, the `parser_used` string maps to quality scoring inputs:
+- `"unstructured"` → `f_parse_conf = 0.70` (from parser_confidence_map)
+- `"trafilatura"` → `f_parse_conf = 0.50`
+- `"unstructured_rendered"` → `f_parse_conf = 0.70 + 0.10 = 0.80` (rendered_bonus)
+- `"trafilatura_rendered"` → `f_parse_conf = 0.50 + 0.10 = 0.60` (rendered_bonus)
+
+### Pipeline integration
+
+The current `pipeline.py` `process_source()` stages 2–4 (Parse → Normalize → Quality) change to:
+
+```
+# Before (CP-06):
+2. Parse: parse_html(content_bytes, config) → elements
+3. Normalize: normalize_text(elements, doc_id, ckb_id, config)
+4. Quality: evaluate_quality(text_raw, text_norm, elements, "unstructured", config)
+
+# After (CP-08):
+2. Rescue: html_rescue_ladder(url, raw_bytes, source_id, ckb_id, config) → RescueResult
+   - If not viable: abort source with error_reason="viability_failed"
+   - If time_budget_hit and viable: note for DEGRADED cap later
+3. Normalize: normalize_text(rescue_result.elements, doc_id, ckb_id, config)
+4. Quality: evaluate_quality(text_raw, text_norm, rescue_result.elements, rescue_result.parser_used, config)
+   - If time_budget_hit: cap quality_tier at "DEGRADED" (never "OK")
+```
+
+Stages 5–14 remain unchanged.
+
+### Playwright availability check
+
+`check_playwright_available()` is called once at ingest start (in `orchestrator.py`), not per-source. The result is passed into `pipeline.process_source()` as a flag and forwarded to the rescue ladder. If `playwright_available=False`, steps 3–5 are skipped entirely and `playwright_available: false` is logged in metrics.
+
+**Interfaces impacted**: `html_rescue_ladder()`, `RescueResult`, `rendered_fetch()`, `check_playwright_available()`, `detect_spa()`, `parse_html_trafilatura()`, `cache_rendered_result()`, `process_source()` (signature gains `playwright_available: bool`).
+
+**Acceptance check**: `pytest tests/test_cp08.py` — tests rescue ladder with fixture HTML files:
+1. Well-formed HTML → passes at step 1, `parser_used="unstructured"`, `step_succeeded=1`
+2. Garbage-for-Unstructured but good-for-trafilatura HTML → passes at step 2, `parser_used="trafilatura"`, `step_succeeded=2`
+3. SPA shell (empty `<div id="root">` + many `<script>` tags) → `detect_spa()` returns True, triggers rendered path (mocked Playwright), passes at step 4 or 5
+4. Truly empty HTML after all steps → `viable=False`, `step_succeeded=0`
+5. Playwright unavailable → steps 3–5 skipped, if step 1/2 had viable output → returns that, otherwise → FAILED
+6. Playwright crash/timeout → `rendered_used=True` but rendered steps fail, falls back to best basic-fetch result
+7. Asserts correct `parser_used` value flows through to `evaluate_quality()` for f_parse_conf scoring
 
 **Commands**:
 ```

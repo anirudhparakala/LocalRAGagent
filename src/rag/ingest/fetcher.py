@@ -2,7 +2,7 @@
 
 import hashlib
 import time
-from typing import Any
+from typing import Any, Optional
 
 import httpx
 
@@ -130,3 +130,108 @@ def basic_fetch(url: str, config: Any) -> FetchResult:
 
     # All retries exhausted
     raise last_exception
+
+
+def check_playwright_available() -> bool:
+    """Check if Playwright is available for rendered fetching.
+
+    Returns:
+        True if playwright is installed and can be used, False otherwise
+    """
+    try:
+        from playwright.sync_api import sync_playwright
+        return True
+    except ImportError:
+        return False
+
+
+class RenderError(FetchError):
+    """Rendered fetch failed."""
+    pass
+
+
+class RenderTimeoutError(RenderError):
+    """Rendered fetch timeout."""
+    pass
+
+
+class RenderCrashError(RenderError):
+    """Playwright browser crashed."""
+    pass
+
+
+def rendered_fetch(url: str, config: Any) -> FetchResult:
+    """Fetch URL with Playwright browser rendering (for SPAs).
+
+    Optional service - gracefully fails if Playwright unavailable.
+
+    Args:
+        url: URL to fetch with rendering
+        config: CKBConfig object with runtime.budgets settings
+
+    Returns:
+        FetchResult with rendered HTML and computed content_hash
+
+    Raises:
+        RenderTimeoutError: Rendering exceeded timeout
+        RenderCrashError: Browser crashed during rendering
+        RenderError: Other rendering failures
+    """
+    try:
+        from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+    except ImportError:
+        raise RenderError("Playwright not installed")
+
+    # Get timeout from config
+    budgets = config.runtime['budgets']
+    timeout_ms = budgets.get('render_timeout_s', 45) * 1000
+
+    try:
+        with sync_playwright() as p:
+            # Launch headless browser
+            browser = p.chromium.launch(headless=True)
+
+            try:
+                page = browser.new_page()
+
+                # Navigate with timeout
+                page.goto(url, timeout=timeout_ms, wait_until='networkidle')
+
+                # Get rendered HTML
+                content_html = page.content()
+                content_bytes = content_html.encode('utf-8')
+
+                # Compute content hash
+                content_hash = hashlib.sha256(content_bytes).hexdigest()
+
+                # Get final URL (after JS redirects)
+                url_final = page.url
+
+                # Close page and browser
+                page.close()
+                browser.close()
+
+                return FetchResult(
+                    status_code=200,  # Playwright doesn't expose HTTP status
+                    content_bytes=content_bytes,
+                    headers={'content-type': 'text/html'},
+                    url_final=url_final,
+                    content_hash=content_hash,
+                    etag=None,
+                    last_modified=None
+                )
+
+            except PlaywrightTimeoutError as e:
+                browser.close()
+                raise RenderTimeoutError(f"Playwright timeout for {url}: {e}") from e
+
+            except Exception as e:
+                browser.close()
+                raise RenderCrashError(f"Playwright crash for {url}: {e}") from e
+
+    except PlaywrightTimeoutError as e:
+        raise RenderTimeoutError(f"Playwright timeout for {url}: {e}") from e
+    except (RenderTimeoutError, RenderCrashError, RenderError):
+        raise
+    except Exception as e:
+        raise RenderError(f"Rendered fetch failed for {url}: {e}") from e

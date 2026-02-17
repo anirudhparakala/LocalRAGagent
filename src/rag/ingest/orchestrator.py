@@ -20,6 +20,7 @@ from ..index.qdrant_store import QdrantStore
 from ..index.bm25_store import BM25Store
 from .canonicalize import canonicalize_url, extract_domain
 from .pipeline import process_source, SourceResult
+from .fetcher import check_playwright_available
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +96,10 @@ def run_ingest(
 
     logger.info("Starting ingest run %s for CKB %s with %d URLs", ingest_run_id, ckb_id, len(urls))
 
+    # Check Playwright availability once (for rendered fetch in rescue ladder)
+    playwright_available = check_playwright_available()
+    logger.info("Playwright available: %s", playwright_available)
+
     # Step 1: Upsert CKB with building status
     upsert_ckb(conn, ckb_id, ckb_name, build_status="building")
 
@@ -150,7 +155,8 @@ def run_ingest(
                 ingest_run_id=ingest_run_id,
                 url=url,
                 config=config,
-                qdrant_store=qdrant_store
+                qdrant_store=qdrant_store,
+                playwright_available=playwright_available
             )
 
             source_results.append(result)

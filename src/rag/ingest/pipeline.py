@@ -19,9 +19,9 @@ from ..models.ids import generate_doc_id
 from ..index.qdrant_store import QdrantStore
 from ..index.embedder import embed_chunks, EmbedError
 from ..index.metadata_denorm import denormalize_metadata
-from .fetcher import basic_fetch, FetchError, FetchTimeoutError, FetchHTTPError, FetchTooLargeError, FetchBlockedSchemeError
+from .fetcher import basic_fetch, check_playwright_available, FetchError, FetchTimeoutError, FetchHTTPError, FetchTooLargeError, FetchBlockedSchemeError
 from .cache import cache_fetch_result
-from .parse_html import parse_html
+from .rescue_html import html_rescue_ladder
 from .normalize import normalize_text
 from .quality import evaluate_quality
 from .doc_type import detect_doc_type
@@ -60,15 +60,16 @@ def process_source(
     ingest_run_id: str,
     url: str,
     config: CKBConfig,
-    qdrant_store: QdrantStore
+    qdrant_store: QdrantStore,
+    playwright_available: bool = False
 ) -> SourceResult:
     """Process a single source through the full ingest pipeline.
 
-    Sequential stages with per-stage timing (per CP-06 spec):
+    Sequential stages with per-stage timing (per CP-06/CP-08 spec):
     1. Fetch → cache → update source
-    2. Parse HTML → DocumentElements
+    2. Rescue ladder (5 steps with viability gating) → DocumentElements
     3. Normalize → text_raw, text_norm
-    4. Quality eval → QualityResult (abort if FAILED)
+    4. Quality eval → QualityResult (abort if FAILED, cap DEGRADED if time_budget_hit)
     5. Doc type detection
     6. Insert doc row
     7. Chunk → ChunkRecords
@@ -83,7 +84,7 @@ def process_source(
 
     Failure handling per architecture §7.1:
     - Fetch failures → retry with backoff, mark fetch_timeout/fetch_http_error/fetch_too_large
-    - Parse failures → mark parse_error
+    - Parse failures (all rescue steps failed) → mark parse_error
     - Viability FAILED → mark viability_failed
     - Embed/Qdrant failures → mark embed_error/qdrant_error
     - Any exception caught → source marked failed, pipeline continues with next URL
@@ -96,6 +97,7 @@ def process_source(
         url: URL to fetch
         config: CKB configuration object
         qdrant_store: QdrantStore instance (shared across sources)
+        playwright_available: Whether Playwright is available (checked once at ingest start)
 
     Returns:
         SourceResult with status, stats, and timings
@@ -166,22 +168,52 @@ def process_source(
         timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
         logger.debug("Fetch completed in %d ms", timings["fetch_time_ms"])
 
-        # --- Stage 2: Parse ---
+        # --- Stage 2: Rescue ladder (replaces direct parse_html call) ---
         update_source_status(conn, source_id, "parsing")
         parse_start = time.time()
 
-        try:
-            elements = parse_html(fetch_result.content_bytes, config)
-        except Exception as e:
-            logger.warning("Parse error for %s: %s", url, e)
+        # Calculate elapsed time so far for time budget check
+        elapsed_time = time.time() - pipeline_start
+
+        rescue_result = html_rescue_ladder(
+            url=url,
+            raw_bytes=fetch_result.content_bytes,
+            source_id=source_id,
+            ckb_id=ckb_id,
+            config=config,
+            playwright_available=playwright_available,
+            elapsed_time=elapsed_time
+        )
+
+        # Check if rescue ladder produced viable output
+        if not rescue_result.viable:
             timings["parse_time_ms"] = int((time.time() - parse_start) * 1000)
             timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
-            update_source_status(conn, source_id, "failed", error_reason="parse_error")
-            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "parse_error")
-            return SourceResult(source_id, None, "failed", None, 0, "parse_error", timings)
+
+            # If no elements at all, it's a parse_error
+            if rescue_result.step_succeeded == 0:
+                update_source_status(conn, source_id, "failed", error_reason="parse_error")
+                insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "parse_error")
+                return SourceResult(source_id, None, "failed", None, 0, "parse_error", timings)
+            else:
+                # Rescue ladder returned non-viable elements (all steps failed viability)
+                update_source_status(conn, source_id, "failed", error_reason="viability_failed")
+                insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, "FAILED", 0.0, "viability_failed")
+                return SourceResult(source_id, None, "failed", "FAILED", 0, "viability_failed", timings)
+
+        elements = rescue_result.elements
+        parser_used = rescue_result.parser_used
+        time_budget_hit = rescue_result.time_budget_hit
 
         timings["parse_time_ms"] = int((time.time() - parse_start) * 1000)
-        logger.debug("Parse completed in %d ms, %d elements", timings["parse_time_ms"], len(elements))
+        logger.debug(
+            "Rescue ladder completed in %d ms: step=%d, parser=%s, elements=%d, time_budget_hit=%s",
+            timings["parse_time_ms"],
+            rescue_result.step_succeeded,
+            parser_used,
+            len(elements),
+            time_budget_hit
+        )
 
         # --- Stage 3: Normalize ---
         normalize_start = time.time()
@@ -198,14 +230,19 @@ def process_source(
         # --- Stage 4: Quality eval ---
         quality_start = time.time()
 
-        quality_result = evaluate_quality(text_raw, text_norm, elements, "unstructured", config)
+        quality_result = evaluate_quality(text_raw, text_norm, elements, parser_used, config)
         quality_tier = quality_result.tier
         quality_score = quality_result.score
+
+        # Cap quality_tier at DEGRADED if time budget was hit during rescue ladder
+        if time_budget_hit and quality_tier == "OK":
+            quality_tier = "DEGRADED"
+            logger.info("Quality tier capped at DEGRADED due to time_budget_hit")
 
         timings["quality_time_ms"] = int((time.time() - quality_start) * 1000)
         logger.debug("Quality: tier=%s score=%.2f in %d ms", quality_tier, quality_score, timings["quality_time_ms"])
 
-        # Abort if FAILED
+        # Abort if FAILED (this should not happen since rescue_result.viable was True, but defensive check)
         if quality_tier == "FAILED":
             timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
             update_source_status(conn, source_id, "failed", error_reason="viability_failed")
@@ -237,7 +274,7 @@ def process_source(
             date_confidence=None,
             language="en",  # Assume English for now
             doc_type=doc_type,
-            parser_used="unstructured",
+            parser_used=parser_used,
             ocr_used=False,
             quality_tier=quality_tier,
             quality_score=quality_score,

@@ -189,8 +189,15 @@ def _extract_quality_features(
     f_struct_cap = feature_norm.get("f_struct_richness_cap", 20)
     f_struct = min(len(element_types), f_struct_cap) / f_struct_cap
 
-    # f_parse: Parser confidence
-    f_parse = parser_confidence_map.get(parser_used, 0.50)
+    # f_parse: Parser confidence with rendered bonus if applicable
+    # Handle rescue ladder parsers: "unstructured_rendered", "trafilatura_rendered"
+    if "_rendered" in parser_used:
+        base_parser = parser_used.replace("_rendered", "")
+        base_conf = parser_confidence_map.get(base_parser, 0.50)
+        rendered_bonus = parser_confidence_map.get("rendered_bonus", 0.10)
+        f_parse = min(1.0, base_conf + rendered_bonus)  # Cap at 1.0
+    else:
+        f_parse = parser_confidence_map.get(parser_used, 0.50)
 
     return {
         "f_len": f_len,
