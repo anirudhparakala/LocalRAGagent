@@ -387,7 +387,7 @@ def parse_pdf_grobid(raw_bytes: bytes, config: CKBConfig) -> List[DocumentElemen
         if text:
             elements.append(DocumentElement(
                 element_id=elem_id,
-                element_type="Footer",  # Map to footer, will be remapped to footnote
+                element_type="Footer",  # Mapped to "footnote" by chunker _ELEMENT_TYPE_MAP
                 text=text,
                 metadata={"grobid_element": "footnote"},
                 page_number=None,

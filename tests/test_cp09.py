@@ -43,6 +43,7 @@ from rag.ingest.parse_pdf import (
     TableStructure,
 )
 from rag.ingest.rescue_pdf import pdf_rescue_ladder
+from rag.ingest.rescue_html import _check_viability
 from rag.ingest.table_handler import (
     extract_and_chunk_tables,
     persist_tables_json,
@@ -1253,6 +1254,902 @@ def test_persist_tables_json_with_empty_list(temp_cache_dir):
     # Should not create file
     tables_path = Path(temp_cache_dir) / "ckb_test" / "parsed" / "doc_test" / "tables.json"
     assert not tables_path.exists(), "Should not create file for empty table list"
+
+
+# ============================================================================
+# Gap 1 — Step 3 (pdfplumber text fallback) exercised
+# ============================================================================
+
+def test_pdf_rescue_ladder_step3_pdfplumber_fallback(simple_text_pdf, config):
+    """Step 3 fires when both Unstructured and PyMuPDF fail.
+
+    Both steps 1 and 2 are forced to raise so the ladder must reach step 3
+    (pdfplumber page.extract_text() fallback).  The fixture PDF is a valid
+    ReportLab-generated file that pdfplumber can parse without errors, so
+    step 3 must succeed and return viable output.
+    """
+    with patch('rag.ingest.rescue_pdf.parse_pdf_unstructured',
+               side_effect=Exception("unstructured unavailable")), \
+         patch('rag.ingest.rescue_pdf.parse_pdf_pymupdf',
+               side_effect=Exception("pymupdf unavailable")):
+
+        result = pdf_rescue_ladder(
+            raw_bytes=simple_text_pdf,
+            source_id="src_step3",
+            ckb_id="ckb_test",
+            config=config,
+            grobid_available=False,
+            elapsed_time=0.0,
+        )
+
+    assert result.step_succeeded == 3, (
+        f"Both steps 1 and 2 forced to fail — expected step 3, got step {result.step_succeeded}"
+    )
+    assert result.parser_used == "pdfplumber", (
+        f"Expected parser_used='pdfplumber', got {result.parser_used!r}"
+    )
+    assert result.viable is True, "pdfplumber must parse the valid fixture PDF as viable"
+    assert len(result.elements) > 0, "pdfplumber step 3 must produce at least one element"
+    # Step 3 produces only NarrativeText (one element per page)
+    assert all(e.element_type == "NarrativeText" for e in result.elements), (
+        "pdfplumber text fallback must emit NarrativeText elements only"
+    )
+    assert result.rendered_used is False
+
+
+# ============================================================================
+# Gap 2 — Alpha-ratio gate in _check_viability
+# ============================================================================
+
+def test_check_viability_alpha_ratio_gate():
+    """_check_viability has two gates: length AND alpha_ratio >= 0.50.
+
+    A string that is long enough (>= 1000 chars) but consists almost entirely
+    of digits/symbols must fail the alpha gate and return False.
+    Conversely, a string that passes both gates must return True.
+    """
+    # --- fails alpha gate (only digits) ---
+    numeric_text = "1234567890 " * 100          # 1100 chars, 0 alpha chars → ratio = 0.0
+    assert len(numeric_text) >= 1000
+    assert _check_viability(numeric_text, min_chars=1000, alpha_min=0.50) is False, (
+        "All-digit text above length threshold must still fail alpha-ratio gate"
+    )
+
+    # --- borderline: just below alpha threshold ---
+    # Build 1200-char string where 48% are alpha (below 0.50)
+    alpha_part = "a" * 576          # 576 alpha chars
+    symbol_part = "1" * 624         # 624 non-alpha
+    borderline_text = alpha_part + symbol_part
+    assert len(borderline_text) == 1200
+    assert _check_viability(borderline_text, min_chars=1000, alpha_min=0.50) is False, (
+        "48% alpha ratio must fail the 50% alpha gate"
+    )
+
+    # --- passes both gates ---
+    good_text = "Machine learning is transforming industries. " * 30  # >1000 chars, high alpha
+    assert len(good_text) >= 1000
+    assert _check_viability(good_text, min_chars=1000, alpha_min=0.50) is True
+
+
+def test_pdf_rescue_ladder_alpha_ratio_failure(simple_text_pdf, config):
+    """Rescue ladder returns viable=False when all parsers yield symbol-heavy text.
+
+    Parsers are mocked to return elements whose concatenated text is long enough
+    (>= 1000 chars) but alpha_ratio < 0.50.  The ladder must fail viability at
+    every step and return viable=False.
+    """
+    # Long numeric string: well over 1000 chars, zero alpha chars
+    long_numeric = "0123456789 " * 200   # 2200 chars, alpha_ratio ≈ 0
+
+    def _make_numeric_elements():
+        return [
+            DocumentElement(
+                element_id=0,
+                element_type="NarrativeText",
+                text=long_numeric,
+                metadata={},
+                page_number=1,
+                parent_id=None,
+            )
+        ]
+
+    # pdfplumber is imported lazily inside step 3, so patch at the pdfplumber module level.
+    mock_page = MagicMock()
+    mock_page.extract_text.return_value = long_numeric
+    mock_pdf_ctx = MagicMock()
+    mock_pdf_ctx.__enter__.return_value.pages = [mock_page]
+
+    with patch('rag.ingest.rescue_pdf.parse_pdf_unstructured',
+               return_value=_make_numeric_elements()), \
+         patch('rag.ingest.rescue_pdf.parse_pdf_pymupdf',
+               return_value=_make_numeric_elements()), \
+         patch('pdfplumber.open', return_value=mock_pdf_ctx):
+
+        result = pdf_rescue_ladder(
+            raw_bytes=simple_text_pdf,
+            source_id="src_alphatest",
+            ckb_id="ckb_test",
+            config=config,
+            grobid_available=False,
+            elapsed_time=0.0,
+        )
+
+    assert result.viable is False, (
+        "All parsers return long numeric text — alpha gate must reject every step"
+    )
+
+
+# ============================================================================
+# Gap 3 — GROBID TEI element mapping beyond paragraph/title
+# ============================================================================
+
+def test_parse_pdf_grobid_figure_formula_footnote(paper_with_signals, config):
+    """parse_pdf_grobid maps <figure>, <formula>, <note type='foot'> to the
+    correct element_types: FigureCaption, Formula, Footer.
+
+    A regression that breaks any of those branches is invisible if only
+    Title and NarrativeText are asserted.
+    """
+    mock_tei = """<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <text>
+    <body>
+      <div>
+        <head>Introduction</head>
+        <p>Body paragraph with substantive content about the topic.</p>
+        <figure>
+          <figDesc>Figure 1: Neural network architecture diagram showing layers.</figDesc>
+        </figure>
+        <formula xml:id="f1">E = mc^2 + \\sum_{{i}} w_i x_i</formula>
+      </div>
+      <div>
+        <head>Methods</head>
+        <p>Detailed methodology paragraph describing the approach used.</p>
+        <note type="foot">1. Footnote referencing prior work in this area.</note>
+      </div>
+    </body>
+  </text>
+</TEI>"""
+
+    with patch('httpx.Client') as mock_client:
+        mock_response = Mock()
+        mock_response.content = mock_tei.encode('utf-8')
+        mock_response.raise_for_status = Mock()
+        mock_client.return_value.__enter__.return_value.post.return_value = mock_response
+
+        elements = parse_pdf_grobid(paper_with_signals, config)
+
+    elem_types = {e.element_type for e in elements}
+
+    # Section headings
+    assert "Title" in elem_types, "TEI <head> must map to Title"
+    # Paragraphs
+    assert "NarrativeText" in elem_types, "TEI <p> must map to NarrativeText"
+    # Figure caption
+    assert "FigureCaption" in elem_types, (
+        "TEI <figure><figDesc> must map to FigureCaption; "
+        f"got element_types: {elem_types}"
+    )
+    # Formula
+    assert "Formula" in elem_types, (
+        "TEI <formula> must map to Formula; "
+        f"got element_types: {elem_types}"
+    )
+    # Footnote
+    assert "Footer" in elem_types, (
+        "TEI <note type='foot'> must map to Footer; "
+        f"got element_types: {elem_types}"
+    )
+
+    # Spot-check that metadata carries the right grobid_element key
+    figures = [e for e in elements if e.element_type == "FigureCaption"]
+    assert figures[0].metadata.get("grobid_element") == "figure"
+
+    formulas = [e for e in elements if e.element_type == "Formula"]
+    assert formulas[0].metadata.get("grobid_element") == "formula"
+
+    footnotes = [e for e in elements if e.element_type == "Footer"]
+    assert footnotes[0].metadata.get("grobid_element") == "footnote"
+
+
+# ============================================================================
+# Gap 4 — _has_paper_presignals with exactly 1 signal
+# ============================================================================
+
+@pytest.fixture
+def abstract_only_pdf():
+    """PDF with 'Abstract' heading but no DOI and no paper-subject metadata.
+
+    Exactly 1 pre-signal (abstract present).  _has_paper_presignals requires
+    ≥2 signals, so this PDF must return False.
+    """
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=letter)
+    styles = getSampleStyleSheet()
+    story = [
+        Paragraph("Quarterly Business Report", styles['Title']),
+        Spacer(1, 0.2 * inch),
+        Paragraph("Abstract", styles['Heading1']),
+        Paragraph(
+            "This report summarizes the quarterly performance metrics. "
+            "Revenue increased significantly across all business units. "
+            "Customer satisfaction scores reached a new company record. "
+            * 5,
+            styles['Normal']
+        ),
+        Paragraph("Introduction", styles['Heading1']),
+        Paragraph(
+            "This document presents the analysis of our quarterly results. "
+            "All figures are reported in US dollars unless otherwise noted. "
+            * 5,
+            styles['Normal']
+        ),
+    ]
+    doc.build(story)
+    return buffer.getvalue()
+
+
+def test_has_paper_presignals_exactly_one_signal(abstract_only_pdf):
+    """Exactly 1 signal (Abstract present, no DOI, no paper metadata) → False.
+
+    The spec says ≥2 signals → True.  A document with only the Abstract
+    keyword must not be mistaken for a research paper.
+    """
+    result = _has_paper_presignals(abstract_only_pdf)
+    assert result is False, (
+        "Exactly 1 pre-signal (Abstract only) must return False — "
+        "GROBID must not be triggered without ≥2 signals"
+    )
+
+
+def test_has_paper_presignals_two_signals_required(paper_with_signals):
+    """Confirm the positive control still has ≥2 signals."""
+    assert _has_paper_presignals(paper_with_signals) is True
+
+
+# ============================================================================
+# Gap 5 — Content type detection with conflicting signals
+# ============================================================================
+
+def test_detect_content_type_header_beats_magic_bytes():
+    """HTTP Content-Type header takes priority over PDF magic bytes.
+
+    A response carrying Content-Type: text/html that contains %PDF- magic
+    bytes must resolve to 'html' — the header cascade position 1 beats
+    magic bytes at position 2.
+    """
+    fetch_result = FetchResult(
+        url_final="http://example.com/report",
+        status_code=200,
+        headers={"content-type": "text/html; charset=utf-8"},
+        content_bytes=b"%PDF-1.4\nActual PDF content here",
+        content_hash="abc123",
+    )
+    content_type = _detect_content_type(fetch_result, "http://example.com/report")
+    assert content_type == "html", (
+        "Content-Type: text/html header must beat %PDF- magic bytes "
+        f"(got {content_type!r})"
+    )
+
+
+def test_detect_content_type_header_beats_pdf_extension():
+    """HTTP Content-Type: text/html header beats .pdf URL extension."""
+    fetch_result = FetchResult(
+        url_final="http://example.com/file.pdf",
+        status_code=200,
+        headers={"content-type": "text/html"},
+        content_bytes=b"<html><body>Dynamic content</body></html>",
+        content_hash="abc123",
+    )
+    content_type = _detect_content_type(fetch_result, "http://example.com/file.pdf")
+    assert content_type == "html", (
+        "Content-Type: text/html must beat .pdf extension "
+        f"(got {content_type!r})"
+    )
+
+
+def test_detect_content_type_magic_beats_html_extension():
+    """PDF magic bytes beat an .html URL extension (position 2 > position 3)."""
+    fetch_result = FetchResult(
+        url_final="http://example.com/page.html",
+        status_code=200,
+        headers={},                           # No Content-Type header
+        content_bytes=b"%PDF-1.6\nembedded pdf stream",
+        content_hash="abc123",
+    )
+    content_type = _detect_content_type(fetch_result, "http://example.com/page.html")
+    assert content_type == "pdf", (
+        "%PDF- magic bytes must beat .html extension "
+        f"(got {content_type!r})"
+    )
+
+
+# ============================================================================
+# Gap 6 — Row/header length mismatch in table chunking
+# ============================================================================
+
+def test_table_chunk_short_row_padded(config):
+    """A row shorter than the header list is right-padded with empty strings.
+
+    The produced chunk must contain all header keys.  Missing values appear
+    as 'Header: ' (empty value) — the separator and key must still be present.
+    """
+    table = TableStructure(
+        table_index=0,
+        table_id="tbl_mismatch_0000",
+        page=1,
+        caption=None,
+        headers=["Product", "Q1", "Q2", "Q3"],
+        rows=[["WidgetA", "100", "120"]],      # 3 cells, 4 headers → missing Q3
+        header_mapping_confidence=1.0,
+        raw_html=None,
+    )
+
+    chunks = extract_and_chunk_tables(
+        table_structures=[table],
+        doc_id="doc_pad",
+        ckb_id="ckb_test",
+        heading_path=[],
+        url_final="http://example.com",
+        title="Test",
+        config=config,
+        chunk_index_start=0,
+    )
+
+    assert len(chunks) == 1
+    row_text = chunks[0].text_norm
+    # All four headers must appear as keys
+    for header in ["Product", "Q1", "Q2", "Q3"]:
+        assert f"{header}:" in row_text, (
+            f"Padded row must include key '{header}:' even when cell is missing. "
+            f"Got: {row_text!r}"
+        )
+    # The missing Q3 value appears as empty — key present, value empty
+    assert "Q3: " in row_text or "Q3:" in row_text
+
+
+def test_table_chunk_long_row_truncated_to_headers(config):
+    """A row longer than the header list is truncated to the header count.
+
+    Extra cells beyond len(headers) must be silently dropped.  The chunk
+    must contain exactly len(headers) key-value pairs.
+    """
+    table = TableStructure(
+        table_index=0,
+        table_id="tbl_mismatch_0001",
+        page=1,
+        caption=None,
+        headers=["Name", "Score"],
+        rows=[["Alice", "95", "extra_col_A", "extra_col_B"]],  # 4 cells, 2 headers
+        header_mapping_confidence=1.0,
+        raw_html=None,
+    )
+
+    chunks = extract_and_chunk_tables(
+        table_structures=[table],
+        doc_id="doc_trunc",
+        ckb_id="ckb_test",
+        heading_path=[],
+        url_final="http://example.com",
+        title="Test",
+        config=config,
+        chunk_index_start=0,
+    )
+
+    assert len(chunks) == 1
+    row_text = chunks[0].text_norm
+    assert "Name: Alice" in row_text
+    assert "Score: 95" in row_text
+    # Excess values must NOT appear as keys
+    assert "extra_col_A" not in row_text, (
+        "Extra cells beyond header count must be dropped"
+    )
+    assert "extra_col_B" not in row_text
+
+
+# ============================================================================
+# Gap 7 — Chunk index continuity with non-zero chunk_index_start
+# ============================================================================
+
+def test_table_chunk_index_continuity_nonzero_start(config):
+    """Table chunks use chunk_index_start as their first index, not zero.
+
+    When the pipeline has already emitted N text chunks, it calls
+    extract_and_chunk_tables(chunk_index_start=N).  The first table chunk
+    must have chunk_index == N, the second N+1, etc.
+    """
+    START = 47
+
+    table = TableStructure(
+        table_index=0,
+        table_id="tbl_idx_0000",
+        page=1,
+        caption="Table 1: Results",          # emits a caption chunk first
+        headers=["Metric", "Value"],
+        rows=[["Accuracy", "0.92"], ["F1", "0.89"], ["AUC", "0.95"]],
+        header_mapping_confidence=1.0,
+        raw_html=None,
+    )
+
+    chunks = extract_and_chunk_tables(
+        table_structures=[table],
+        doc_id="doc_idx",
+        ckb_id="ckb_test",
+        heading_path=["Results"],
+        url_final="http://example.com/paper.pdf",
+        title="Test Paper",
+        config=config,
+        chunk_index_start=START,
+    )
+
+    # caption chunk + 3 row chunks = 4 total
+    assert len(chunks) == 4, f"Expected 4 chunks (1 caption + 3 rows), got {len(chunks)}"
+
+    for expected_idx, chunk in enumerate(chunks, start=START):
+        assert chunk.chunk_index == expected_idx, (
+            f"chunk #{expected_idx - START}: expected chunk_index={expected_idx}, "
+            f"got {chunk.chunk_index}"
+        )
+
+    # First chunk must be caption, rest must be rows
+    assert chunks[0].chunk_type == "table_caption"
+    assert all(c.chunk_type == "table_row" for c in chunks[1:])
+
+
+def test_table_chunk_index_zero_start_unchanged(config):
+    """Baseline: chunk_index_start=0 produces indices 0, 1, 2, ... (no regression)."""
+    table = TableStructure(
+        table_index=0,
+        table_id="tbl_idx_0001",
+        page=1,
+        caption=None,
+        headers=["Col"],
+        rows=[["A"], ["B"]],
+        header_mapping_confidence=1.0,
+        raw_html=None,
+    )
+
+    chunks = extract_and_chunk_tables(
+        table_structures=[table],
+        doc_id="doc_zerostart",
+        ckb_id="ckb_test",
+        heading_path=[],
+        url_final="http://example.com",
+        title="Test",
+        config=config,
+        chunk_index_start=0,
+    )
+
+    assert [c.chunk_index for c in chunks] == list(range(len(chunks)))
+
+
+# ============================================================================
+# Gap 8 — Table augmentation fires when step 2 or step 3 wins
+# ============================================================================
+
+def test_table_augmentation_when_step2_wins(pdf_with_tables, config):
+    """pdfplumber table augmentation runs even when step 2 (PyMuPDF) wins.
+
+    Force step 1 to fail; let the real PyMuPDF parser run on the fixture PDF.
+    The table_structures list must be non-empty because pdfplumber is always
+    invoked after a viable step wins.
+    """
+    with patch('rag.ingest.rescue_pdf.parse_pdf_unstructured',
+               side_effect=Exception("unstructured unavailable")):
+
+        result = pdf_rescue_ladder(
+            raw_bytes=pdf_with_tables,
+            source_id="src_step2_tables",
+            ckb_id="ckb_test",
+            config=config,
+            grobid_available=False,
+            elapsed_time=0.0,
+        )
+
+    assert result.viable is True
+    assert result.step_succeeded == 2, (
+        f"Step 1 forced to fail — expected step 2 (PyMuPDF), got {result.step_succeeded}"
+    )
+    assert result.parser_used == "pymupdf"
+    assert len(result.table_structures) >= 1, (
+        "Table augmentation must populate table_structures when step 2 wins; "
+        f"got {len(result.table_structures)} tables"
+    )
+    for ts in result.table_structures:
+        assert isinstance(ts, TableStructure)
+
+
+def test_table_augmentation_when_step3_wins(pdf_with_tables, config):
+    """pdfplumber table augmentation runs even when step 3 (pdfplumber text) wins.
+
+    Force both step 1 and step 2 to raise so the ladder reaches step 3.
+    The same PDF is used for step 3 text extraction and table augmentation,
+    so table_structures must be populated after step 3 succeeds.
+    """
+    with patch('rag.ingest.rescue_pdf.parse_pdf_unstructured',
+               side_effect=Exception("unstructured unavailable")), \
+         patch('rag.ingest.rescue_pdf.parse_pdf_pymupdf',
+               side_effect=Exception("pymupdf unavailable")):
+
+        result = pdf_rescue_ladder(
+            raw_bytes=pdf_with_tables,
+            source_id="src_step3_tables",
+            ckb_id="ckb_test",
+            config=config,
+            grobid_available=False,
+            elapsed_time=0.0,
+        )
+
+    assert result.viable is True
+    assert result.step_succeeded == 3, (
+        f"Steps 1+2 forced to fail — expected step 3 (pdfplumber), got {result.step_succeeded}"
+    )
+    assert result.parser_used == "pdfplumber"
+    assert len(result.table_structures) >= 1, (
+        "Table augmentation must populate table_structures when step 3 wins; "
+        f"got {len(result.table_structures)} tables"
+    )
+    for ts in result.table_structures:
+        assert isinstance(ts, TableStructure)
+
+
+# ============================================================================
+# Gap 1 — detect_doc_type() on PDF-derived elements
+# ============================================================================
+
+def _paper_elements():
+    """Elements with Abstract + References headings (2 paper signals)."""
+    return [
+        DocumentElement(
+            element_id=0, element_type="Title", text="Abstract",
+            metadata={}, page_number=1, parent_id=None,
+        ),
+        DocumentElement(
+            element_id=1, element_type="NarrativeText",
+            text=(
+                "This paper presents a novel approach to deep learning for time series. "
+                "We demonstrate state-of-the-art results on multiple benchmark datasets. "
+            ) * 6,
+            metadata={}, page_number=1, parent_id=None,
+        ),
+        DocumentElement(
+            element_id=2, element_type="Title", text="References",
+            metadata={}, page_number=3, parent_id=None,
+        ),
+        DocumentElement(
+            element_id=3, element_type="NarrativeText",
+            text="[1] Smith et al. Deep Learning for Forecasting. NeurIPS 2023.",
+            metadata={}, page_number=3, parent_id=None,
+        ),
+    ]
+
+
+def test_detect_doc_type_paper_from_pdf_elements(config):
+    """detect_doc_type() returns 'paper' when Abstract + References headings are present.
+
+    _is_paper() requires ≥2 of {Abstract heading, References heading, DOI}.
+    Abstract + References = 2 signals → must classify as 'paper'.
+    This is the primary post-parse doc_type path for non-GROBID PDF parsers.
+    """
+    from rag.ingest.doc_type import detect_doc_type
+
+    elements = _paper_elements()
+    text_norm = " ".join(e.text for e in elements)
+
+    result = detect_doc_type(elements, text_norm, parser_used="unstructured_pdf")
+
+    assert result == "paper", (
+        "Elements with Abstract + References headings must be classified as 'paper'; "
+        f"got {result!r}"
+    )
+
+
+def test_detect_doc_type_grobid_shortcut_ignores_element_content(config):
+    """parser_used='grobid' returns 'paper' immediately, regardless of element content.
+
+    The grobid shortcut bypasses _is_paper() entirely.  Even plain NarrativeText
+    elements with zero paper signals must produce 'paper' when parser_used='grobid'.
+    A regression here would cause GROBID-parsed docs to be mislabelled.
+    """
+    from rag.ingest.doc_type import detect_doc_type
+
+    elements = [
+        DocumentElement(
+            element_id=0, element_type="NarrativeText",
+            text="Generic text with no academic signals whatsoever. No abstract, no references.",
+            metadata={}, page_number=1, parent_id=None,
+        ),
+    ]
+    text_norm = elements[0].text
+
+    result = detect_doc_type(elements, text_norm, parser_used="grobid")
+
+    assert result == "paper", (
+        "parser_used='grobid' must return 'paper' unconditionally via shortcut; "
+        f"got {result!r}"
+    )
+
+
+def test_detect_doc_type_non_paper_pdf_elements(config):
+    """Plain business-report PDF elements with no paper signals must NOT be 'paper'.
+
+    No 'Abstract' heading, no 'References' heading, no DOI → 0 paper signals.
+    Result must be any label other than 'paper'.
+    """
+    from rag.ingest.doc_type import detect_doc_type
+
+    para_text = (
+        "This quarter showed strong revenue growth across all business units. "
+        "Customer satisfaction metrics improved significantly year-over-year. "
+        "Operational efficiency gains drove margin expansion in all segments. "
+    )
+    elements = [
+        DocumentElement(
+            element_id=0, element_type="Title", text="Company Quarterly Report",
+            metadata={}, page_number=1, parent_id=None,
+        ),
+    ] + [
+        DocumentElement(
+            element_id=i + 1, element_type="NarrativeText", text=para_text,
+            metadata={}, page_number=1, parent_id=None,
+        )
+        for i in range(5)
+    ]
+    text_norm = " ".join(e.text for e in elements)
+
+    result = detect_doc_type(elements, text_norm, parser_used="pymupdf")
+
+    assert result != "paper", (
+        "Business report with no Abstract/References/DOI must not be 'paper'; "
+        f"got {result!r}"
+    )
+
+
+# ============================================================================
+# Gap 2 — evaluate_quality() uses correct f_parse for every PDF parser
+# ============================================================================
+
+def _viable_text() -> str:
+    """Long, alpha-rich text that passes all viability gates."""
+    return (
+        "Machine learning and artificial intelligence are transforming industries globally. "
+        "Deep learning models achieve remarkable accuracy on complex benchmark tasks. "
+        "Natural language processing enables computers to understand human language. "
+        "Computer vision allows machines to interpret visual information from images. "
+    ) * 8  # ~1440 chars, high alpha ratio, no repeated short lines
+
+
+def _viable_elements():
+    """Minimal element list with structural diversity for quality scoring."""
+    return [
+        DocumentElement(
+            element_id=0, element_type="Title", text="Test Document",
+            metadata={}, page_number=1, parent_id=None,
+        ),
+        DocumentElement(
+            element_id=1, element_type="NarrativeText", text=_viable_text(),
+            metadata={}, page_number=1, parent_id=None,
+        ),
+    ]
+
+
+@pytest.mark.parametrize("parser_used,expected_f_parse", [
+    ("unstructured_pdf", 0.70),  # _PARSER_USED_TO_CONFIG_KEY → "unstructured"
+    ("pymupdf",          0.60),  # → "pymupdf"
+    ("pdfplumber",       0.55),  # → "pdfplumber"
+    ("grobid",           0.95),  # → "grobid"
+])
+def test_evaluate_quality_pdf_parser_confidence(config, parser_used, expected_f_parse):
+    """evaluate_quality() resolves PDF parser_used names to the correct f_parse values.
+
+    _PARSER_USED_TO_CONFIG_KEY translates each PDF parser string to a key in
+    parser_confidence_map.  A missing or wrong mapping silently falls back to 0.50,
+    lowering quality scores for every PDF document without any visible error.
+    """
+    from rag.ingest.quality import evaluate_quality
+
+    text = _viable_text()
+    elements = _viable_elements()
+
+    result = evaluate_quality(text, text, elements, parser_used, config)
+
+    assert result.tier != "FAILED", (
+        f"Viable text must not produce FAILED tier (parser_used={parser_used!r}, "
+        f"tier={result.tier})"
+    )
+    assert result.signals["f_parse"] == pytest.approx(expected_f_parse, abs=1e-9), (
+        f"parser_used={parser_used!r} must produce f_parse={expected_f_parse}; "
+        f"got {result.signals['f_parse']!r}"
+    )
+
+
+def test_evaluate_quality_unknown_parser_fallback(config):
+    """An unknown parser_used string falls back to f_parse=0.50, not zero or one.
+
+    parser_confidence_map.get(config_key, 0.50) is the fallback.
+    This must not crash, and must produce the neutral 0.50 midpoint so that
+    unknown parsers are not silently penalised or rewarded.
+    """
+    from rag.ingest.quality import evaluate_quality
+
+    text = _viable_text()
+    elements = _viable_elements()
+
+    result = evaluate_quality(text, text, elements, "totally_unknown_parser_xyz", config)
+
+    assert result.tier != "FAILED"
+    assert result.signals["f_parse"] == pytest.approx(0.50, abs=1e-9), (
+        "Unknown parser must produce f_parse=0.50 fallback; "
+        f"got {result.signals['f_parse']!r}"
+    )
+
+
+# ============================================================================
+# Gap 3 — chunk_document() delegates to table_handler via table_structures param
+# ============================================================================
+
+def test_chunk_document_delegates_table_structures_appended_last(config):
+    """chunk_document() appends structured table chunks after text chunks (Step 5).
+
+    When a non-empty table_structures list is passed, the chunker must call
+    extract_and_chunk_tables() and extend the result.  Chunk indices must be
+    contiguous 0..N-1 across both text and table chunks, with table chunks
+    appearing after text chunks.
+    """
+    from rag.ingest.chunker import chunk_document
+
+    body_text = (
+        "This document describes quarterly results across multiple product lines. "
+        "Revenue increased significantly in all regions during the reporting period. "
+    ) * 12
+
+    elements = [
+        DocumentElement(
+            element_id=0, element_type="Title", text="Quarterly Results",
+            metadata={}, page_number=1, parent_id=None,
+        ),
+        DocumentElement(
+            element_id=1, element_type="NarrativeText", text=body_text,
+            metadata={}, page_number=1, parent_id=None,
+        ),
+    ]
+
+    table = TableStructure(
+        table_index=0,
+        table_id="tbl_deltest_0000",
+        page=1,
+        caption="Table 1: Revenue by Region",
+        headers=["Region", "Q1", "Q2"],
+        rows=[["North", "1.2M", "1.5M"], ["South", "0.9M", "1.1M"]],
+        header_mapping_confidence=1.0,
+        raw_html=None,
+    )
+
+    chunks = chunk_document(
+        elements=elements,
+        doc_id="doc_deltest",
+        ckb_id="ckb_test",
+        config=config,
+        doc_type="other",
+        url_final="http://example.com/report.pdf",
+        title="Quarterly Results",
+        table_structures=[table],
+    )
+
+    assert len(chunks) > 0
+
+    # Indices must be contiguous 0..N-1
+    indices = [c.chunk_index for c in chunks]
+    assert indices == list(range(len(chunks))), (
+        f"Chunk indices must be contiguous 0..N-1; got {indices}"
+    )
+
+    # Table chunks (caption + 2 rows) must be present
+    table_chunks = [c for c in chunks if c.chunk_type in ("table_caption", "table_row")]
+    assert len(table_chunks) >= 3, (
+        "Must produce ≥3 table chunks (1 caption + 2 rows); "
+        f"got {len(table_chunks)} table chunks out of {len(chunks)} total"
+    )
+
+    # Table chunks must come AFTER text chunks (Step 5 appends last)
+    text_chunks = [c for c in chunks if c.chunk_type not in ("table_caption", "table_row")]
+    if text_chunks and table_chunks:
+        last_text_idx = max(c.chunk_index for c in text_chunks)
+        first_table_idx = min(c.chunk_index for c in table_chunks)
+        assert first_table_idx > last_text_idx, (
+            "Table chunks must be appended after all text chunks; "
+            f"last text index={last_text_idx}, first table index={first_table_idx}"
+        )
+
+
+def test_chunk_document_none_table_structures_produces_no_table_chunks(config):
+    """table_structures=None must not produce any table chunks (no spurious delegation).
+
+    Regression guard: if the delegation check ever fires on None, it would
+    emit empty or erroneous table chunks on HTML documents.
+    """
+    from rag.ingest.chunker import chunk_document
+
+    elements = [
+        DocumentElement(
+            element_id=0, element_type="NarrativeText",
+            text="This is a plain text document with no tables whatsoever. " * 20,
+            metadata={}, page_number=1, parent_id=None,
+        ),
+    ]
+
+    chunks = chunk_document(
+        elements=elements,
+        doc_id="doc_notables",
+        ckb_id="ckb_test",
+        config=config,
+        url_final="http://example.com/plain.pdf",
+        title="Plain Doc",
+        table_structures=None,
+    )
+
+    table_chunks = [c for c in chunks if c.chunk_type in ("table_caption", "table_row")]
+    assert len(table_chunks) == 0, (
+        f"table_structures=None must produce zero table chunks; got {len(table_chunks)}"
+    )
+
+
+# ============================================================================
+# Gap 4 — parse_pdf_unstructured on real PDF bytes (no sys.modules mock)
+# ============================================================================
+
+def test_parse_pdf_unstructured_real_bytes(simple_text_pdf, config, monkeypatch):
+    """parse_pdf_unstructured produces valid DocumentElements from real PDF bytes.
+
+    Clears the sys.modules mock that _make_mock_partition_module() injects so
+    the real Unstructured library is used.  Skips if unstructured[pdf] is not
+    installed in this environment.
+
+    Asserts the real parser contract:
+    - ≥1 DocumentElement with non-empty text
+    - page_number populated from real Unstructured metadata
+    - Extracted text contains content from the fixture PDF
+    """
+    import sys
+    import importlib
+
+    # Remove any mock entries injected by earlier tests
+    for key in list(sys.modules.keys()):
+        if "unstructured" in key:
+            monkeypatch.delitem(sys.modules, key, raising=False)
+
+    # Skip if the real library is not installed
+    try:
+        importlib.import_module("unstructured.partition.pdf")
+    except Exception:
+        pytest.skip("unstructured[pdf] not installed — skipping real-bytes test")
+
+    elements = parse_pdf_unstructured(simple_text_pdf, config)
+
+    assert len(elements) > 0, (
+        "Real Unstructured must extract ≥1 element from the fixture PDF"
+    )
+
+    for elem in elements:
+        assert isinstance(elem, DocumentElement)
+        assert elem.text, "Every element must have non-empty text"
+        assert elem.element_id is not None
+
+    # Real Unstructured must populate page_number from metadata
+    paged = [e for e in elements if e.page_number is not None]
+    assert len(paged) > 0, (
+        "Real Unstructured must set page_number on ≥1 element"
+    )
+
+    # Fixture PDF contains these phrases — at least one must appear
+    full_text = " ".join(e.text for e in elements)
+    assert any(
+        kw in full_text
+        for kw in ("Simple", "Machine", "learning", "artificial", "intelligence", "Data")
+    ), (
+        "Real Unstructured must extract fixture content. "
+        f"Got {len(elements)} elements, first 300 chars: {full_text[:300]!r}"
+    )
 
 
 if __name__ == "__main__":

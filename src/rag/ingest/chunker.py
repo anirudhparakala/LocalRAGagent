@@ -32,6 +32,7 @@ _ELEMENT_TYPE_MAP: Dict[str, str] = {
     "FigureCaption": "figure_caption",
     "Image": "image_caption",
     "Formula": "equation",
+    "Footer": "footnote",
     # Unmapped types fall back to paragraph
 }
 
