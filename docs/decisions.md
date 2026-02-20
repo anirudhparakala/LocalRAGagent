@@ -340,7 +340,7 @@ python -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'CUDA: {
 
 ### Open questions (for future ADRs)
 
-- **ADR-0005**: Async vs sync architecture for Phase 1 ingest pipeline (asyncio vs threading vs sequential).
+- **ADR-0005**: Resolved — see ADR-0005 below.
 - **ADR-0006**: Chunk text storage format — JSONL vs Parquet vs inline-only for large CKBs.
 - **ADR-0007**: Graph traversal strategy for Phase 2 — NetworkX in-memory vs SQLite recursive CTE.
 - **ADR-0008**: Caching strategy for Phase 2 retrieval/rerank results.
@@ -431,3 +431,43 @@ python -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'CUDA: {
 3. **BM25Store.build()** requires a SQLite connection (queries all CKB chunks). Not a pure function over a chunk list.
 4. **Exception classes** (`EmbedError`, `QdrantUpsertError`, `BM25BuildError`) are the contract between CP-05 and CP-06.
 5. **Tests** must handle that duplicate/boilerplate flags are null/false until CP-11 — skip logic is a no-op in CP-05 tests but must be present in code.
+
+---
+
+## ADR-0005: Sequential processing for Phase 1 ingest pipeline
+
+**Status**: Accepted
+
+**Date**: 2026-02-17
+
+**Context**: §5.2 specifies "bounded worker pool" with separate concurrency limits for fetch, parse, and embedding. The open question was whether to use asyncio, threading, or sequential processing.
+
+---
+
+### Decision
+
+**Choice**: Sequential processing (synchronous for-loop over URLs). No asyncio, no threading.
+
+**Rationale**:
+1. **SQLite single-writer constraint** (ADR D2): SQLite WAL mode supports concurrent reads but only one writer. The pipeline writes to SQLite at every stage (status transitions, doc insert, chunk insert, metrics). True concurrency would require connection pooling, write serialization, or per-source databases — all adding complexity with minimal benefit at expected scale.
+2. **Ollama is single-GPU**: Embedding concurrency is limited to 1 (`EMBED_CONCURRENCY=1`) because the GPU processes one batch at a time. Concurrent sources would queue at the embedding stage anyway.
+3. **Per-source budget is generous**: 120s per source × 100 sources = 3.3 hours worst case. Expected use case is < 50 URLs per CKB, completing in minutes sequentially.
+4. **Simplicity**: Sequential processing is easier to debug, trace, and test. No race conditions, no deadlocks, no connection pool management.
+
+**Future upgrade path**: If profiling reveals that fetch I/O wait dominates (unlikely — parse and embed dominate), concurrency can be added at the fetch stage only using `concurrent.futures.ThreadPoolExecutor` with fetch_concurrency=3. Parse and embed stages would remain sequential. This is a backward-compatible change requiring no interface modifications.
+
+---
+
+### Trade-offs
+
+- **Slower for I/O-bound workloads**: If many URLs have slow servers, sequential fetch adds wall-clock time. Mitigated by per-source timeout (20s) and retry limits (2).
+- **Underutilizes CPU during fetch waits**: Acceptable — CPU-bound stages (parse, chunk) are fast (<1s per source), and GPU-bound stages (embed) cannot be parallelized.
+
+---
+
+### Consequences
+
+1. `orchestrator.py` uses a simple `for url in urls:` loop. No worker pool, no async runtime.
+2. §5.2 "bounded worker pool" is satisfied trivially: pool size = 1 for all stages.
+3. All concurrency config values (`fetch: 3`, `parse: 2`, `embed: 1`) remain in `ckb_config.yaml` for future use but are not enforced by the current implementation.
+4. Per-source timing in `metrics_source` reflects sequential execution (no overlap between sources).

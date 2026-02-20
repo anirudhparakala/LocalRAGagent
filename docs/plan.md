@@ -978,15 +978,100 @@ pytest tests/test_cp09.py -v
 
 ## CP-10 [INTEGRATE] — Multi-format ingest with rescue ladders
 
-**Goal**: Ingest a mix of HTML + PDF URLs through the full pipeline including rescue ladders, content routing, and table handling.
+**Goal**: End-to-end integration test proving the existing pipeline handles a mix of HTML + PDF URLs through rescue ladders, content routing, and table handling. Minor orchestrator hardening (GROBID availability check, missing status transitions).
+
+**Scope clarification**: The pipeline (`pipeline.py`) and orchestrator (`orchestrator.py`) are already fully wired from CP-06/CP-08/CP-09. CP-10 is primarily an integration validation checkpoint. Processing remains **sequential** per ADR-0005 (see decisions.md) — bounded concurrency is deferred. Code changes are limited to:
+1. Add `check_grobid_available()` call in `orchestrator.py` (same pattern as `check_playwright_available()`), pass result to `process_source()`.
+2. Add missing intermediate status transitions in `pipeline.py`: `quality_eval` (before quality check), `chunking` (before chunking), `validating` (before validation). Statuses `dedup`, `boilerplate`, `graph` are deferred to CP-11/CP-12/CP-13.
+3. Integration test exercising all existing stages with mixed content types.
 
 **Files / modules touched**:
-- `src/rag/ingest/orchestrator.py` — update to handle multiple URLs with bounded concurrency (§5.2)
-- `src/rag/ingest/pipeline.py` — fully wired: content router → rescue ladder → parse → normalize → quality → chunk → validate → index
+- `src/rag/ingest/orchestrator.py` — add `from .parse_pdf import check_grobid_available` import; add `check_grobid_available(config)` call (same pattern as `check_playwright_available()`), pass `grobid_available` to `process_source()`
+- `src/rag/ingest/pipeline.py` — add three `update_source_status()` calls: `"quality_eval"` immediately before Stage 4 (quality eval, after normalize completes), `"chunking"` immediately before Stage 7 (chunk_document call, after doc insert), `"validating"` immediately before Stage 8 (validate_chunks call, after chunking completes). Statuses `dedup`, `boilerplate`, `graph` are deferred to CP-11/CP-12/CP-13.
+- `tests/test_cp10_integrate.py` — integration test (new)
 
-**Interfaces impacted**: `run_ingest()` now handles N URLs concurrently.
+**Interfaces impacted**: No new interfaces. `run_ingest()` signature unchanged. `process_source()` signature unchanged (already accepts `grobid_available`).
 
-**Acceptance check**: `pytest tests/test_cp10_integrate.py` — ingests 3 URLs (1 clean HTML, 1 PDF, 1 degraded/difficult HTML), asserts: all 3 sources reach terminal status (done/degraded/failed), at least 2 have chunks indexed, Qdrant point count reflects multi-source ingest, metrics_source rows exist for all 3, content type correctly detected per source.
+### Mocking strategy
+
+CP-10 is the first test to use mocking (CP-06/CP-07 use real infrastructure). Use `unittest.mock.patch` throughout. The following components are mocked:
+
+| Component | Mock target | Return value |
+|-----------|------------|--------------|
+| HTTP fetch | `rag.ingest.pipeline.basic_fetch` (patch at consumption site) | `FetchResult` built from fixture bytes |
+| Embedding | `rag.ingest.pipeline.embed_chunks` (patch at consumption site) | List of `(chunk, [0.0] * 1024)` tuples (one per chunk) |
+| Qdrant upsert | `rag.index.qdrant_store.QdrantStore.upsert` (patch.object) | no-op |
+| Qdrant ensure_collection | `rag.index.qdrant_store.QdrantStore.ensure_collection` (patch.object) | no-op |
+| GROBID check | `rag.ingest.orchestrator.check_grobid_available` | `False` |
+| Playwright check | `rag.ingest.orchestrator.check_playwright_available` | `False` |
+
+**Important**: Mock `basic_fetch` and `embed_chunks` at their **consumption site** (`rag.ingest.pipeline.*`), not at the source module. Python's `unittest.mock.patch` intercepts name lookups in the module where the name is used. Since `pipeline.py` does `from .fetcher import basic_fetch` and `from ..index.embedder import embed_chunks`, patching the source module path would not intercept the already-bound name in `pipeline`.
+
+`BM25Store` runs **real** in the temp dir (pure Python, no GPU, fast). The test uses `os.chdir(temp_dir)` so all CKB artifacts are written to the temp directory and cleaned up after the test.
+
+**Pattern**:
+```python
+from unittest.mock import patch, MagicMock
+
+with patch("rag.ingest.orchestrator.check_grobid_available", return_value=False), \
+     patch("rag.ingest.orchestrator.check_playwright_available", return_value=False), \
+     patch("rag.ingest.pipeline.embed_chunks", side_effect=_fake_embed), \
+     patch.object(QdrantStore, "ensure_collection"), \
+     patch.object(QdrantStore, "upsert") as mock_upsert, \
+     patch("rag.ingest.pipeline.basic_fetch", side_effect=_fake_fetch):
+    result = run_ingest(ckb_id, urls, config)
+```
+
+Where `_fake_fetch(url, config)` inspects the URL and returns the appropriate fixture `FetchResult`.
+Where `_fake_embed(chunks, config)` returns `[(chunk, [0.0]*1024) for chunk in chunks]`.
+
+### Test fixture strategy
+
+- **Clean HTML** (`_CLEAN_HTML` inline string): Well-structured HTML with headings, paragraphs, and a list. `Content-Type: text/html`. At least 1000 chars of body text. Passes viability at rescue step 1 (`unstructured`). Expected: `status=done`, `quality_tier=OK`.
+
+- **PDF** (generated in-test via `reportlab`, same pattern as CP-09): Real PDF bytes with `%PDF-` magic bytes and a table. The test creates a minimal PDF with `reportlab` containing headings, paragraphs, and a table (≥1000 chars of text content), then returns its bytes from `_fake_fetch` when the PDF URL is requested. Passes viability at rescue step 1 (`unstructured_pdf`). Expected: `status=done`, `quality_tier=OK`.
+
+- **Degraded HTML** (`_DEGRADED_HTML` inline string): HTML consisting almost entirely of `<nav>`, `<script>`, and `<footer>` boilerplate with ≤ 200 chars of visible body text — well below `VIABLE_MIN_CHARS=1000`. Unstructured (step 1) fails viability. Trafilatura (step 2) either extracts enough plain text to pass viability → `status=degraded, quality_tier=DEGRADED`, or also fails → `status=failed`. Either terminal outcome is acceptable for assertion 1. Assertion 2 (`≥2 sources with chunk_count > 0`) is guaranteed by clean HTML + PDF succeeding regardless.
+
+### Status transition verification (assertion 9)
+
+Intermediate status transitions are transient — they are overwritten by subsequent stages before the test can read the DB. Verify them by wrapping the real function with a spy:
+
+```python
+from rag.db.ops_source import update_source_status as _real_update_status
+status_calls = []  # list of (source_id, status) tuples
+
+def _spy_update_status(conn, source_id, status, error_reason=None):
+    status_calls.append((source_id, status))
+    return _real_update_status(conn, source_id, status, error_reason)
+
+with patch("rag.ingest.pipeline.update_source_status", side_effect=_spy_update_status):
+    result = run_ingest(...)
+
+# For each successful source, assert the call sequence contains quality_eval,
+# chunking, and validating before indexing:
+for source_id in successful_source_ids:
+    source_statuses = [s for sid, s in status_calls if sid == source_id]
+    assert "quality_eval" in source_statuses
+    assert "chunking" in source_statuses
+    assert "validating" in source_statuses
+    qi = source_statuses.index("quality_eval")
+    ci = source_statuses.index("chunking")
+    vi = source_statuses.index("validating")
+    ii = source_statuses.index("indexing")
+    assert qi < ci < vi < ii, f"Status order wrong for {source_id}: {source_statuses}"
+```
+
+**Acceptance check**: `pytest tests/test_cp10_integrate.py` — ingests 3 mocked URLs (1 clean HTML, 1 PDF, 1 degraded HTML) through `run_ingest()`, asserts:
+1. All 3 sources reach terminal status (`done`/`degraded`/`failed`) in SQLite
+2. At least 2 sources have `chunk_count > 0` in SQLite (guaranteed by clean HTML + PDF)
+3. `QdrantStore.upsert` mock called at least twice (once per successful source with non-empty chunks)
+4. `metrics_source` rows exist for all 3 sources
+5. PDF source: `_detect_content_type` returns `"pdf"` for `%PDF-` bytes (assert directly or via `pdf_rescue_ladder` being called — spy on `pdf_rescue_ladder` call count ≥ 1)
+6. HTML sources: `html_rescue_ladder` called for the two HTML URLs (spy on call count ≥ 2)
+7. `check_grobid_available` mock called exactly once (assert `mock.call_count == 1`)
+8. BM25 docmap exists and contains chunk IDs from ≥2 distinct `doc_id` prefixes (load `BM25Store` from disk after run)
+9. For each successful source: spy confirms `quality_eval` → `chunking` → `validating` → `indexing` call order
 
 **Commands**:
 ```

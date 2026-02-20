@@ -21,6 +21,7 @@ from ..index.bm25_store import BM25Store
 from .canonicalize import canonicalize_url, extract_domain
 from .pipeline import process_source, SourceResult
 from .fetcher import check_playwright_available
+from .parse_pdf import check_grobid_available
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +101,10 @@ def run_ingest(
     playwright_available = check_playwright_available()
     logger.info("Playwright available: %s", playwright_available)
 
+    # Check GROBID availability once (for scientific PDF parsing)
+    grobid_available = check_grobid_available(config)
+    logger.info("GROBID available: %s", grobid_available)
+
     # Step 1: Upsert CKB with building status
     upsert_ckb(conn, ckb_id, ckb_name, build_status="building")
 
@@ -156,7 +161,8 @@ def run_ingest(
                 url=url,
                 config=config,
                 qdrant_store=qdrant_store,
-                playwright_available=playwright_available
+                playwright_available=playwright_available,
+                grobid_available=grobid_available
             )
 
             source_results.append(result)
@@ -186,9 +192,11 @@ def run_ingest(
         # BM25 failure is logged but not fatal
         logger.warning("BM25 build failed (soft dependency): %s", e)
 
-    # Compute stats
-    sources_ok = sum(1 for r in source_results if r.quality_tier == "OK")
-    sources_degraded = sum(1 for r in source_results if r.quality_tier == "DEGRADED")
+    # Compute stats — counts are mutually exclusive:
+    # sources_ok/degraded only count sources that completed (status != "failed").
+    # sources_failed covers everything that reached a failed terminal status.
+    sources_ok = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "OK")
+    sources_degraded = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "DEGRADED")
     sources_failed = sum(1 for r in source_results if r.status == "failed")
     total_chunks = sum(r.chunk_count for r in source_results)
 

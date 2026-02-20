@@ -249,6 +249,7 @@ def process_source(
         logger.debug("Normalize completed in %d ms, %d chars", timings["normalize_time_ms"], extracted_chars)
 
         # --- Stage 4: Quality eval ---
+        update_source_status(conn, source_id, "quality_eval")
         quality_start = time.time()
 
         quality_result = evaluate_quality(text_raw, text_norm, elements, parser_used, config)
@@ -309,6 +310,7 @@ def process_source(
         logger.debug("Inserted doc %s", doc_id)
 
         # --- Stage 7: Chunk ---
+        update_source_status(conn, source_id, "chunking")
         chunk_start = time.time()
 
         chunks = chunk_document(
@@ -326,6 +328,7 @@ def process_source(
         logger.debug("Chunking completed in %d ms, %d chunks", timings["chunk_time_ms"], len(chunks))
 
         # --- Stage 8: Validate ---
+        update_source_status(conn, source_id, "validating")
         validate_start = time.time()
 
         repaired_chunks, validator_report = validate_chunks(chunks, config)
