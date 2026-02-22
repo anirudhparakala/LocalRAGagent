@@ -1085,14 +1085,199 @@ pytest tests/test_cp10_integrate.py -v
 **Goal**: SimHash-based chunk dedup (§13) and per-domain boilerplate detection (§14).
 
 **Files / modules touched**:
-- `src/rag/ingest/dedup.py` — `deduplicate_chunks(chunks, config) -> DedupResult`; SimHash on text_norm, Hamming distance clustering, canonical selection (highest quality, longest), mark duplicate_of_chunk_id
-- `src/rag/ingest/boilerplate.py` — `suppress_boilerplate(chunks_by_domain, config) -> BoilerplateResult`; track normalized paragraphs across docs per domain, flag chunks exceeding frequency threshold
-- Update `src/rag/ingest/pipeline.py` — insert dedup + boilerplate steps between validate and index
-- Update `src/rag/index/embedder.py` — skip embedding for duplicate and boilerplate-flagged chunks
+- `src/rag/ingest/dedup.py` — `deduplicate_chunks(chunks, config) -> DedupResult`; SimHash on text_norm, Hamming distance clustering (within-doc scope), canonical selection, mark `duplicate_of_chunk_id` on ChunkRecord in memory
+- `src/rag/ingest/boilerplate.py` — `suppress_boilerplate(conn, new_chunks, domain, config) -> BoilerplateResult`; queries SQLite for existing domain paragraphs (excluding current doc_id), flags new chunks exceeding frequency threshold, updates `boilerplate_flag = 1` in SQLite **and** sets `chunk.boilerplate_flag = True` on the in-memory ChunkRecord objects
+- `src/rag/db/ops_chunk.py` — add `update_chunks_dedup(conn, updates: list[tuple[str, str]]) -> None` and `update_chunks_boilerplate(conn, chunk_ids: list[str]) -> None` for post-insert flag updates
+- Update `src/rag/ingest/pipeline.py` — insert dedup (Stage 8.5, before SQLite insert) and boilerplate (Stage 9.5, after SQLite insert) steps; add `update_source_status(conn, source_id, "dedup")` and `update_source_status(conn, source_id, "boilerplate")` calls
+- Update `src/rag/db/ops_metrics.py` — add `dedup_time_ms` and `boilerplate_time_ms` extraction from the `timings` dict and include them in the SQL INSERT statement. **Pre-implementation check confirmed**: `insert_metrics_source()` hardcodes only 9 timing fields and does not read these keys; the schema columns exist but the values would be silently discarded without this change. Add `timings.get("dedup_time_ms", 0)` and `timings.get("boilerplate_time_ms", 0)` to the extraction block and to both the column list and VALUES list in the INSERT.
 
-**Interfaces impacted**: `deduplicate_chunks()`, `suppress_boilerplate()`, `DedupResult`, `BoilerplateResult`.
+**Note**: `src/rag/index/embedder.py` skip logic for duplicates and boilerplate is **already implemented** (CP-05). No changes needed to `embedder.py`.
 
-**Acceptance check**: `pytest tests/test_cp11.py` — (a) feeds 3 near-identical chunks with minor edits, asserts 2 are marked as duplicates of the canonical; (b) feeds chunks with a paragraph repeated across 6 docs from same domain, asserts boilerplate_flag=true; (c) verifies duplicate/boilerplate chunks are NOT in Qdrant after indexing.
+**Pre-implementation check required — BM25 filter**: Before writing any CP-11 code, read `src/rag/index/bm25_store.py` and verify that the SQL query inside `build()` filters `WHERE (duplicate_of_chunk_id IS NULL) AND (boilerplate_flag = 0 OR boilerplate_flag IS NULL)` (or equivalent). If those conditions are absent, add them before proceeding — otherwise CP-11's dedup/boilerplate flags will be set correctly but BM25 will silently index duplicates and boilerplate content. No other changes to either index module are expected.
+
+### Dedup design (§13) — within-doc, in-memory, before SQLite insert
+
+**Scope**: `deduplicate_chunks` operates only on the chunk list for the **current document being processed**. It does not query the SQLite DB or compare against chunks from other documents. Cross-CKB dedup is deferred to CP-20.
+
+**Rationale**: Dedup runs before `bulk_insert_chunks()` (Stage 9) so that `duplicate_of_chunk_id` is written directly during INSERT (the column is already in the INSERT statement). This avoids SQL UPDATE calls for dedup.
+
+**Canonical selection tiebreaker**: At dedup time, `doc_quality_score` is not yet in `metadata_json` (denormalization happens in Stage 10, after insert). The tiebreaker uses fields available on `ChunkRecord` at dedup time:
+1. Primary: `token_estimate` descending (longer text = more content = preferred canonical)
+2. Secondary: `chunk_index` ascending (earlier chunk in document wins ties)
+
+**Approved deviation from §13.2**: Spec §13.2 says "highest quality_score" as the canonical selector. At Stage 8.5, `doc_quality_score` is not yet denormalized into chunk metadata. Using `token_estimate` then `chunk_index` is the approved implementation-time substitute. No behavior change — both criteria prefer the more informative chunk.
+
+**Algorithm**:
+1. Compute 64-bit SimHash of `text_norm` for each chunk (bit length from `runtime.dedup.simhash_bits`, default 64)
+2. Use Union-Find (union-by-rank) over all O(n²) chunk pairs where Hamming distance ≤ `runtime.dedup.hamming_threshold` (default 3) to build clusters with transitive closure: if A≈B and B≈C, all three merge into one cluster regardless of A↔C distance. After all union operations, inspect each final merged cluster: if its size exceeds `runtime.dedup.cluster_max_size` (default 50), evict the lowest-ranking members (by the canonical tiebreaker: lowest `token_estimate`, then highest `chunk_index`) until the cluster is at the cap, treating evicted chunks as singletons (not marked as duplicates). Log a warning if any cluster is capped. The O(n²) pairwise check is acceptable within-doc (typically <200 chunks per doc).
+3. Per cluster, select canonical by tiebreaker above
+4. Set `chunk.duplicate_of_chunk_id = canonical_chunk_id` on all non-canonical `ChunkRecord` objects in memory
+5. Return `DedupResult`
+
+**SimHash implementation**: Prefer a zero-dependency pure-Python implementation (no `datasketch` or similar library). Read `runtime.dedup.simhash_bits` from config (default 64) — do NOT hardcode 64.
+
+**Construction** (standard SimHash):
+1. Tokenize `text_norm` by whitespace + lowercase (same as BM25 tokenization)
+2. For each token, compute a 64-bit hash: `h = int.from_bytes(hashlib.md5(token.encode()).digest()[:8], 'big')`
+3. Maintain a `simhash_bits`-element integer counter array (`v[0..simhash_bits-1]`), initialized to 0
+4. For each token hash `h`: for each bit position `i` in `range(simhash_bits)`, if bit `i` of `h` is 1, increment `v[i]`; else decrement `v[i]`
+5. Final SimHash: for each bit `i`, set the result bit to 1 if `v[i] > 0`, else 0. Pack into a single Python `int`
+
+**Distance computation**: `hamming_distance(a, b) = bin(a ^ b).count('1')` (XOR the two ints, then count set bits).
+
+```python
+@dataclass
+class DedupResult:
+    canonical_count: int      # number of unique canonical chunks (cluster representatives)
+    duplicate_count: int      # number of chunks marked as duplicates
+    cluster_count: int        # number of clusters with ≥2 members (dedup clusters)
+    timing_ms: int            # wall-clock time for dedup stage
+```
+
+### Boilerplate design (§14) — post-insert, cross-doc, with SQLite query
+
+**Scope**: `suppress_boilerplate` detects boilerplate in the **current document's chunks** by comparing against paragraphs already seen across the domain's previously inserted chunks. It does NOT retroactively update chunks from earlier documents.
+
+**Rationale for no retroactive flagging**: Retroactive flagging would require SQL UPDATEs + Qdrant deletes on previously indexed points. This adds complexity and is not required for retrieval correctness — the BM25 and Qdrant indexes are rebuilt/re-filtered after each ingest run. Boilerplate suppression is progressive: the first N docs before the threshold is crossed may include some boilerplate content, but this degrades gracefully. A full CKB rebuild (re-ingest with retroactive flagging) is deferred to CP-20 versioning.
+
+**Runs after**: `bulk_insert_chunks()` (Stage 9). The new doc's chunks are already in SQLite when boilerplate detection runs.
+
+**Algorithm**:
+1. Derive `current_doc_id = new_chunks[0].doc_id`. If `new_chunks` is empty, return `BoilerplateResult(boilerplate_count=0, checked_count=0, domains_queried=0, timing_ms=0)` immediately (no-op). All chunks in `new_chunks` share the same `doc_id` — this is guaranteed by the pipeline (one doc per `process_source` call). Query SQLite for existing `text_norm` values from chunks in the same `domain` (via `chunk → doc → source.domain` join), **excluding the current `doc_id`** (`WHERE doc.doc_id != ?` bound to `current_doc_id`). Build: `paragraph_freq: dict[normalized_para, int]` — count of distinct prior doc_ids containing each normalized paragraph. Also compute `total_prior_docs`: count of distinct doc_ids in the domain excluding the current doc.
+2. For each new chunk (from current doc), normalize its `text_norm` (lowercase + whitespace collapse) and look up in `paragraph_freq`.
+3. A chunk is boilerplate if `paragraph_freq.get(normalized_text, 0) >= runtime.boilerplate.min_docs_floor` (5) **OR** (`total_prior_docs > 0` AND `paragraph_freq.get(normalized_text, 0) / total_prior_docs >= runtime.boilerplate.min_freq_ratio` (0.30)). Either condition alone is sufficient to flag a chunk — `OR` is intentional. If `total_prior_docs == 0`, skip the ratio check entirely — no prior docs to compare against. `boilerplate.adaptive` is read from config but **ignored in CP-11** — the static thresholds above apply unconditionally. Adaptive threshold scaling is deferred to CP-20.
+4. Call `update_chunks_boilerplate(conn, boilerplate_chunk_ids)` to set `boilerplate_flag = 1` in SQLite for the flagged new chunks. **Also set `chunk.boilerplate_flag = True` on each corresponding in-memory `ChunkRecord` object** in `new_chunks`. This in-memory update is required: `embed_chunks()` (Stage 11) checks `chunk.boilerplate_flag` directly on the ChunkRecord object without re-reading from the DB. Without this, flagged chunks will not be skipped at embed time.
+5. Return `BoilerplateResult`.
+
+**Normalization for comparison**: `text_norm.lower().split()` rejoined with single spaces (identical to BM25 tokenization). This ensures consistent paragraph matching.
+
+**Domain lookup**: `domain` is derived inside `process_source` by querying `SELECT domain FROM source WHERE source_id = ?` and passed explicitly to `suppress_boilerplate`. See the `domain` availability note in the pipeline integration section below.
+
+```python
+@dataclass
+class BoilerplateResult:
+    boilerplate_count: int    # number of new chunks flagged as boilerplate
+    checked_count: int        # total new chunks checked
+    domains_queried: int      # number of distinct domains queried (always 1 per call)
+    timing_ms: int            # wall-clock time for boilerplate stage
+```
+
+**Function signature**:
+```python
+def suppress_boilerplate(
+    conn: sqlite3.Connection,
+    new_chunks: list[ChunkRecord],   # the current doc's chunks (already inserted to SQLite);
+                                     # all share the same doc_id, derived as new_chunks[0].doc_id;
+                                     # returns a zero-count BoilerplateResult immediately if empty
+    domain: str,                     # domain of the current source (e.g. "en.wikipedia.org")
+    config: dict,                    # CKBConfig.runtime
+) -> BoilerplateResult:
+```
+
+### New `ops_chunk.py` functions
+
+```python
+def update_chunks_dedup(
+    conn: sqlite3.Connection,
+    updates: list[tuple[str, str]],   # list of (chunk_id, canonical_chunk_id)
+) -> None:
+    """Set duplicate_of_chunk_id for a batch of chunks.
+    Called when dedup runs AFTER insert (not needed in CP-11 since dedup is pre-insert,
+    but provided for CP-20 cross-CKB dedup).
+    """
+
+def update_chunks_boilerplate(
+    conn: sqlite3.Connection,
+    chunk_ids: list[str],             # chunks to flag as boilerplate
+) -> None:
+    """Set boilerplate_flag = 1 for the given chunk IDs.
+
+    MUST guard against empty chunk_ids: SQLite raises a syntax error on
+    `WHERE chunk_id IN ()`. Return immediately (no-op) if chunk_ids is empty.
+    """
+```
+
+**Note**: `update_chunks_dedup` is added now for completeness (CP-20 will use it) but is not called in CP-11's pipeline. CP-11's dedup sets flags in-memory before `bulk_insert_chunks()`, so no SQL UPDATE is needed for dedup.
+
+### Pipeline integration — revised stage ordering
+
+```
+Stage 8:   validate_chunks()          → repaired_chunks (in memory)
+Stage 8.5: update_source_status("dedup")
+           deduplicate_chunks(repaired_chunks, config) → DedupResult
+             ↳ sets chunk.duplicate_of_chunk_id on ChunkRecord objects in memory
+Stage 9:   bulk_insert_chunks(conn, repaired_chunks, ...)
+             ↳ writes duplicate_of_chunk_id directly (already in INSERT statement)
+Stage 9.5: update_source_status("boilerplate")
+           suppress_boilerplate(conn, repaired_chunks, domain, config) → BoilerplateResult
+             ↳ queries SQLite for prior-doc paragraph frequencies (excludes current doc_id)
+             ↳ calls update_chunks_boilerplate(conn, flagged_ids) → SQL UPDATE
+             ↳ sets chunk.boilerplate_flag = True on flagged ChunkRecord objects in memory
+Stage 10:  denormalize_metadata(conn, repaired_chunks)
+Stage 11:  embed_chunks(repaired_chunks, config)   ← already skips dup + boilerplate
+Stage 12:  qdrant_store.upsert(chunks_with_vectors)
+```
+
+**`domain` availability**: `pipeline.process_source()` does not receive `domain` as a parameter and its signature must not be changed. At Stage 9.5, derive `domain` by querying the source row directly from SQLite: `SELECT domain FROM source WHERE source_id = ?`. Both `conn` and `source_id` are available inside `process_source`. Pass the result as the `domain` argument to `suppress_boilerplate`.
+
+**Metrics**: The `metrics_source` schema already has `dedup_time_ms` and `boilerplate_time_ms` columns. After Stages 8.5 and 9.5, add `timings["dedup_time_ms"] = dedup_result.timing_ms` and `timings["boilerplate_time_ms"] = boilerplate_result.timing_ms` to the `timings` dict in `process_source` before the final `insert_metrics_source()` call.
+
+**Interfaces impacted**: `deduplicate_chunks()`, `suppress_boilerplate()`, `DedupResult`, `BoilerplateResult`, `update_chunks_dedup()`, `update_chunks_boilerplate()`, `process_source()` (pipeline stage reorder).
+
+**Acceptance check**: `pytest tests/test_cp11.py`:
+
+**(a) Dedup — within-doc unit test (no SQLite required)**:
+
+**Why fixture length matters**: SimHash Hamming distance between two texts at `hamming_threshold=3` requires Jaccard token similarity ≥ 1 − 2×3/64 ≈ 0.91. A 5-word phrase with one word changed has Jaccard ≈ 0.67, giving expected Hamming distance ≈ 10–11 bits — the test would fail. Use a ≥25-word paragraph with a single-word edit to achieve Jaccard ≥ 0.96 and expected Hamming ≈ 1–2 bits.
+
+```python
+_PARA_A = (
+    "The mitochondria is the powerhouse of the cell and produces adenosine triphosphate "
+    "through a process called oxidative phosphorylation in the inner membrane of the organelle"
+)
+_PARA_B = (
+    "The mitochondria is the powerhouse of the cell and produces adenosine triphosphate "
+    "through a process called oxidative phosphorylation in the outer membrane of the organelle"
+)  # differs only in "inner" → "outer"; Jaccard ≈ 0.97, expected Hamming ≈ 1–2 bits
+_PARA_C = "Something entirely unrelated to biochemistry or cellular biology whatsoever"
+```
+
+- Build 3 `ChunkRecord` objects for the same `doc_id`: chunk A (`text_norm=_PARA_A`, `token_estimate=28`, `chunk_index=0`), chunk B (`text_norm=_PARA_B`, `token_estimate=27`, `chunk_index=1`), chunk C (`text_norm=_PARA_C`, `token_estimate=10`, `chunk_index=2`).
+- A and B are within Hamming threshold 3 → cluster together; C is not (Hamming >> 3).
+- Call `deduplicate_chunks([A, B, C], config)`.
+- Assert: `result.duplicate_count == 1`, `result.cluster_count == 1`.
+- Assert: chunk A has `duplicate_of_chunk_id == None` (A is canonical: `token_estimate=28 > 27`); chunk B has `duplicate_of_chunk_id == A.chunk_id`.
+- Assert: C has `duplicate_of_chunk_id == None`.
+
+**(b) Boilerplate — cross-doc unit test (requires in-memory SQLite)**:
+- Create an in-memory SQLite DB with schema; insert a `source` row (`domain="example.com"`), a `doc` row, and 5 `chunk` rows for 5 prior docs — all with the same `text_norm` value (`"Cookie policy: We use cookies..."`), from 5 distinct `doc_id` values.
+- Create 2 new `ChunkRecord` objects for the current (6th) doc: one with the repeated boilerplate text, one with unique text.
+- Call `suppress_boilerplate(conn, new_chunks, "example.com", config)`.
+- Assert: `result.boilerplate_count == 1` (only the repeated paragraph flagged).
+- Assert: the boilerplate chunk has `boilerplate_flag == True` in SQLite (query the DB directly).
+- Assert: the boilerplate `ChunkRecord` object's `.boilerplate_flag` attribute is `True` **in memory** (check before calling `embed_chunks` — this is the path that gates embedder skip logic).
+- Assert: the unique chunk has `boilerplate_flag == False` (not flagged).
+
+**(c) End-to-end pipeline exclusion — mocked Ollama + mocked Qdrant**:
+
+Chunks A+B and D+E belong to **two distinct doc_ids** — required because dedup is within-doc scope and boilerplate queries prior docs excluding the current `doc_id`:
+
+- **`doc_id_1`**: chunk A (`text_norm=_PARA_A`, `token_estimate=28`, `chunk_index=0`) and chunk B (`text_norm=_PARA_B`, `token_estimate=27`, `chunk_index=1`) — same fixture paragraphs as test (a).
+- **`doc_id_2`**: chunk D clean/unique (`text_norm="Unique factual content about quantum computing"`, `chunk_index=0`) and chunk E boilerplate (`text_norm="Cookie policy: We use cookies..."` — same boilerplate text as test (b), `chunk_index=1`).
+
+Setup:
+- Create an in-memory SQLite DB with schema. Insert a `source` row (`domain="example.com"`) and 5 prior `chunk` rows from 5 distinct doc_ids each containing E's `text_norm` (identical fixture to test (b)).
+- Insert D and E (doc_id_2) to the in-memory DB via `bulk_insert_chunks`.
+- Run `deduplicate_chunks([A, B], config)` → B gets `duplicate_of_chunk_id = A.chunk_id` (in-memory mutation).
+- Run `suppress_boilerplate(conn, [D, E], "example.com", config)` → E gets `boilerplate_flag = True` (SQLite UPDATE + in-memory mutation).
+- Pass all 4 chunks to `embed_chunks([A, B, D, E], config)` with Ollama's HTTP endpoint **mocked** (patch `httpx.Client.post`) to return `{"embedding": [0.0] * 1024}`.
+- Assert: `embed_chunks` **returns** exactly 2 `(ChunkRecord, list[float])` tuples — chunk A (canonical) and chunk D (clean). Chunks B (duplicate) and E (boilerplate) are excluded by the embedder's internal skip logic (`duplicate_of_chunk_id is not None` or `boilerplate_flag is True`).
+- Mock `QdrantStore.upsert` and assert it is called with exactly 2 `(chunk, vector)` pairs — not 4.
+
+**(d) Metrics timing fields — `ops_metrics.py` regression check**:
+- Call `insert_metrics_source()` with a `timings` dict that includes `dedup_time_ms=42` and `boilerplate_time_ms=17`.
+- Query the `metrics_source` row from the in-memory DB and assert `dedup_time_ms == 42` and `boilerplate_time_ms == 17`.
+- This directly guards against the silent-discard failure where the columns exist in schema but the Python extraction block doesn't read those keys.
 
 **Commands**:
 ```

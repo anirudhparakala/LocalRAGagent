@@ -40,6 +40,8 @@ def insert_metrics_source(
     quality_time_ms = timings.get("quality_time_ms", 0)
     chunk_time_ms = timings.get("chunk_time_ms", 0)
     validate_time_ms = timings.get("validate_time_ms", 0)
+    dedup_time_ms = timings.get("dedup_time_ms", 0)
+    boilerplate_time_ms = timings.get("boilerplate_time_ms", 0)
     embed_time_ms = timings.get("embed_time_ms", 0)
     qdrant_time_ms = timings.get("qdrant_time_ms", 0)
     total_time_ms = timings.get("total_time_ms", 0)
@@ -49,15 +51,17 @@ def insert_metrics_source(
             source_id, ingest_run_id,
             fetch_time_ms, parse_time_ms, normalize_time_ms,
             quality_time_ms, chunk_time_ms, validate_time_ms,
+            dedup_time_ms, boilerplate_time_ms,
             embed_time_ms, qdrant_time_ms, total_time_ms,
             chunk_count, extracted_chars,
             quality_tier, quality_score,
             failure_reason
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         source_id, ingest_run_id,
         fetch_time_ms, parse_time_ms, normalize_time_ms,
         quality_time_ms, chunk_time_ms, validate_time_ms,
+        dedup_time_ms, boilerplate_time_ms,
         embed_time_ms, qdrant_time_ms, total_time_ms,
         chunk_count, extracted_chars,
         quality_tier, quality_score,

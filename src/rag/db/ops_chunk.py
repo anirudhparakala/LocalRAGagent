@@ -155,6 +155,52 @@ def get_chunk(conn: sqlite3.Connection, chunk_id: str) -> Optional[Dict[str, Any
     return d
 
 
+def update_chunks_dedup(
+    conn: sqlite3.Connection,
+    updates: List[tuple],
+) -> None:
+    """Set duplicate_of_chunk_id for a batch of chunks.
+
+    Provided for CP-20 cross-CKB dedup. Not called in CP-11's pre-insert
+    dedup path (which sets flags in-memory before bulk_insert_chunks).
+
+    Args:
+        conn: SQLite connection
+        updates: List of (chunk_id, canonical_chunk_id) tuples
+    """
+    if not updates:
+        return
+    cursor = conn.cursor()
+    cursor.executemany(
+        "UPDATE chunk SET duplicate_of_chunk_id = ? WHERE chunk_id = ?",
+        [(canonical_id, chunk_id) for chunk_id, canonical_id in updates],
+    )
+    conn.commit()
+
+
+def update_chunks_boilerplate(
+    conn: sqlite3.Connection,
+    chunk_ids: List[str],
+) -> None:
+    """Set boilerplate_flag = 1 for the given chunk IDs.
+
+    Guards against empty list (SQLite raises a syntax error on IN ()).
+
+    Args:
+        conn: SQLite connection
+        chunk_ids: Chunk IDs to flag as boilerplate
+    """
+    if not chunk_ids:
+        return
+    cursor = conn.cursor()
+    placeholders = ",".join("?" for _ in chunk_ids)
+    cursor.execute(
+        f"UPDATE chunk SET boilerplate_flag = 1 WHERE chunk_id IN ({placeholders})",
+        chunk_ids,
+    )
+    conn.commit()
+
+
 def get_chunks_by_ids(
     conn: sqlite3.Connection,
     chunk_ids: List[str],

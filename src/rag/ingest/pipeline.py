@@ -30,6 +30,8 @@ from .quality import evaluate_quality
 from .doc_type import detect_doc_type
 from .chunker import chunk_document
 from .chunk_validator import validate_chunks
+from .dedup import deduplicate_chunks
+from .boilerplate import suppress_boilerplate
 
 logger = logging.getLogger(__name__)
 
@@ -336,11 +338,36 @@ def process_source(
 
         timings["validate_time_ms"] = int((time.time() - validate_start) * 1000)
 
+        # --- Stage 8.5: Dedup ---
+        update_source_status(conn, source_id, "dedup")
+        dedup_start = time.time()
+        dedup_result = deduplicate_chunks(repaired_chunks, config.runtime)
+        timings["dedup_time_ms"] = int((time.time() - dedup_start) * 1000)
+        logger.debug(
+            "Dedup: %d duplicates, %d clusters in %d ms",
+            dedup_result.duplicate_count, dedup_result.cluster_count, timings["dedup_time_ms"],
+        )
+
         # --- Stage 9: Insert chunks ---
         storage_base = Path("ckb") / ckb_id / "chunks"
         inline_max_chars = config.runtime.get("chunk_storage", {}).get("inline_max_chars", 10000)
         chunk_count = bulk_insert_chunks(conn, repaired_chunks, inline_max_chars, storage_base)
         logger.debug("Inserted %d chunks to SQLite", chunk_count)
+
+        # --- Stage 9.5: Boilerplate ---
+        update_source_status(conn, source_id, "boilerplate")
+        boilerplate_start = time.time()
+        # Derive domain from source row (source_id is available; domain is not a pipeline param)
+        _bp_cursor = conn.cursor()
+        _bp_cursor.execute("SELECT domain FROM source WHERE source_id = ?", (source_id,))
+        _domain_row = _bp_cursor.fetchone()
+        _domain = _domain_row[0] if _domain_row else ""
+        boilerplate_result = suppress_boilerplate(conn, repaired_chunks, _domain, config.runtime)
+        timings["boilerplate_time_ms"] = int((time.time() - boilerplate_start) * 1000)
+        logger.debug(
+            "Boilerplate: %d flagged in %d ms",
+            boilerplate_result.boilerplate_count, timings["boilerplate_time_ms"],
+        )
 
         # --- Stage 10: Denormalize metadata ---
         repaired_chunks = denormalize_metadata(conn, repaired_chunks)
