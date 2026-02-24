@@ -192,25 +192,25 @@ def test_generate_chunk_id():
 
 
 def test_generate_edge_id():
-    """Test edge ID generation from chunks + type."""
+    """Test edge ID generation from chunks + type + provenance."""
     from_chunk = "chk_abc123def456_001_0000"
     to_chunk = "chk_abc123def456_001_0001"
-    edge_id = generate_edge_id(from_chunk, to_chunk, "adjacent")
+    edge_id = generate_edge_id(from_chunk, to_chunk, "adjacent", "structure")
 
-    # Format: edge_{hash[:16]}
-    assert re.match(r"^edge_[a-f0-9]{16}$", edge_id)
+    # Format: edge_{uuid5.hex} — 32 hex chars
+    assert re.match(r"^edge_[a-f0-9]{32}$", edge_id)
 
     # Deterministic
-    edge_id2 = generate_edge_id(from_chunk, to_chunk, "adjacent")
+    edge_id2 = generate_edge_id(from_chunk, to_chunk, "adjacent", "structure")
     assert edge_id == edge_id2
 
     # Different type -> different ID
-    edge_id3 = generate_edge_id(from_chunk, to_chunk, "parent")
+    edge_id3 = generate_edge_id(from_chunk, to_chunk, "parent", "structure")
     assert edge_id != edge_id3
 
-    # External reference (to_chunk_id=None)
-    edge_id4 = generate_edge_id(from_chunk, None, "references")
-    assert re.match(r"^edge_[a-f0-9]{16}$", edge_id4)
+    # External reference (to_ref=None → treated as empty string)
+    edge_id4 = generate_edge_id(from_chunk, None, "references", "structure")
+    assert re.match(r"^edge_[a-f0-9]{32}$", edge_id4)
 
 
 def test_generate_qdrant_point_id():

@@ -92,7 +92,7 @@ def test_cp01_cp02_integration_smoke():
     chunk_id = generate_chunk_id(doc_id, chunk_index=0)
     assert chunk_id.startswith("chk_")
 
-    edge_id = generate_edge_id(chunk_id, chunk_id, "adjacent")
+    edge_id = generate_edge_id(chunk_id, chunk_id, "adjacent", "structure")
     assert edge_id.startswith("edge_")
 
     qdrant_point_id = generate_qdrant_point_id(chunk_id)

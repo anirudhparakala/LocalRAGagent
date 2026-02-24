@@ -65,22 +65,26 @@ def generate_chunk_id(doc_id: str, chunk_index: int) -> str:
     return f"chk_{doc_suffix}_{chunk_index:04d}"
 
 
-def generate_edge_id(from_chunk_id: str, to_chunk_id: Optional[str], edge_type: str) -> str:
-    """Generate deterministic edge ID from source/target chunks + type.
+def generate_edge_id(
+    from_chunk_id: str,
+    to_ref: Optional[str],
+    edge_type: str,
+    provenance: str,
+) -> str:
+    """Generate deterministic edge ID.
 
     Args:
         from_chunk_id: Source chunk ID
-        to_chunk_id: Target chunk ID (None if external reference)
-        edge_type: Edge type (adjacent, parent, references, etc.)
+        to_ref: to_chunk_id if the target chunk is known, else to_external_ref.
+                Pass None for external refs without a known target (treated as "").
+        edge_type: Edge type (adjacent, parent, references, defines, …)
+        provenance: Extraction provenance (structure, spacy_matcher, pattern_matcher, …)
 
     Returns:
-        edge_id in format: edge_{hash[:16]}
+        edge_id in format: edge_{uuid5(NAMESPACE_CKB, key).hex}  (32 hex chars)
     """
-    # Use to_chunk_id or empty string for external refs
-    target = to_chunk_id if to_chunk_id else ""
-    edge_str = f"{from_chunk_id}:{target}:{edge_type}"
-    edge_hash = hashlib.sha256(edge_str.encode("utf-8")).hexdigest()[:16]
-    return f"edge_{edge_hash}"
+    _key = f"{from_chunk_id}:{to_ref or ''}:{edge_type}:{provenance}"
+    return f"edge_{uuid.uuid5(NAMESPACE_CKB, _key).hex}"
 
 
 def generate_qdrant_point_id(chunk_id: str) -> uuid.UUID:

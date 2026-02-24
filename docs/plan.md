@@ -1291,15 +1291,119 @@ pytest tests/test_cp11.py -v
 **Goal**: Build structure graph (always) and explicit edges from spaCy/patterns (§17.1, §17.2).
 
 **Files / modules touched**:
-- `src/rag/ingest/graph_builder.py` — `build_graph(doc_chunks, config) -> list[EdgeRecord]`; adjacency edges (chunk_i ↔ chunk_i+1 within section), parent edges (heading → child chunks), structure-level reference edges (hyperlinks, DOI, legal refs)
-- `src/rag/ingest/edge_extractors/spacy_matcher.py` — spaCy Matcher patterns for "Section 3.2", "Appendix A", "Figure 4" etc.
-- `src/rag/ingest/edge_extractors/pattern_matcher.py` — definition patterns ("X means", "X shall mean"), DOI/arXiv regex
-- `src/rag/db/ops_edge.py` — bulk insert edges with dedup on `(from_chunk_id, to_chunk_id, edge_type)`
-- `src/rag/models/edge.py` — `EdgeRecord` dataclass
+- `src/rag/ingest/graph_builder.py` — `build_graph(doc_chunks, config) -> list[EdgeRecord]`; adjacency edges, parent edges, and DOI/arXiv structure-level reference edges. Calls `extract_spacy_edges(chunks, config) -> list[EdgeRecord]` and `extract_pattern_edges(chunks, config) -> list[EdgeRecord]` from the edge extractors, merges all results, deduplicates in-memory by `edge_id` (removes exact duplicates only — provenance-based collapsing across different extractors for the same logical edge is the sole responsibility of `bulk_insert_edges()`), then returns the final list. **HTML hyperlinks and Section/Article/§ legal patterns are NOT extracted in CP-12** (hyperlinks are unrecoverable from `text_norm`; section-ref regex is handled by `spacy_matcher.py` to avoid duplication).
+- `src/rag/ingest/edge_extractors/__init__.py` — empty, makes the directory a Python package
+- `src/rag/ingest/edge_extractors/spacy_matcher.py` — `extract_spacy_edges(chunks: list[ChunkRecord], config) -> list[EdgeRecord]`; spaCy Matcher patterns for "Section 3.2", "Appendix A", "Figure 4", "Chapter IV"; `edge_type="references"`, `provenance="spacy_matcher"`, `confidence=0.9`. For every matched edge: `to_chunk_id=None` (chunk resolution deferred to CP-20) and `to_external_ref` is **always set** to the matched reference string (e.g. `"Section 3.2"`, `"Appendix A"`) — this is an invariant, not a fallback. Must use the `spacy.Matcher` API; exact token patterns are at implementor's discretion. Test fixtures use canonical examples only. **Graceful degradation**: if `import spacy` fails or `en_core_web_sm` is not installed, log a warning and return `[]` — do not raise. `config` is accepted for future extensibility; no config fields are read in CP-12.
+- `src/rag/ingest/edge_extractors/pattern_matcher.py` — `extract_pattern_edges(chunks: list[ChunkRecord], config) -> list[EdgeRecord]`; definition patterns ("X means", "X shall mean") → `edge_type="defines"`, `confidence=0.95`, `to_external_ref` set to the matched defined term string (e.g., `"Force majeure"` — the subject of the definition, captured from the left-hand side of the pattern), `to_chunk_id=None`; DOI/arXiv regex → `edge_type="references"`, `to_external_ref` always set (bare DOI form, see normalization rule below), `to_chunk_id=None`; `provenance="pattern_matcher"`. **Does not attempt chunk resolution** — chunk resolution is deferred to CP-20. Exact regex patterns for definitions and DOI/arXiv are at implementor's discretion; test fixtures use canonical examples only ("X means", `https://doi.org/10.1234/example`, `arXiv:2301.00001`). `config` is accepted for future extensibility; no config fields are read in CP-12. **Also defines the shared helper `normalize_doi_arxiv(raw: str) -> str`** at module level — this is the single source of truth for DOI/arXiv normalization. `graph_builder.py` MUST import and call `normalize_doi_arxiv` from this module rather than reimplementing normalization. Both callers sharing one implementation guarantees identical `to_external_ref` strings, which is required for the dedup key in `bulk_insert_edges()` to fire correctly when the same ref is extracted by both modules.
+- `src/rag/db/ops_edge.py` — `bulk_insert_edges(conn, edges: list[EdgeRecord]) -> int`; Python-level dedup before insert (see dedup rule below), then `INSERT OR IGNORE` via `executemany`; count actual insertions using `conn.total_changes` before and after the `executemany` call and return the difference (do not use `cursor.rowcount`, which is unreliable after `executemany` in Python's `sqlite3`); the returned count may be less than the Python-dedup input on idempotent re-runs due to `INSERT OR IGNORE` on `edge_id` PRIMARY KEY
+- `src/rag/models/edge.py` — `EdgeRecord` dataclass with all 12 fields from schema: `edge_id: str`, `ckb_id: str`, `from_chunk_id: str`, `to_chunk_id: Optional[str]`, `to_external_ref: Optional[str]`, `edge_type: str`, `suggested: bool`, `active: bool`, `confidence: float`, `provenance: str`, `evidence_json: Optional[str]`, `created_at: str`
+- `src/rag/models/ids.py` — update `generate_edge_id()` to signature `generate_edge_id(from_chunk_id: str, to_ref: Optional[str], edge_type: str, provenance: str) -> str` where `to_ref = to_chunk_id if to_chunk_id is not None else to_external_ref`. Formula: build the key string first — `_key = f"{from_chunk_id}:{to_ref or ''}:{edge_type}:{provenance}"` — then return `f"edge_{uuid.uuid5(NAMESPACE_CKB, _key).hex}"`. `NAMESPACE_CKB` is already defined in `ids.py`.
+- `tests/test_cp01.py` — update `test_generate_edge_id()` to match the new 4-argument signature and new output format: (1) add a `provenance` argument to all **four** `generate_edge_id()` calls (lines 198, 204, 208, 212 — all four must be updated, including the duplicate on line 204 used for the determinism assertion) (e.g. `"structure"`); (2) update the format assertion regex from `^edge_[a-f0-9]{16}$` to `^edge_[a-f0-9]{32}$` to match the new `uuid5.hex` output.
+- `tests/test_cp01_cp02_integration.py` — update the `generate_edge_id(chunk_id, chunk_id, "adjacent")` call (line 95) to the new 4-argument form: `generate_edge_id(chunk_id, chunk_id, "adjacent", "structure")`.
 
-**Interfaces impacted**: `build_graph()`, `extract_spacy_edges()`, `extract_pattern_edges()`, edge DB ops.
+**Pipeline integration**: `pipeline.py` graph stage and `graph_time_ms` metric are **deferred to CP-14**. `build_graph()` and `bulk_insert_edges()` are tested in isolation in `test_cp12.py`.
 
-**Acceptance check**: `pytest tests/test_cp12.py` — builds graph for a multi-section fixture doc. Asserts: adjacent edges exist between consecutive chunks, parent edges link heading chunks to children, edge_type/provenance/confidence set correctly, edge dedup constraint holds (no duplicate triples).
+### Adjacency edges (§17.1)
+
+Iterate chunks sorted by `chunk_index`. Emit `edge_type="adjacent"` from `chunk_i` to `chunk_i+1` **only if** `chunk_i.heading_path == chunk_i+1.heading_path` (exact list equality). A section boundary (heading_path change) breaks the chain — no cross-section adjacent edges.
+
+- Direction: **unidirectional** (`chunk_i → chunk_i+1` only). Phase 2 `graph_expander` queries `WHERE from_chunk_id = ? OR to_chunk_id = ?` so both directions are traversed at query time.
+- `confidence=1.0`, `provenance="structure"`, `suggested=False`, `active=True`
+
+### Parent edges (§17.1)
+
+`title` and `heading` elements are NOT emitted as chunks (§11.0). Parent edges use heading_path structure to infer the tree. Algorithm — two passes over `chunks` sorted by `chunk_index`:
+
+**Pass 1** — build anchor map (first chunk seen at each heading_path level):
+```python
+anchor: dict[tuple, ChunkRecord] = {}
+for chunk in chunks:  # already sorted by chunk_index
+    key = tuple(chunk.heading_path)
+    if key not in anchor:
+        anchor[key] = chunk
+```
+
+**Pass 2** — emit parent edges (immediate parent scope only):
+```python
+for chunk in chunks:
+    hp = chunk.heading_path
+    if not hp:
+        continue  # root-level chunk, no parent scope
+    parent_key = tuple(hp[:-1])  # one level up in the heading hierarchy
+    parent_chunk = anchor.get(parent_key)
+    if parent_chunk is None or parent_chunk.chunk_id == chunk.chunk_id:
+        continue  # no anchor at parent level, or chunk IS the anchor (skip self-loop)
+    # emit: parent_chunk → chunk
+```
+
+- `edge_type="parent"`, `confidence=1.0`, `provenance="structure"`, `suggested=False`, `active=True`
+- Only immediate parent (one prefix level up). Multi-hop is handled by Phase 2 depth traversal, not by storing grandparent edges.
+
+### Structure-level reference edges (§17.1)
+
+Extracted inside `graph_builder.py` from `text_norm` only: **DOI and arXiv refs** (same regex as `pattern_matcher.py` but run here with `provenance="structure"`). HTML hyperlinks are not extracted (unrecoverable from `text_norm`). Section/Article/§ patterns are handled exclusively by `spacy_matcher.py` to avoid duplication.
+
+- `edge_type="references"`, `confidence=1.0`, `provenance="structure"`, `suggested=False`, `active=True`
+- `to_chunk_id=None` always — **chunk resolution is deferred to CP-20**. Always set `to_external_ref`.
+- **DOI normalization rule**: store the bare DOI string only, e.g. `"10.1234/example"`. Strip any `"doi:"` prefix or `"https://doi.org/"` URL form before storing. arXiv refs stored as `"arXiv:XXXX.XXXXX"` (canonical mixed-case form: capital A, lowercase rxiv — e.g. `"arXiv:2301.00001"`). Both modules MUST store the prefix as `"arXiv:"` exactly — do not lowercase it to `"arxiv:"`. **arXiv version stripping**: strip any trailing version suffix (`v1`, `v2`, etc.) so that `"arXiv:2301.00001v2"` and `"arXiv:2301.00001"` both normalize to `"arXiv:2301.00001"`. **Both modules enforce this rule exclusively via `normalize_doi_arxiv()` from `pattern_matcher.py`** — no inline normalization logic permitted elsewhere.
+- If the same DOI/arXiv ref appears in both `graph_builder.py` (structure, confidence=1.0) and `pattern_matcher.py` (pattern_matcher, confidence=0.95) for the same chunk, the dedup rule in `bulk_insert_edges()` collapses them — `provenance="structure"` / `confidence=1.0` wins. Both modules MUST apply the same normalization rule so the `to_external_ref` strings are identical and the dedup key fires correctly.
+
+### Confidence values (all edge types)
+
+| Edge type | provenance | confidence |
+|-----------|-----------|-----------|
+| `adjacent` | `structure` | `1.0` |
+| `parent` | `structure` | `1.0` |
+| `references` (DOI/arXiv refs from `text_norm`, §17.1) | `structure` | `1.0` |
+| `references` (spaCy Matcher: "Section 3.2" etc.) | `spacy_matcher` | `0.9` |
+| `defines` (pattern: "X means") | `pattern_matcher` | `0.95` |
+| `references` (DOI/arXiv regex) | `pattern_matcher` | `0.95` |
+
+### EdgeRecord field defaults for CP-12
+
+All edges produced in CP-12 use these field values:
+- `edge_id`: generated by `generate_edge_id(from_chunk_id, to_ref, edge_type, provenance)` from `ids.py`, where `to_ref = to_chunk_id if to_chunk_id is not None else to_external_ref`. Formula: build key `_key = f"{from_chunk_id}:{to_ref or ''}:{edge_type}:{provenance}"` then return `f"edge_{uuid.uuid5(NAMESPACE_CKB, _key).hex}"`. `NAMESPACE_CKB` is the fixed namespace already defined in `ids.py`. This ensures idempotent re-ingestion produces the same `edge_id`.
+- `to_chunk_id`: Set to the actual target `chunk_id` for **adjacency** and **parent** edges (the target chunk is known at build time from `doc_chunks`). `None` for all external-reference edges (DOI/arXiv in `graph_builder.py`, spaCy section refs, pattern defines/references) — chunk resolution for those is deferred to CP-20.
+- `to_external_ref`: `None` for **adjacency** and **parent** edges. Always set to the matched/normalized reference string for all external-reference edges (DOI/arXiv in `graph_builder.py` and `pattern_matcher.py`, spaCy section refs, pattern defines).
+- `evidence_json`: `None` for all CP-12 edges (not populated until evidence extraction is specified in a later CP).
+- `created_at`: `datetime.utcnow().isoformat()` at construction time.
+- `suggested`: `False` for all CP-12 edges.
+- `active`: `True` for all CP-12 edges.
+
+**Config flag note**: `extract_spacy_edges()` and `extract_pattern_edges()` are **explicit** edge extractors, not suggested. They are always called by `build_graph()` regardless of `config.runtime["graph"]["suggested_edges_enabled"]`. Only `add_adjacency_edges` and `add_parent_edges` flags gate their respective edge types.
+
+### Edge dedup rule (PATCH 10 + ops_edge implementation)
+
+`bulk_insert_edges()` deduplicates in Python **before** any SQL:
+
+1. Group incoming `EdgeRecord` list by `(from_chunk_id, to_chunk_id or to_external_ref, edge_type)`. **`provenance` is NOT part of the grouping key** — two edges with the same triple but different provenance are collapsed to one (highest confidence wins; see step 2). This correctly distinguishes distinct external-reference edges from the same chunk (e.g., two different DOIs both have `to_chunk_id=None` but different `to_external_ref` values — they are in separate groups and must not be collapsed).
+2. Within each group, keep the record with the **highest confidence**. On a tie, keep the one with `provenance="structure"`. On a tie where neither candidate has `provenance="structure"`, apply a stable sort by `provenance` string ascending and keep the first — this produces a deterministic winner. This secondary case does not arise in CP-12 (no two CP-12 extractors produce the same confidence value for the same edge key).
+3. Call `INSERT OR IGNORE` via `executemany` on the deduplicated list. This handles cross-call idempotency (e.g., if the same doc is accidentally processed twice).
+
+### Interfaces
+
+- `build_graph(doc_chunks: list[ChunkRecord], config: CKBConfig) -> list[EdgeRecord]` — main entry point; return `[]` immediately if `doc_chunks` is empty. Respects `config.runtime["graph"]["add_adjacency_edges"]` and `config.runtime["graph"]["add_parent_edges"]` flags (dict access — `CKBConfig.runtime` is a `Dict[str, Any]`). `ckb_id` for all emitted edges is taken from `doc_chunks[0].ckb_id`; all chunks in one call share the same `ckb_id`. Do not pass chunks from mixed CKBs.
+- `extract_spacy_edges(chunks: list[ChunkRecord], config: CKBConfig) -> list[EdgeRecord]`
+- `extract_pattern_edges(chunks: list[ChunkRecord], config: CKBConfig) -> list[EdgeRecord]`
+- `bulk_insert_edges(conn: sqlite3.Connection, edges: list[EdgeRecord]) -> int` — returns count of rows inserted
+
+**Acceptance check**: `pytest tests/test_cp12.py`:
+
+**(a) Adjacency** — fixture: 4 chunks; chunks 0–2 share `heading_path=["Introduction"]`, chunk 3 has `heading_path=["Methods"]`. Assert: 2 adjacent edges (0→1, 1→2); no edge between chunk 2 and chunk 3 (section boundary breaks chain). Assert `confidence=1.0`, `provenance="structure"`.
+
+**(b) Parent** — fixture: 5 chunks; chunks 0–1 have `heading_path=["Section 1"]`, chunks 2–4 have `heading_path=["Section 1", "Section 1.1"]`. Assert: chunk 0 is the anchor for `["Section 1"]`; parent edges exist from chunk 0 → chunks 2, 3, 4. No parent edge for chunk 1: its `parent_key = tuple([])` (root), `anchor.get(())` returns `None` since no chunk has an empty heading_path — not because of the self-loop guard. Assert `edge_type="parent"`, `confidence=1.0`.
+
+**(c) Edge dedup** — build two `EdgeRecord` lists with one overlapping triple `(A, B, "references")`; first at `confidence=0.9` (`provenance="spacy_matcher"`), second at `confidence=1.0` (`provenance="structure"`). Call `bulk_insert_edges` with the merged list. Assert: exactly 1 edge row in DB for that triple; `confidence=1.0`, `provenance="structure"` wins.
+
+**(d) Structure reference edges** — fixture chunk whose `text_norm` contains a DOI string in URL form (`https://doi.org/10.1234/example`). Assert: `to_external_ref` is normalized to bare form `"10.1234/example"` (no prefix), `to_chunk_id=None`, `edge_type="references"`, `provenance="structure"`, `confidence=1.0`, `evidence_json=None`.
+
+**(e) spaCy matcher** — fixture chunk whose `text_norm` contains "see Section 3.2". Assert: edge emitted with `edge_type="references"`, `provenance="spacy_matcher"`, `confidence=0.9`, `to_chunk_id=None`, `to_external_ref="Section 3.2"`. `to_external_ref` is always set to the matched reference string and `to_chunk_id` is always `None` — chunk resolution is deferred to CP-20 unconditionally.
+
+**(f) Pattern matcher defines** — fixture chunk whose `text_norm` matches `"Force majeure" means an event...`. Assert: edge with `edge_type="defines"`, `provenance="pattern_matcher"`, `confidence=0.95`, `to_chunk_id=None`, `to_external_ref="Force majeure"` (the defined term extracted from the left-hand side of the pattern), `evidence_json=None`.
+
+**(g) Config flags** — call `build_graph()` with a config where `config.runtime["graph"]["add_adjacency_edges"]=False` and a fixture of 3 same-heading chunks. Assert: zero `edge_type="adjacent"` edges in result. Separately, call with `config.runtime["graph"]["add_parent_edges"]=False` and a nested heading fixture. Assert: zero `edge_type="parent"` edges. Assert spaCy and pattern edges still present in both cases (explicit extractors always run). Both fixture sets must include chunks whose `text_norm` contains at least one spaCy-matchable reference (e.g. `"see Section 3.2"`) and one pattern-matchable define (e.g. `"Force majeure means an event"`) so that the assertion on spaCy and pattern edges is non-vacuous.
+
+**(h) spaCy graceful degradation** — monkeypatch `spacy_matcher.spacy` to raise `ImportError`. Call `extract_spacy_edges(chunks, config)`. Assert: returns `[]` without raising; a warning is logged.
 
 **Commands**:
 ```
