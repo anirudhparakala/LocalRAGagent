@@ -22,6 +22,8 @@ from .canonicalize import canonicalize_url, extract_domain
 from .pipeline import process_source, SourceResult
 from .fetcher import check_playwright_available
 from .parse_pdf import check_grobid_available
+from .manifest import write_manifest
+from .report import generate_ingest_report
 
 logger = logging.getLogger(__name__)
 
@@ -181,7 +183,8 @@ def run_ingest(
                 timings={}
             ))
 
-    # Step 5: Build BM25 index (once, CKB-wide)
+    # Step 5: Build BM25 index (once, CKB-wide) — with explicit timer
+    bm25_start = time.time()
     try:
         logger.info("Building BM25 index for CKB %s", ckb_id)
         bm25_store = BM25Store(ckb_id, config.runtime)
@@ -189,26 +192,49 @@ def run_ingest(
         bm25_store.persist()
         logger.info("BM25 index built and persisted")
     except Exception as e:
-        # BM25 failure is logged but not fatal
         logger.warning("BM25 build failed (soft dependency): %s", e)
+    bm25_time_ms = int((time.time() - bm25_start) * 1000)
 
-    # Compute stats — counts are mutually exclusive:
-    # sources_ok/degraded only count sources that completed (status != "failed").
-    # sources_failed covers everything that reached a failed terminal status.
+    # Compute source outcome counts (must be before manifest stats)
     sources_ok = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "OK")
     sources_degraded = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "DEGRADED")
     sources_failed = sum(1 for r in source_results if r.status == "failed")
     total_chunks = sum(r.chunk_count for r in source_results)
 
+    # Compute total_time_ms once (ingest + BM25; manifest/report writing excluded)
     total_time_ms = int((time.time() - start_time) * 1000)
 
-    # Step 6: Update ingest run
+    # Step 5b: Write manifest
+    manifest_stats = {
+        "total_sources": len(urls),
+        "ok_count": sources_ok,
+        "degraded_count": sources_degraded,
+        "failed_count": sources_failed,
+        "duplicate_count": 0,
+        "total_time_ms": total_time_ms,
+        "bm25_time_ms": bm25_time_ms,
+    }
+    try:
+        manifest_path = write_manifest(conn, ckb_id, ingest_run_id, config, manifest_stats)
+        logger.info("Manifest written: %s", manifest_path)
+    except Exception as e:
+        logger.warning("Manifest write failed (non-fatal): %s", e)
+
+    # Step 5c: Generate ingest report
+    try:
+        ingest_report = generate_ingest_report(conn, ingest_run_id)
+        logger.info("Ingest report generated: %d sources", len(ingest_report.sources))
+    except Exception as e:
+        logger.warning("Ingest report generation failed (non-fatal): %s", e)
+
+    # Step 6: Update ingest run — include bm25_time_ms in stats_json
     stats_json = {
         "sources_ok": sources_ok,
         "sources_degraded": sources_degraded,
         "sources_failed": sources_failed,
         "total_chunks": total_chunks,
-        "total_time_ms": total_time_ms
+        "total_time_ms": total_time_ms,
+        "bm25_time_ms": bm25_time_ms,
     }
     update_ingest_run(conn, ingest_run_id, status="completed", stats_json=stats_json)
 

@@ -44,25 +44,33 @@ def insert_metrics_source(
     boilerplate_time_ms = timings.get("boilerplate_time_ms", 0)
     embed_time_ms = timings.get("embed_time_ms", 0)
     qdrant_time_ms = timings.get("qdrant_time_ms", 0)
+    ocr_time_ms = timings.get("ocr_time_ms", None)  # None for non-OCR paths
     total_time_ms = timings.get("total_time_ms", 0)
+    # bm25 is CKB-level (orchestrator); graph wiring deferred to CP-14
+    bm25_time_ms = 0
+    graph_time_ms = 0
 
     cursor.execute("""
         INSERT INTO metrics_source (
             source_id, ingest_run_id,
             fetch_time_ms, parse_time_ms, normalize_time_ms,
             quality_time_ms, chunk_time_ms, validate_time_ms,
-            dedup_time_ms, boilerplate_time_ms,
-            embed_time_ms, qdrant_time_ms, total_time_ms,
+            ocr_time_ms, dedup_time_ms, boilerplate_time_ms,
+            embed_time_ms, qdrant_time_ms,
+            bm25_time_ms, graph_time_ms,
+            total_time_ms,
             chunk_count, extracted_chars,
             quality_tier, quality_score,
             failure_reason
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         source_id, ingest_run_id,
         fetch_time_ms, parse_time_ms, normalize_time_ms,
         quality_time_ms, chunk_time_ms, validate_time_ms,
-        dedup_time_ms, boilerplate_time_ms,
-        embed_time_ms, qdrant_time_ms, total_time_ms,
+        ocr_time_ms, dedup_time_ms, boilerplate_time_ms,
+        embed_time_ms, qdrant_time_ms,
+        bm25_time_ms, graph_time_ms,
+        total_time_ms,
         chunk_count, extracted_chars,
         quality_tier, quality_score,
         failure_reason

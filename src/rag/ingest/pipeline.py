@@ -32,6 +32,8 @@ from .chunker import chunk_document
 from .chunk_validator import validate_chunks
 from .dedup import deduplicate_chunks
 from .boilerplate import suppress_boilerplate
+from .ocr import ocr_fallback, OCRTimeoutError, OCRError, OCRResult
+from ..models.elements import DocumentElement
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +120,7 @@ def process_source(
     quality_score = None
     chunk_count = 0
     extracted_chars = 0
+    ocr_result: Optional[OCRResult] = None
 
     try:
         # --- Stage 1: Fetch ---
@@ -158,9 +161,9 @@ def process_source(
             logger.warning("Fetch error for %s: %s", url, e)
             timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
             timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
-            update_source_status(conn, source_id, "failed", error_reason="fetch_error")
-            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_error")
-            return SourceResult(source_id, None, "failed", None, 0, "fetch_error", timings)
+            update_source_status(conn, source_id, "failed", error_reason="fetch_connection_error")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_connection_error")
+            return SourceResult(source_id, None, "failed", None, 0, "fetch_connection_error", timings)
 
         # Cache fetch result
         cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers)
@@ -176,6 +179,7 @@ def process_source(
 
         timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
         logger.debug("Fetch completed in %d ms", timings["fetch_time_ms"])
+        fetch_method = "basic"  # basic_fetch() always used for initial fetch
 
         # --- Stage 1.5: Content type detection ---
         content_type = _detect_content_type(fetch_result, url)
@@ -208,30 +212,97 @@ def process_source(
                 elapsed_time=elapsed_time
             )
 
+        # Update fetch_method in source table: "rendered" if HTML SPA path was used
+        if content_type == "html" and rescue_result.step_succeeded >= 3:
+            fetch_method = "rendered"
+        conn.execute(
+            "UPDATE source SET fetch_method=? WHERE source_id=?",
+            (fetch_method, source_id)
+        )
+        conn.commit()
+
+        # Generate doc_id here (moved from Stage 3 — needed in OCR and viability-fail paths)
+        doc_id = generate_doc_id(source_id, version=1)
+
         # Check if rescue ladder produced viable output
         if not rescue_result.viable:
+            # Always record parse time at block entry — all return paths need it
             timings["parse_time_ms"] = int((time.time() - parse_start) * 1000)
-            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
 
-            # If no elements at all, it's a parse_error
-            if rescue_result.step_succeeded == 0:
-                update_source_status(conn, source_id, "failed", error_reason="parse_error")
-                insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "parse_error")
-                return SourceResult(source_id, None, "failed", None, 0, "parse_error", timings)
+            ocr_eligible = (
+                content_type == "pdf"
+                and rescue_result.step_succeeded > 0
+                and config.runtime.get("ocr", {}).get("enabled", True)
+                and (time.time() - pipeline_start) < config.runtime["budgets"]["per_source_total_budget_s"]
+            )
+            if ocr_eligible:
+                # Attempt OCR fallback before giving up
+                ocr_start = time.time()
+                try:
+                    ocr_result = ocr_fallback(fetch_result.content_bytes, config)
+                except OCRTimeoutError:
+                    timings["ocr_time_ms"] = int((time.time() - ocr_start) * 1000)
+                    timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+                    update_source_status(conn, source_id, "failed", error_reason="ocr_timeout")
+                    insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "ocr_timeout")
+                    return SourceResult(source_id, None, "failed", None, 0, "ocr_timeout", timings)
+                except OCRError:
+                    timings["ocr_time_ms"] = int((time.time() - ocr_start) * 1000)
+                    timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+                    update_source_status(conn, source_id, "failed", error_reason="ocr_error")
+                    insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "ocr_error")
+                    return SourceResult(source_id, None, "failed", None, 0, "ocr_error", timings)
+
+                timings["ocr_time_ms"] = int((time.time() - ocr_start) * 1000)
+
+                if ocr_result.viable:
+                    # Wrap OCR text as a single DocumentElement, then fall through to Stage 3
+                    elements = [DocumentElement(
+                        element_id=0,
+                        element_type="paragraph",
+                        text=ocr_result.text,
+                        metadata={"ocr_source": True},
+                    )]
+                    parser_used = "tesseract"
+                    time_budget_hit = False
+                    # doc_id already set above; fall through to Stage 3 (normalize)
+                else:
+                    # OCR ran but still non-viable → persist partial doc row then fail
+                    timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+                    insert_doc(
+                        conn=conn, doc_id=doc_id, source_id=source_id, ckb_id=ckb_id,
+                        version=1, active=False, title=None, author=None,
+                        published_at=None, date_confidence=None, language="en",
+                        doc_type="unknown", parser_used="tesseract",
+                        ocr_used=True, ocr_engine="tesseract",
+                        ocr_pages_processed=ocr_result.pages_processed,
+                        quality_tier="FAILED", quality_score=0.0,
+                        quality_signals=ocr_result.quality_signals,
+                    )
+                    update_source_status(conn, source_id, "failed", error_reason="viability_failed")
+                    insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, "FAILED", 0.0, "viability_failed")
+                    return SourceResult(source_id, doc_id, "failed", "FAILED", 0, "viability_failed", timings)
             else:
-                # Rescue ladder returned non-viable elements (all steps failed viability)
-                update_source_status(conn, source_id, "failed", error_reason="viability_failed")
-                insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, "FAILED", 0.0, "viability_failed")
-                return SourceResult(source_id, None, "failed", "FAILED", 0, "viability_failed", timings)
+                # HTML, or total parse failure, or OCR disabled/budget exhausted
+                timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+                if rescue_result.step_succeeded == 0:
+                    update_source_status(conn, source_id, "failed", error_reason="parse_error")
+                    insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "parse_error")
+                    return SourceResult(source_id, None, "failed", None, 0, "parse_error", timings)
+                else:
+                    update_source_status(conn, source_id, "failed", error_reason="viability_failed")
+                    insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, "FAILED", 0.0, "viability_failed")
+                    return SourceResult(source_id, None, "failed", "FAILED", 0, "viability_failed", timings)
+        else:
+            # rescue_result.viable is True — assign from rescue ladder output
+            elements = rescue_result.elements
+            parser_used = rescue_result.parser_used
+            time_budget_hit = rescue_result.time_budget_hit
+            timings["parse_time_ms"] = int((time.time() - parse_start) * 1000)
 
-        elements = rescue_result.elements
-        parser_used = rescue_result.parser_used
-        time_budget_hit = rescue_result.time_budget_hit
-
-        timings["parse_time_ms"] = int((time.time() - parse_start) * 1000)
         logger.debug(
             "Rescue ladder completed in %d ms: step=%d, parser=%s, elements=%d, time_budget_hit=%s",
-            timings["parse_time_ms"],
+            timings.get("parse_time_ms", 0),
             rescue_result.step_succeeded,
             parser_used,
             len(elements),
@@ -241,9 +312,7 @@ def process_source(
         # --- Stage 3: Normalize ---
         normalize_start = time.time()
 
-        # Generate doc_id (version=1 for first doc from this source)
-        doc_id = generate_doc_id(source_id, version=1)
-
+        # doc_id was generated before the viability check block (see above)
         text_raw, text_norm = normalize_text(elements, doc_id, ckb_id, config)
         extracted_chars = len(text_raw)
 
@@ -263,6 +332,14 @@ def process_source(
             quality_tier = "DEGRADED"
             logger.info("Quality tier capped at DEGRADED due to time_budget_hit")
 
+        # OCR quality tier override — OCR content is accepted as DEGRADED by default (§10.2)
+        if ocr_result is not None and quality_tier == "OK":
+            quality_tier = "DEGRADED"
+
+        # OCR quality signals merge — keys ocr_char_count/ocr_alpha_ratio added to signals
+        if ocr_result is not None:
+            quality_result.signals.update(ocr_result.quality_signals)
+
         timings["quality_time_ms"] = int((time.time() - quality_start) * 1000)
         logger.debug("Quality: tier=%s score=%.2f in %d ms", quality_tier, quality_score, timings["quality_time_ms"])
 
@@ -277,8 +354,8 @@ def process_source(
         doc_type = detect_doc_type(elements, text_norm, parser_used)
         logger.debug("Doc type: %s", doc_type)
 
-        # --- Stage 5.5: Persist table structures (PDF only) ---
-        if rescue_result.table_structures:
+        # --- Stage 5.5: Persist table structures (PDF only, non-OCR path) ---
+        if rescue_result.table_structures and ocr_result is None:
             persist_tables_json(rescue_result.table_structures, doc_id, ckb_id)
             logger.debug("Persisted %d tables to JSON", len(rescue_result.table_structures))
 
@@ -301,13 +378,15 @@ def process_source(
             author=None,
             published_at=None,
             date_confidence=None,
-            language="en",  # Assume English for now
+            language="en",
             doc_type=doc_type,
             parser_used=parser_used,
-            ocr_used=False,
+            ocr_used=ocr_result is not None,
+            ocr_engine="tesseract" if ocr_result is not None else None,
+            ocr_pages_processed=ocr_result.pages_processed if ocr_result is not None else None,
             quality_tier=quality_tier,
             quality_score=quality_score,
-            quality_signals=quality_result.signals
+            quality_signals=quality_result.signals,  # OCR signals already merged above
         )
         logger.debug("Inserted doc %s", doc_id)
 

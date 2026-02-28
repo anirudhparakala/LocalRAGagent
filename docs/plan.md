@@ -52,6 +52,7 @@ pytest tests/test_cp01.py -v
 **Acceptance check**: `pytest tests/test_cp02.py` — fetches a known stable public URL (e.g., httpbin or a fixture HTML file served locally), asserts: source row in DB with status=`fetching`→`done`, raw file cached on disk, content_hash is sha256 hex, canonical_url strips utm params.
 
 **Commands**:
+
 ```bash
 # Tests assume package already installed via CP-01 method
 pytest tests/test_cp02.py -v
@@ -1418,17 +1419,554 @@ pytest tests/test_cp12.py -v
 **Goal**: Tesseract OCR for near-empty PDFs (§10), manifest generation (§3.4), per-source metrics (§18), ingest report (§19).
 
 **Files / modules touched**:
-- `src/rag/ingest/ocr.py` — `ocr_fallback(raw_bytes, config) -> OCRResult`; Tesseract with page cap and time cap; re-normalize → re-quality → re-chunk → re-validate
-- `src/rag/ingest/manifest.py` — `write_manifest(ckb_id, ingest_run_id, config, stats) -> path`; all required fields per §3.4 including resolved_config snapshot
-- `src/rag/ingest/report.py` — `generate_ingest_report(ingest_run_id) -> IngestReport`; summary + per-source rows (§19)
-- `src/rag/db/ops_metrics.py` — ensure all 15 timing/count fields populated with failure_reason taxonomy
+- `src/rag/ingest/ocr.py` — `ocr_fallback(raw_bytes, config) -> OCRResult`; Tesseract with page cap and time cap
+- `src/rag/ingest/manifest.py` — `write_manifest(conn, ckb_id, ingest_run_id, config, stats) -> Path`; all required fields per §3.4 including resolved_config snapshot
+- `src/rag/ingest/report.py` — `generate_ingest_report(conn, ingest_run_id) -> IngestReport`; summary + per-source rows (§19)
+- `src/rag/db/ops_metrics.py` — fix INSERT to add the 3 missing timing fields (`ocr_time_ms`, `bm25_time_ms`, `graph_time_ms`); all other fields already present (total after fix: 18 data fields)
+- `src/rag/db/ops_doc.py` — **verify only** (no edit expected): confirm that `insert_doc()` already accepts `ocr_engine: Optional[str] = None` and `ocr_pages_processed: Optional[int] = None` as optional keyword arguments (CP-09 added the columns to the schema; the function signature should already have these params defaulting to `None`). If they are absent, add them — but change nothing else. The Stage 6 call and the OCR-still-failing call both pass these arguments; `ops_doc.py` must accept them or the calls will raise `TypeError`.
+- `src/rag/ingest/pipeline.py` — wire OCR branch: after PDF rescue ladder viability failure, attempt `ocr_fallback()` before marking source failed; update `insert_doc()` call to pass `ocr_used`, `ocr_engine`, `ocr_pages_processed`; add `"ocr_time_ms"` to timings dict; fix `"fetch_error"` → `"fetch_connection_error"` in catch-all FetchError handler; write `fetch_method` to source table (`"basic"` after `basic_fetch()`, `"rendered"` when HTML rescue ladder used rendered fetch i.e. `step_succeeded >= 3`). **New imports to add**: `from .ocr import ocr_fallback, OCRTimeoutError, OCRError, OCRResult` and `from ..models.elements import DocumentElement` (required for the OCR success path which constructs `DocumentElement(element_id=0, element_type="paragraph", ...)`)
+- `src/rag/ingest/orchestrator.py` — call `write_manifest()` and `generate_ingest_report()` after BM25 build; add `bm25_time_ms` to ingest run stats_json (not per-source metrics). **New imports to add**: `from .manifest import write_manifest` and `from .report import generate_ingest_report`
 
-**Interfaces impacted**: `ocr_fallback()`, `write_manifest()`, `generate_ingest_report()`, `IngestReport`.
+**Interfaces impacted**: `ocr_fallback()`, `OCRResult`, `write_manifest()`, `generate_ingest_report()`, `IngestReport`.
 
-**Acceptance check**: `pytest tests/test_cp13.py` — (a) OCR: fixture scanned PDF (or mocked Tesseract output) produces viable text marked DEGRADED; (b) manifest JSON written with all required fields, `resolved_config` matches loaded config; (c) ingest report has correct ok/degraded/failed/duplicate counts matching DB state.
+---
+
+### CP-13 — Resolved interface definitions
+
+#### `OCRResult` dataclass
+
+```python
+@dataclass
+class OCRResult:
+    text: str                  # Full OCR-extracted text (concatenated across pages)
+    pages_processed: int       # Number of pages OCR was run on
+    viable: bool               # True if text passes viability thresholds after OCR
+    ocr_time_ms: int           # Wall-clock time for OCR execution
+    quality_signals: dict      # Signals to merge into doc.quality_signals_json (keys: ocr_char_count, ocr_alpha_ratio)
+
+class OCRTimeoutError(Exception):
+    """Raised by ocr_fallback() when OCR exceeds config.runtime["ocr"]["budget_s"] time cap."""
+
+class OCRError(Exception):
+    """Raised by ocr_fallback() when Tesseract process errors (non-timeout failure, e.g. crash or bad input)."""
+```
+
+#### `IngestReport` dataclass
+
+```python
+@dataclass
+class IngestReport:
+    ingest_run_id: str
+    summary: dict              # Keys: sources_submitted, sources_done, ok_count, degraded_count, failed_count, duplicate_count
+    sources: list[dict]        # One dict per source with §19.2 fields (see below)
+
+# Per-source dict keys (§19.2):
+#   url_original, url_final, status, fetch_method, parser_used, doc_type,
+#   quality_tier, quality_score, chunk_count, ocr_used,
+#   duplicates_skipped_count, boilerplate_excluded_count, error_reason
+```
+
+`IngestReport` must be JSON-serializable (all fields are primitives, dicts, or lists of primitives).
+
+---
+
+### CP-13 — ocr_fallback() implementation
+
+**PDF rasterization**: Use PyMuPDF (`import fitz` — already a dependency from CP-09). Open the raw PDF bytes with `fitz.open(stream=raw_bytes, filetype="pdf")`. For each page index `i` from `0` up to `min(doc.page_count, config.runtime["ocr"]["max_pages"])`, render the page as a pixmap: `pix = page.get_pixmap()`, convert to a PIL `Image`: `image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)`, then call `pytesseract.image_to_string(image)`. Concatenate all page texts with newline separator into `OCRResult.text`. Increment `pages_processed` for each page completed. Check elapsed wall-clock time after each page; if it exceeds `config.runtime["ocr"]["budget_s"]`, raise `OCRTimeoutError`. Any non-timeout exception from `pytesseract` — including `pytesseract.pytesseract.TesseractNotFoundError` (Tesseract binary not installed) and any other process/environment error — is caught and re-raised as `OCRError`. This ensures the pipeline's `except OCRError:` handler fires and marks the source `ocr_error` rather than propagating to the outer `except Exception:` catch-all (`pipeline_error`). No new library dependencies — PyMuPDF is already installed, `Pillow` is a transitive dependency, `pytesseract` wraps the system Tesseract binary.
+
+**Exception handling skeleton for `ocr_fallback()`**:
+```python
+import time
+import fitz
+from PIL import Image
+import pytesseract
+
+def ocr_fallback(raw_bytes: bytes, config) -> OCRResult:
+    budget_s = config.runtime["ocr"]["budget_s"]
+    max_pages = config.runtime["ocr"]["max_pages"]
+    start = time.time()
+    pages_processed = 0
+    page_texts = []
+
+    doc = fitz.open(stream=raw_bytes, filetype="pdf")
+    for i in range(min(doc.page_count, max_pages)):
+        if (time.time() - start) >= budget_s:
+            raise OCRTimeoutError(f"OCR exceeded {budget_s}s budget after {pages_processed} pages")
+        page = doc[i]
+        pix = page.get_pixmap()
+        image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+        try:
+            page_text = pytesseract.image_to_string(image)
+        except Exception as exc:
+            if isinstance(exc, OCRTimeoutError):
+                raise
+            raise OCRError(f"Tesseract failed on page {i}: {exc}") from exc
+        page_texts.append(page_text)
+        pages_processed += 1
+
+    text = "\n".join(page_texts)
+    ocr_time_ms = int((time.time() - start) * 1000)
+    alpha_chars = sum(1 for c in text if c.isalpha())
+    alpha_ratio = alpha_chars / max(1, len(text))
+    viable = (
+        len(text) >= config.runtime["viability"]["viable_min_chars"]
+        and alpha_ratio >= config.runtime["viability"]["alpha_min_ratio"]
+    )
+    return OCRResult(
+        text=text,
+        pages_processed=pages_processed,
+        viable=viable,
+        ocr_time_ms=ocr_time_ms,
+        quality_signals={"ocr_char_count": len(text), "ocr_alpha_ratio": round(alpha_ratio, 4)},
+    )
+```
+
+**Note**: `OCRTimeoutError` is checked first in the inner except so it is never accidentally wrapped as `OCRError`. The `isinstance` guard is technically redundant here (the time check raises before calling pytesseract), but it makes the intent explicit.
+
+**Viability check and return**: After the page loop, `ocr_time_ms` is computed as wall-clock elapsed since `start`. The viability check uses the same two thresholds as the rescue ladder (`viable_min_chars`, `alpha_min_ratio`). `OCRResult.quality_signals` carries `ocr_char_count` and `ocr_alpha_ratio` for merging into `doc.quality_signals_json` at Stage 4. All five `OCRResult` fields are populated in the return statement — the implementer must not leave `ocr_time_ms` unset (doing so raises `TypeError` at instantiation).
+
+**Variable initialization**: At the top of `process_source()` (alongside `doc_id = None`, `quality_tier = None`, etc.), add `ocr_result: Optional[OCRResult] = None`. Import `OCRResult` from `.ocr`. This ensures `ocr_result` is always defined when referenced at Stage 6.
+
+---
+
+### CP-13 — OCR pipeline wiring (pipeline.py changes)
+
+OCR is attempted only when **all** of these are true:
+0. `config.runtime.get("ocr", {}).get("enabled", True) is True` (OCR enabled in config)
+1. `content_type == "pdf"`
+2. `rescue_result.viable == False` (rescue ladder produced non-viable text)
+3. `rescue_result.step_succeeded > 0` (at least one parser ran — not a total parse failure)
+4. `(time.time() - pipeline_start) < config.runtime["budgets"]["per_source_total_budget_s"]` (per-source budget not already exhausted)
+
+**Placement in pipeline.py**: Three coordinated changes:
+
+**(a) Move `doc_id` generation**: Remove `doc_id = generate_doc_id(source_id, version=1)` from Stage 3 (normalize) and place it immediately **before** the `if not rescue_result.viable:` block. This makes `doc_id` available in both the OCR-success and OCR-failed paths.
+
+**(b) `fetch_method` writing**: After `update_source_fetch_result(...)` (Stage 1), add:
+```python
+fetch_method = "basic"  # basic_fetch() always used for initial fetch
+```
+After the rescue ladder returns (Stage 2), for HTML sources, update if rendered was used:
+```python
+if content_type == "html" and rescue_result.step_succeeded >= 3:
+    fetch_method = "rendered"
+conn.execute("UPDATE source SET fetch_method=? WHERE source_id=?", (fetch_method, source_id))
+conn.commit()
+```
+
+**(c) Replace the `viability_failed` early-return block** with the full OCR branch:
+
+```python
+# doc_id is now generated here (moved from Stage 3):
+doc_id = generate_doc_id(source_id, version=1)
+
+# --- OCR branch / viability failure ---
+if not rescue_result.viable:
+    # Always record parse time at entry — all return paths in this block need it.
+    timings["parse_time_ms"] = int((time.time() - parse_start) * 1000)
+
+    ocr_eligible = (
+        content_type == "pdf"
+        and rescue_result.step_succeeded > 0
+        and config.runtime.get("ocr", {}).get("enabled", True)
+        and (time.time() - pipeline_start) < config.runtime["budgets"]["per_source_total_budget_s"]
+    )
+    if ocr_eligible:
+        # Attempt OCR fallback before giving up
+        ocr_start = time.time()
+        try:
+            ocr_result = ocr_fallback(fetch_result.content_bytes, config)
+        except OCRTimeoutError:
+            timings["ocr_time_ms"] = int((time.time() - ocr_start) * 1000)
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="ocr_timeout")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "ocr_timeout")
+            return SourceResult(source_id, None, "failed", None, 0, "ocr_timeout", timings)
+        except OCRError:
+            timings["ocr_time_ms"] = int((time.time() - ocr_start) * 1000)
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            update_source_status(conn, source_id, "failed", error_reason="ocr_error")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "ocr_error")
+            return SourceResult(source_id, None, "failed", None, 0, "ocr_error", timings)
+
+        timings["ocr_time_ms"] = int((time.time() - ocr_start) * 1000)
+
+        if ocr_result.viable:
+            # Wrap OCR text as a single DocumentElement, then fall through to Stage 3.
+            # NOTE: do NOT assign elements/parser_used/time_budget_hit from rescue_result
+            # below — those assignments must be guarded by the else clause (see note below).
+            elements = [DocumentElement(
+                element_id=0,
+                element_type="paragraph",
+                text=ocr_result.text,
+                metadata={"ocr_source": True},
+            )]
+            parser_used = "tesseract"
+            time_budget_hit = False  # OCR succeeded; rescue ladder budget state is irrelevant
+            # doc_id already set above; fall through to Stage 3 (normalize)
+        else:
+            # OCR ran but still non-viable → persist partial doc row then fail
+            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+            insert_doc(
+                conn=conn, doc_id=doc_id, source_id=source_id, ckb_id=ckb_id,
+                version=1, active=False, title=None, author=None,
+                published_at=None, date_confidence=None, language="en",
+                doc_type="unknown", parser_used="tesseract",
+                ocr_used=True, ocr_engine="tesseract",
+                ocr_pages_processed=ocr_result.pages_processed,
+                quality_tier="FAILED", quality_score=0.0,
+                quality_signals=ocr_result.quality_signals,
+            )
+# doc_type="unknown" is used because doc-type detection (Stage 5) has not run at this point.
+# The insert_doc() signature has doc_type: str (non-optional); passing None violates the type
+# annotation even though SQLite would accept it. "unknown" is consistent with how detect_doc_type()
+# would handle unrecognizable content and avoids a type-annotation mismatch.
+            update_source_status(conn, source_id, "failed", error_reason="viability_failed")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, "FAILED", 0.0, "viability_failed")
+            return SourceResult(source_id, doc_id, "failed", "FAILED", 0, "viability_failed", timings)
+    else:
+        # HTML, or total parse failure (step_succeeded == 0), or OCR disabled/budget exhausted
+        timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+        if rescue_result.step_succeeded == 0:
+            update_source_status(conn, source_id, "failed", error_reason="parse_error")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "parse_error")
+            return SourceResult(source_id, None, "failed", None, 0, "parse_error", timings)
+        else:
+            update_source_status(conn, source_id, "failed", error_reason="viability_failed")
+            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, "FAILED", 0.0, "viability_failed")
+            return SourceResult(source_id, None, "failed", "FAILED", 0, "viability_failed", timings)
+else:
+    # rescue_result.viable is True — assign from rescue ladder output
+    elements = rescue_result.elements
+    parser_used = rescue_result.parser_used
+    time_budget_hit = rescue_result.time_budget_hit
+    timings["parse_time_ms"] = int((time.time() - parse_start) * 1000)
+```
+
+**Critical structural note**: The `else:` clause at the bottom of the above block (`else: elements = rescue_result.elements ...`) replaces the following **four** lines that exist in the pre-CP-13 pipeline immediately after the viability check: `elements = rescue_result.elements`, `parser_used = rescue_result.parser_used`, `time_budget_hit = rescue_result.time_budget_hit`, and `timings["parse_time_ms"] = int((time.time() - parse_start) * 1000)`. All four must be removed and replaced with the `else:` clause shown above. Without this change the OCR-success path would silently overwrite `elements` and `parser_used` with the non-viable rescue ladder output before reaching Stage 3; and the `timings["parse_time_ms"]` line left outside the if/else block would overwrite the value already set inside the block with a later timestamp.
+
+**Also remove `timings["total_time_ms"]` from the non-viable block entry**: The pre-CP-13 pipeline sets both `timings["parse_time_ms"]` and `timings["total_time_ms"]` at the top of the `if not rescue_result.viable:` block (the second line immediately after `parse_time_ms`), because all pre-CP-13 paths inside that block return immediately. After restructuring, the OCR-success path falls through to Stages 3–8 without returning — so `timings["total_time_ms"]` must NOT be set at block entry. Remove that line from the block top. In the restructured block, `total_time_ms` is set only inside each early-exit return path (after `OCRTimeoutError`, after `OCRError`, after OCR-still-failing, and in the non-OCR early-exit `else:`). Leaving the line at block entry would cause OCR-success sources to record `total_time_ms` before normalize/quality/chunk/embed stages complete — a silent timing corruption.
+
+**OCR → normalize interface**: `ocr_fallback()` returns an `OCRResult`. The caller wraps the text as a single `DocumentElement(element_id=0, element_type="paragraph", text=ocr_result.text, metadata={"ocr_source": True})` and sets `parser_used = "tesseract"` before continuing to Stage 3 (normalize). `doc_id` is already generated (moved from Stage 3 — see pseudocode above); Stage 3 must not re-generate it.
+
+**Quality tier and signals for OCR sources (Stage 4 additions)**: Immediately after the `time_budget_hit` quality cap check at Stage 4, add the following two guarded blocks:
+
+```python
+# OCR quality tier override — only for OCR-success sources
+if ocr_result is not None and quality_tier == "OK":
+    quality_tier = "DEGRADED"  # §10.2: OCR content accepted as DEGRADED by default
+# evaluate_quality() can only return OK or DEGRADED here (FAILED requires viability failure,
+# which OCR-viable text already passed). The `if ocr_result is not None` guard is mandatory:
+# without it, non-OCR sources scoring OK would be wrongly downgraded.
+
+# OCR quality signals merge — only for OCR-success sources
+if ocr_result is not None:
+    quality_result.signals.update(ocr_result.quality_signals)
+# OCR keys (ocr_char_count, ocr_alpha_ratio) do not conflict with standard keys
+# (len_score, alpha_score, etc.). The `if ocr_result is not None` guard is mandatory:
+# without it, a bare update() would raise AttributeError for non-OCR sources where
+# ocr_result is None. The merged dict is stored in doc.quality_signals_json.
+```
+
+**(d) Stage 5.5 guard for OCR sources**: The existing pipeline has `if rescue_result.table_structures: persist_tables_json(rescue_result.table_structures, doc_id, ckb_id)` between Stage 5 (doc_type) and Stage 6 (insert_doc). For an OCR-success source, `rescue_result` has `viable=False` but may carry `table_structures` from the pdfplumber step of the PDF rescue ladder. Persisting those tables would store artifacts from a failed parse alongside an OCR-only doc — incorrect. Change the guard to:
+
+```python
+# Stage 5.5: Persist table structures (PDF only, non-OCR path)
+if rescue_result.table_structures and ocr_result is None:
+    persist_tables_json(rescue_result.table_structures, doc_id, ckb_id)
+    logger.debug("Persisted %d tables to JSON", len(rescue_result.table_structures))
+```
+
+The `ocr_result is None` check ensures table structures from a failed parse are not persisted when OCR supplied the canonical content.
+
+**Stage 6 `insert_doc()` — conditional OCR fields**: Stage 6 is shared by all successful sources (OCR and non-OCR). Use the following conditional expressions so both paths are handled correctly:
+
+```python
+insert_doc(
+    conn=conn,
+    doc_id=doc_id,
+    source_id=source_id,
+    ckb_id=ckb_id,
+    version=1,
+    active=True,
+    title=title,
+    author=None,
+    published_at=None,
+    date_confidence=None,
+    language="en",
+    doc_type=doc_type,
+    parser_used=parser_used,
+    ocr_used=ocr_result is not None,
+    ocr_engine="tesseract" if ocr_result is not None else None,
+    ocr_pages_processed=ocr_result.pages_processed if ocr_result is not None else None,
+    quality_tier=quality_tier,
+    quality_score=quality_score,
+    quality_signals=quality_result.signals,  # already merged with OCR signals above if applicable
+)
+```
+
+**OCR still-failing behavior**: If `ocr_result.viable is False`, `insert_doc()` is called with `active=False`, `ocr_used=True`, `ocr_engine="tesseract"`, `ocr_pages_processed=ocr_result.pages_processed`, `quality_tier="FAILED"`, `quality_score=0.0`, `quality_signals=ocr_result.quality_signals` — so the report can show that OCR was attempted. The source is then marked `viability_failed`. See the full pseudocode above for the exact call.
+
+---
+
+### CP-13 — ops_metrics.py fix
+
+**Current gap**: The INSERT statement in `ops_metrics.py` is missing `ocr_time_ms`, `bm25_time_ms`, `graph_time_ms`. The schema DDL already has these three columns. CP-13 adds them to the INSERT. After this fix the INSERT covers 19 data fields: 13 timing fields (fetch, parse, normalize, quality, chunk, validate, ocr, dedup, boilerplate, embed, qdrant, bm25, graph) + total_time_ms + extracted_chars + chunk_count + quality_tier + quality_score + failure_reason.
+
+**bm25_time_ms in per-source table**: BM25 is rebuilt once per run (in orchestrator), not per source. Set `bm25_time_ms = 0` for all per-source metrics rows. The actual BM25 build time is recorded in `ingest_run.stats_json` by the orchestrator (`bm25_time_ms` key added to the stats dict).
+
+**graph_time_ms in per-source table**: Graph pipeline wiring is deferred to CP-14 (per CP-12 plan). Set `graph_time_ms = 0` for all per-source metrics rows in CP-13. CP-14 will populate this field when graph building is wired into `pipeline.py`.
+
+**`fetch_connection_error` fix**: The §18.1 taxonomy has `fetch_connection_error` (DNS/TCP/TLS failure) but the pipeline currently maps generic `FetchError` → `"fetch_error"` which is not in the taxonomy. CP-13 fixes this: catch-all `FetchError` → `"fetch_connection_error"`.
+
+**Extraction logic for new columns in `insert_metrics_source()`**: The three new timing fields must be extracted with safe defaults — direct key access will `KeyError` on non-OCR and early-exit paths:
+- `ocr_time_ms`: `timings.get("ocr_time_ms", None)` — `None` for all non-OCR paths; set in `timings` only when OCR ran (every OCR code path sets `timings["ocr_time_ms"]` before calling `insert_metrics_source()`).
+- `bm25_time_ms`: hardcode `0` — BM25 runs once at orchestrator level, never per-source.
+- `graph_time_ms`: hardcode `0` — graph wiring is deferred to CP-14; this field is always `0` in CP-13.
+
+The updated VALUES tuple must therefore read: `..., timings.get("ocr_time_ms", None), 0, 0, ...` (in column order: `ocr_time_ms, bm25_time_ms, graph_time_ms`). The INSERT column list and VALUES placeholder count must both grow by 3 (from 18 to 21 total `?` markers).
+
+---
+
+### CP-13 — write_manifest() signature and stats computation
+
+**Revised signature**: `write_manifest(conn, ckb_id, ingest_run_id, config, stats) -> Path`
+
+`conn` is added so `write_manifest()` can query the `chunk` table directly for aggregate counts.
+
+**Stats dict passed by orchestrator** (keys the orchestrator already knows from `source_results`):
+```python
+stats = {
+    "total_sources": len(urls),
+    "ok_count": sources_ok,
+    "degraded_count": sources_degraded,
+    "failed_count": sources_failed,
+    "duplicate_count": 0,          # source-level dedup deferred to CP-20; always 0
+    "total_time_ms": total_time_ms,
+    "bm25_time_ms": bm25_time_ms,  # wall-clock time of BM25 build (from orchestrator)
+}
+```
+
+**Inside `write_manifest()`**, compute the remaining stats via DB queries:
+```python
+# total_chunks_indexed: active, non-duplicate, non-boilerplate chunks
+total_chunks_indexed = conn.execute(
+    "SELECT COUNT(*) FROM chunk WHERE ckb_id=? AND active=1 AND duplicate_of_chunk_id IS NULL AND (boilerplate_flag IS NULL OR boilerplate_flag=0)",
+    (ckb_id,)
+).fetchone()[0]
+
+# total_chunks_skipped_dedup: chunks marked as duplicates
+total_chunks_skipped_dedup = conn.execute(
+    "SELECT COUNT(*) FROM chunk WHERE ckb_id=? AND duplicate_of_chunk_id IS NOT NULL",
+    (ckb_id,)
+).fetchone()[0]
+
+# total_chunks_skipped_boilerplate: chunks flagged as boilerplate
+total_chunks_skipped_boilerplate = conn.execute(
+    "SELECT COUNT(*) FROM chunk WHERE ckb_id=? AND boilerplate_flag=1",
+    (ckb_id,)
+).fetchone()[0]
+```
+
+**Merging stats into manifest**: After computing the three DB-derived counts, build the final `manifest["stats"]` dict by starting from the `stats` argument and adding the DB-computed fields:
+
+```python
+manifest_stats = dict(stats)  # copy all orchestrator-provided fields (total_sources, ok_count,
+                               # degraded_count, failed_count, duplicate_count,
+                               # total_time_ms, bm25_time_ms)
+manifest_stats["total_chunks_indexed"] = total_chunks_indexed
+manifest_stats["total_chunks_skipped_dedup"] = total_chunks_skipped_dedup
+manifest_stats["total_chunks_skipped_boilerplate"] = total_chunks_skipped_boilerplate
+# manifest["stats"] = manifest_stats  — all 8 required §3.4 fields are present, plus
+# total_time_ms and bm25_time_ms as additional fields (not required by §3.4 but useful).
+```
+
+**Manifest file location**: `ckb/{ckb_id}/manifest/manifest_{ingest_run_id}.json` — directory created if not exists.
+
+**`manifest_version`**: hardcoded `"1.0"`.
+
+**`created_at`**: `datetime.now(timezone.utc).isoformat()` at the moment `write_manifest()` is called.
+
+**`config_version`**: from `config.config_version` (e.g., `"phase1_v1"`).
+
+**`resolved_config`**: The full `config.runtime` dict (as loaded from ckb_config.yaml, after defaults are applied). All values are JSON-native (strings, ints, floats, bools, lists) — serialize directly with `json.dumps`.
+
+**`ckb_id`**: From the `ckb_id` parameter passed to `write_manifest()`.
+
+**`ingest_run_id`**: From the `ingest_run_id` parameter passed to `write_manifest()`.
+
+**`embedding.model_id`** and **`embedding.dim`**: From `config.runtime["embedding"]["model_id"]` and `config.runtime["embedding"]["dim"]` respectively (e.g., `"snowflake-arctic-embed2:568m"` and `1024`). These are §3.4 required fields used by Phase 2 to look up the correct Qdrant collection.
+
+**`qdrant.collection_name`**: Derived from `config.runtime["embedding"]["model_id"]` and `config.runtime["embedding"]["dim"]` using the same sanitization as `QdrantStore` (`/` and `:` → `_`). Example: model_id `"snowflake-arctic-embed2:568m"`, dim `1024` → `"chunks_snowflake-arctic-embed2_568m_1024_v1"`.
+
+**`bm25.algorithm`**: From `config.runtime["bm25"]["algorithm"]` (value: `"okapi_bm25"`). Also include `bm25.k1` from `config.runtime["bm25"]["k1"]` and `bm25.b` from `config.runtime["bm25"]["b"]` in the `bm25` sub-object for full reproducibility, though only `algorithm` is required by §3.4.
+
+**`bm25.index_path`** and **`bm25.docmap_path`**: Use the BM25Store path convention (ADR-0004 D3): `ckb/{ckb_id}/indexes/bm25/bm25_index.bin` and `ckb/{ckb_id}/indexes/bm25/bm25_docmap.json` (relative from CWD). Store as strings in the manifest JSON.
+
+**`total_time_ms` in the `stats` dict**: Compute `total_time_ms = int((time.time() - start_time) * 1000)` in the orchestrator immediately before Step 5b (manifest writing). Reuse this value for both `manifest_stats["total_time_ms"]` and the Step 6 `update_ingest_run()` `stats_json`.
+
+**Full manifest JSON structure** — `write_manifest()` must produce this exact top-level layout (all keys are required by §3.4 unless noted as extra):
+```json
+{
+  "manifest_version": "1.0",
+  "ckb_id": "<ckb_id>",
+  "ingest_run_id": "<ingest_run_id>",
+  "created_at": "<ISO8601 UTC>",
+  "config_version": "<config.config_version>",
+  "resolved_config": { "...": "full config.runtime dict" },
+  "embedding": {
+    "model_id": "<config.runtime['embedding']['model_id']>",
+    "dim": "<config.runtime['embedding']['dim']>"
+  },
+  "qdrant": {
+    "collection_name": "<derived from model_id + dim>"
+  },
+  "bm25": {
+    "algorithm": "okapi_bm25",
+    "k1": 1.5,
+    "b": 0.75,
+    "index_path": "ckb/{ckb_id}/indexes/bm25/bm25_index.bin",
+    "docmap_path": "ckb/{ckb_id}/indexes/bm25/bm25_docmap.json"
+  },
+  "stats": {
+    "total_sources": "<int>",
+    "ok_count": "<int>",
+    "degraded_count": "<int>",
+    "failed_count": "<int>",
+    "duplicate_count": 0,
+    "total_chunks_indexed": "<int — from DB query>",
+    "total_chunks_skipped_dedup": "<int — from DB query>",
+    "total_chunks_skipped_boilerplate": "<int — from DB query>",
+    "total_time_ms": "<int — extra, not in §3.4>",
+    "bm25_time_ms": "<int — extra, not in §3.4>"
+  }
+}
+```
+
+---
+
+### CP-13 — generate_ingest_report() signature
+
+**Revised signature**: `generate_ingest_report(conn, ingest_run_id) -> IngestReport`
+
+`conn` is the SQLite connection. The function queries `source`, `doc`, `chunk`, and `metrics_source` tables to build the report. `ingest_run_id` scopes all queries.
+
+**Per-source row assembly**: JOIN `source` → `doc` (LEFT JOIN, doc may not exist for failed sources) → `metrics_source` (LEFT JOIN). Fields:
+- `url_original`, `url_final` — from `source`
+- `status` — from `source.status`
+- `fetch_method` — from `source.fetch_method` (`"basic"` or `"rendered"`; written by `pipeline.py` in CP-13; NULL for sources ingested before this CP)
+- `parser_used` — from `doc.parser_used` (None if no doc)
+- `doc_type` — from `doc.doc_type` (None if no doc)
+- `quality_tier`, `quality_score` — from `doc.quality_tier`, `doc.quality_score`
+- `chunk_count` — from `metrics_source.chunk_count`
+- `ocr_used` — from `doc.ocr_used` (False if no doc)
+- `duplicates_skipped_count` — count of chunks in this doc with `duplicate_of_chunk_id IS NOT NULL`; use a correlated subquery: `(SELECT COUNT(*) FROM chunk WHERE chunk.doc_id = d.doc_id AND duplicate_of_chunk_id IS NOT NULL)`; returns 0 via `COALESCE(..., 0)` when no doc row (failed source)
+- `boilerplate_excluded_count` — count of chunks in this doc with `boilerplate_flag=1`; use a correlated subquery: `(SELECT COUNT(*) FROM chunk WHERE chunk.doc_id = d.doc_id AND boilerplate_flag = 1)`; returns 0 via `COALESCE(..., 0)` when no doc row (failed source)
+- `error_reason` — from `source.error_reason`
+
+**Summary dict keys** — use the following queries against `source` and `doc` (LEFT JOIN `doc` on `source.source_id = doc.source_id`, no `active` filter — OCR-still-failing sources have `doc.active=False` and must still appear):
+
+- `sources_submitted` — `SELECT COUNT(*) FROM source WHERE ingest_run_id = ?`
+- `sources_done` — `SELECT COUNT(*) FROM source WHERE ingest_run_id = ? AND status = 'done'` (note: the pipeline always writes `"done"` to `source.status` for all successfully processed sources regardless of quality tier; `"degraded"` is never written to `source.status`)
+- `ok_count` — count of sources in this run where `doc.quality_tier = 'OK'`; use LEFT JOIN doc on `source.source_id = doc.source_id` (same policy as per-source assembly — no `active` filter); SQL: `SELECT COUNT(*) FROM source s LEFT JOIN doc d ON s.source_id = d.source_id WHERE s.ingest_run_id = ? AND d.quality_tier = 'OK'`
+- `degraded_count` — count of sources in this run where `doc.quality_tier = 'DEGRADED'`; same LEFT JOIN pattern: `SELECT COUNT(*) FROM source s LEFT JOIN doc d ON s.source_id = d.source_id WHERE s.ingest_run_id = ? AND d.quality_tier = 'DEGRADED'`
+- `failed_count` — `SELECT COUNT(*) FROM source WHERE ingest_run_id = ? AND status = 'failed'`
+- `duplicate_count` — `0` (source-level dedup deferred to CP-20)
+
+---
+
+### CP-13 — orchestrator.py changes
+
+Replace the existing Step 5 BM25 block and Step 6 update block with the following (Steps 5, 5b, 5c, 6 in order):
+
+```python
+# Step 5: Build BM25 index (once, CKB-wide) — add explicit timer
+bm25_start = time.time()
+try:
+    bm25_store = BM25Store(ckb_id, config.runtime)
+    bm25_store.build(conn)
+    bm25_store.persist()
+    logger.info("BM25 index built and persisted")
+except Exception as e:
+    logger.warning("BM25 build failed (soft dependency): %s", e)
+bm25_time_ms = int((time.time() - bm25_start) * 1000)
+
+# Compute source outcome counts — replacing the sum() block from the old Step 6.
+# These must appear before Step 5b because manifest_stats uses them.
+sources_ok = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "OK")
+sources_degraded = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "DEGRADED")
+sources_failed = sum(1 for r in source_results if r.status == "failed")
+total_chunks = sum(r.chunk_count for r in source_results)
+
+# Compute total_time_ms here (once) — reused for both manifest stats and stats_json below.
+# This captures ingest + BM25 time; manifest/report writing time is intentionally excluded.
+total_time_ms = int((time.time() - start_time) * 1000)
+
+# Step 5b: Write manifest
+manifest_stats = {
+    "total_sources": len(urls),
+    "ok_count": sources_ok,
+    "degraded_count": sources_degraded,
+    "failed_count": sources_failed,
+    "duplicate_count": 0,
+    "total_time_ms": total_time_ms,
+    "bm25_time_ms": bm25_time_ms,
+}
+manifest_path = write_manifest(conn, ckb_id, ingest_run_id, config, manifest_stats)
+logger.info("Manifest written: %s", manifest_path)
+
+# Step 5c: Generate ingest report
+ingest_report = generate_ingest_report(conn, ingest_run_id)
+logger.info("Ingest report generated: %d sources", len(ingest_report.sources))
+
+# Step 6: Update ingest run — include bm25_time_ms in stats_json
+stats_json = {
+    "sources_ok": sources_ok,
+    "sources_degraded": sources_degraded,
+    "sources_failed": sources_failed,
+    "total_chunks": total_chunks,
+    "total_time_ms": total_time_ms,
+    "bm25_time_ms": bm25_time_ms,
+}
+update_ingest_run(conn, ingest_run_id, status="completed", stats_json=stats_json)
+```
+
+**Note**: The existing `total_time_ms` computation and `stats_json` dict in `orchestrator.py` (currently after the BM25 block) must be removed and replaced by the block above. The `total_time_ms` variable is computed once immediately after BM25 and reused for both manifest stats and `update_ingest_run` — do not compute it a second time.
+
+The `IngestResult` returned by `run_ingest()` does not change its fields (manifest path and report are accessible from the filesystem / via `generate_ingest_report()` by callers).
+
+---
+
+**Acceptance check**: `pytest tests/test_cp13.py -v` — four test groups:
+
+(a) **OCR**: Use `tests/fixtures/minimal_scanned.pdf` — a real minimal single-page PDF with no embedded text. Create this fixture in `tests/conftest.py` as a **session-scoped** pytest fixture so it is generated once per test session and never committed as a binary file:
+```python
+@pytest.fixture(scope="session", autouse=True)
+def minimal_scanned_pdf():
+    fixtures_dir = Path(__file__).parent / "fixtures"
+    fixtures_dir.mkdir(exist_ok=True)
+    out = fixtures_dir / "minimal_scanned.pdf"
+    if not out.exists():
+        import fitz
+        doc = fitz.open()
+        doc.new_page()
+        doc.save(str(out))
+        doc.close()
+    return out
+```
+Mock `pytesseract.image_to_string` at the module level (`monkeypatch.setattr("pytesseract.image_to_string", lambda img, **kw: "word " * 210)`) so PyMuPDF rasterization runs for real but Tesseract is mocked. The mock returns 1050 characters (≥ `viable_min_chars=1000`) with >80% alpha content, ensuring `ocr_result.viable=True`. Assert `ocr_result.viable=True`, `pages_processed == 1`, resulting doc has `ocr_used=True`, `quality_tier="DEGRADED"`.
+
+(b) **OCR-still-failing**: mock OCR to return minimal non-viable text; assert source is marked `viability_failed`; assert doc row exists with `ocr_used=True`, `active=False`, `quality_tier="FAILED"` (verify via DB query: `SELECT ocr_used, active, quality_tier FROM doc WHERE source_id=?`); assert metrics row has `ocr_time_ms > 0`.
+
+(c) **Manifest**: after seeded ingest run in temp dir, assert manifest JSON written at correct path, all §3.4 fields present, `resolved_config` matches `config.runtime`, chunk aggregate counts match DB queries.
+
+(d) **Ingest report**: seed DB with 2 ok + 1 degraded + 1 failed source; assert `IngestReport.summary` counts correct; assert all per-source dicts have §19.2 keys; assert JSON-serializable via `import dataclasses, json; json.dumps(dataclasses.asdict(ingest_report))` (must not raise).
 
 **Commands**:
 ```
+pip install --no-deps -e .
+pip install "sentence-transformers>=2.7.0,<3.0.0" "transformers>=4.46.0,<5.0.0"
+pip install pytest pytest-cov black ruff
 pytest tests/test_cp13.py -v
 ```
 

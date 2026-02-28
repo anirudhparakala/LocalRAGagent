@@ -145,6 +145,7 @@ ckb_config_yaml_defaults:
         trafilatura: 0.50
         pymupdf: 0.60
         pdfplumber: 0.55
+        tesseract: 0.40
         rendered_bonus: 0.10
     readiness:
       min_chunks: 1
