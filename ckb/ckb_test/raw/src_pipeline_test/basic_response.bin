@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head><title>Test Article</title></head>
+<body>
+<h1>Main Heading</h1>
+<p>This is a well-structured paragraph with enough content to pass viability checks.
+We need at least 1000 characters to meet the minimum viable length requirement.
+Let's add more meaningful content here about various topics to ensure we have
+substantial text that will be extracted properly by Unstructured parser.</p>
+
+<h2>Section One</h2>
+<p>Another paragraph with substantial content. Machine learning is transforming
+industries across the globe with applications in healthcare, finance, and technology.
+Deep learning models have achieved remarkable success in computer vision and natural
+language processing tasks.</p>
+
+<h2>Section Two</h2>
+<p>The field of artificial intelligence continues to evolve rapidly with new
+breakthroughs in transformer architectures, reinforcement learning, and neural
+network optimization. Researchers are developing more efficient algorithms that
+require less computational resources while achieving better performance.</p>
+
+<h2>Section Three</h2>
+<p>Data science combines statistical analysis, machine learning, and domain expertise
+to extract insights from large datasets. Organizations are leveraging these insights
+to make data-driven decisions and improve their products and services. The demand
+for skilled data scientists continues to grow across all industries.</p>
+
+<ul>
+<li>First important point about testing</li>
+<li>Second critical aspect to consider</li>
+<li>Third essential element</li>
+</ul>
+</body>
+</html>

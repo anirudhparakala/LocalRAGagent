@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=65.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rag"
+version = "0.1.0"
+description = "Two-phase local RAG system with citation-first answers"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    # Core
+    "pyyaml>=6.0",
+
+    # HTTP and fetching
+    "httpx>=0.27.0",
+    "playwright>=1.40.0",  # optional but recommended
+
+    # Parsing - use specific extras, not [all-docs]
+    "unstructured>=0.12.0",
+    "pi-heif>=0.16.0",  # Required by unstructured for HEIF image support
+    "trafilatura>=1.8.0",
+    "PyMuPDF>=1.23.0",
+    "pdfplumber>=0.11.0",
+
+    # NLP and text processing
+    "spacy>=3.7.0,<3.8.0",
+
+    # Indexing and retrieval
+    "qdrant-client>=1.7.0",
+    "rank-bm25>=0.2.2",
+
+    # ML models (compatible with torch 2.5.1+cu121 - install torch separately)
+    # NOTE: These are compatible with torch 2.5.x but won't install it
+    "sentence-transformers>=2.7.0,<3.0.0",  # Compatible with torch 2.5.x
+    "transformers>=4.46.0,<5.0.0",  # Compatible with torch 2.5.x
+
+    # Utilities
+    "tqdm>=4.66.0",
+    "beautifulsoup4>=4.12.0",  # HTML table extraction (CQ-03)
+    "python-dateutil>=2.9.0",
+    "langdetect>=1.0.9",  # P1Q-01: language detection
+
+    # Optional services
+    "pytesseract>=0.3.10",  # optional
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+    "black>=23.0.0",
+    "ruff>=0.1.0",
+    "reportlab>=4.0.0",  # For generating test PDFs
+]
+# NOTE: Install PyTorch separately with CUDA support before installing:
+# pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.black]
+line-length = 100
+target-version = ['py311']
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = "test_*.py"
+python_classes = "Test*"
+python_functions = "test_*"
+markers = [
+    "integration: marks tests as integration tests (may require network/external services)",
+]

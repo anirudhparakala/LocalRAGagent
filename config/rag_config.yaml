@@ -24,6 +24,10 @@ retrieval_profiles_v1:
         max_tokens_long: 3072
         repeat_penalty: 1.1
       context_window: 8192
+      keep_alive: "10m"  # Keep generation model warm between queries (VRAM sequencing)
+      timeouts:
+        connect_s: 10.0
+        read_s: 30.0  # Per-token timeout for streaming
 
   retrieval_and_fusion:
     mode: "hybrid"
@@ -147,8 +151,8 @@ retrieval_profiles_v1:
         deep: 1800
       packaging: 150
       generation:
-        short: 1500
-        long: 3500
+        short: 30000  # 30s realistic target with VRAM optimizations
+        long: 120000  # 120s realistic target with VRAM optimizations
       verification: 150
     max_revision_attempts: 1
 

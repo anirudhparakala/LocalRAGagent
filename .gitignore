@@ -1,2 +1,5 @@
 venv/
 .claude/
+pyproject.toml
+.pytest_cache/
+tests/fixtures/

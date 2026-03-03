@@ -86,10 +86,13 @@ ckb_config_yaml_defaults:
       parse_budget_s: 45
       per_source_total_budget_s: 120
       max_download_mb: 50
+      same_domain_delay_s: 1.5    # NEW: minimum seconds between fetches to the same domain
+      unstructured_pdf_min_budget_s: 30    # PQ-01: skip Unstructured PDF if less than this many seconds remain
     viability:
       viable_min_chars: 1000
       alpha_min_ratio: 0.50
-      boilerplate_dominance_ratio: 0.60
+      boilerplate_dominance_ratio: 0.80
+      api_viable_min_chars: 200      # NEW: minimum chars for API-fetched content (arXiv abstracts)
     ocr:
       enabled: true
       trigger_min_chars: 500
@@ -139,23 +142,35 @@ ckb_config_yaml_defaults:
         f_len_cap_chars: 50000
         f_alpha_floor: 0.30
         f_struct_richness_cap: 20
+        f_boiler_min_compress: 0.10    # P1Q-03: compress ratio floor (highly repetitive text)
+        f_boiler_good_compress: 0.40   # P1Q-03: compress ratio for good quality text
+        f_ttr_cap: 0.70                # P1Q-03: type-token ratio cap (maps to f_repeat=1.0)
       parser_confidence_map:
         grobid: 0.95
-        unstructured: 0.70
+        unstructured: 0.70            # HTML path only (unchanged)
         trafilatura: 0.50
-        pymupdf: 0.60
+        pymupdf: 0.70                 # PQ-03: raised from 0.60 (text-layer extraction, high fidelity)
         pdfplumber: 0.55
+        unstructured_pdf: 0.65        # PQ-03: NEW — PDF "fast" path (pdfminer.six), distinct from HTML
+        tesseract: 0.40
         rendered_bonus: 0.10
+        api: 1.0                       # NEW: official API data — highest confidence
     readiness:
       min_chunks: 1
     embedding:
-      model_id: "snowflake-arctic-embed:l"
+      host: "http://localhost:11434"    # Ollama API base URL; override to use remote instance
+      model_id: "snowflake-arctic-embed2:568m"
       dim: 1024
+      context_tokens: 8192
+      query_keep_alive: 0    # Unload embed model after query embedding (Phase 2 only)
+      ingest_keep_alive: -1  # Keep embed model in VRAM for entire ingest run
     bm25:
       algorithm: "okapi_bm25"
       library: "rank_bm25"
       k1: 1.5
       b: 0.75
+      stopword_filter: true           # P1Q-04: filter English stopwords during tokenization
+      stemming_enabled: true          # Suffix-stripping stemmer; improves recall for morphological variants
     spacy:
       model: "en_core_web_sm"
     optional_services:
@@ -167,11 +182,17 @@ ckb_config_yaml_defaults:
         enabled: true
       lexnlp:
         enabled: true
+    api_fetcher:
+      enabled: false                 # Disabled by default; enable per-CKB if Wikipedia/arXiv URLs present
+      wikipedia_enabled: true        # Enables routing for en.wikipedia.org/wiki/* URLs
+      arxiv_enabled: true            # Enables routing for arxiv.org/abs/* URLs
     chunk_storage:
       inline_max_chars: 10000
     token_estimation:
       method: "char_ratio"
       chars_per_token: 4
+    context_prefix:
+      enabled: true                   # P1Q-02: inject structural context prefix into embed_text
 
 phase_1_workflow_wiring:
   steps:

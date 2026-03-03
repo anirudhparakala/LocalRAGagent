@@ -200,7 +200,9 @@ Storage:
 
 Embeddings:
 
-- Ollama embeddings endpoint with a dedicated embedding model. Default model: `snowflake-arctic-embed:l` (1024 dim). Configurable via `runtime.embedding.model_id` and `runtime.embedding.dim`.
+- Ollama embeddings endpoint with a dedicated embedding model. Default model: `snowflake-arctic-embed2:568m` (1024 dim, 8192 token context window). Configurable via `runtime.embedding.model_id`, `runtime.embedding.dim`, and `runtime.embedding.context_tokens`.
+- **Constraint**: `CHUNK_MAX_TOKENS` MUST be strictly less than `embedding.context_tokens`. Config loader MUST validate this at startup and raise an error if violated.
+- **Pre-embed guard**: If a chunk's `token_estimate` exceeds `embedding.context_tokens`, the embedder MUST skip that chunk, flag it with `embed_skipped: true` in `metadata_json`, and log a warning. The chunk is still stored in SQLite and BM25 but excluded from Qdrant.
 
 Graph:
 
@@ -376,7 +378,7 @@ Table: chunk
 
 - heading_path_json
 
-- chunk_type (paragraph, list_item, table_row, table_caption, code, definition, clause)
+- chunk_type (paragraph, list_item, table_row, table_caption, code, definition, clause, figure_caption, image_caption, blockquote, footnote, equation)
 
 - page (nullable)
 
@@ -400,7 +402,7 @@ Table: chunk
 
 - boilerplate_flag (bool)
 
-- metadata_json (includes quality, anchors, table ids, cue tags, etc.). Denormalized fields: `doc_quality_score` (float), `doc_quality_tier` (string), `token_estimate` (int). Updated when a new doc version is created (old chunks become inactive, new chunks get the new score).
+- metadata_json (includes quality, anchors, table ids, cue tags, oversized/truncated/code_split flags, etc.). Denormalized fields: `doc_quality_score` (float), `doc_quality_tier` (string), `token_estimate` (int). Citation anchors: `citation_anchors` object with `figure_number`, `table_number`, `footnote_number`, `equation_number`, `start_page`, `end_page` as applicable per chunk_type (§11.3). Updated when a new doc version is created (old chunks become inactive, new chunks get the new score).
 
 Table: edge
 
@@ -492,12 +494,12 @@ Table: metrics_source (recommended)
 
 All IDs are deterministic where possible to support reproducibility.
 
-- **ckb_id**: `ckb_{uuid4_hex8}` (e.g., `ckb_a1b2c3d4`). Generated at CKB creation. Immutable.
-- **ingest_run_id**: `run_{uuid4_hex8}`. Generated at ingest start.
+- **ckb_id**: `ckb_{sha256(name)[:12]}` (e.g., `ckb_a1b2c3d4e5f6`). Deterministic from CKB name. Immutable. Enables idempotent CKB creation and reproducible cross-session references.
+- **ingest_run_id**: `run_{uuid4_hex8}`. Generated at ingest start. Non-deterministic (each run is unique).
 - **source_id**: `src_{sha256(canonical_url)[:12]}`. Deterministic from canonical URL. If canonical_url is not yet known (pre-fetch), use `sha256(url_original)[:12]`. On redirect resolution, if canonical differs, create a new source_id and mark the old one as a redirect alias.
 - **doc_id**: `doc_{source_id_suffix}_{version:03d}` (e.g., `doc_a1b2c3d4e5f6_001`). Deterministic from source + version. Version starts at 1.
 - **chunk_id**: `chk_{doc_id_suffix}_{chunk_index:04d}` (e.g., `chk_a1b2c3d4e5f6_001_0001`). Deterministic from doc_id + chunk_index. chunk_index is 0-based, assigned after chunk integrity validation (post-repair ordering).
-- **edge_id**: `edg_{uuid4_hex8}`. Non-deterministic; edges are identified by `(from_chunk_id, to_chunk_id, edge_type)` for dedup.
+- **edge_id**: `edge_{sha256(from_chunk_id:to_chunk_id:edge_type)[:16]}` (e.g., `edge_a1b2c3d4e5f6a1b2`). Deterministic from edge endpoints + type. Prefix is `edge_` (not `edg_`). Enables stable edge references across re-ingests. Edges are also uniquely identified by `(from_chunk_id, to_chunk_id, edge_type)` tuple via UNIQUE constraint.
 - **Qdrant point id**: `uuid5(NAMESPACE_CKB, chunk_id)` to produce a stable UUID from the chunk_id string. `NAMESPACE_CKB = UUID("a1b2c3d4-e5f6-7890-abcd-ef1234567890")` — fixed code constant, never changes.
 
 **Suffix convention**: `{x_id}_suffix` means the portion of the ID after the type prefix and underscore. Specifically:
@@ -520,7 +522,7 @@ Required fields:
 - `config_version` (string, e.g. `"phase1_v1"`)
 - `resolved_config` (full ckb_config snapshot used for this run)
 - `embedding.model_id`, `embedding.dim`
-- `qdrant.collection_name` (e.g. `chunks_snowflake-arctic-embed-l_1024_v1`)
+- `qdrant.collection_name` (e.g. `chunks_snowflake-arctic-embed2-568m_1024_v1`)
 - `bm25.algorithm`, `bm25.index_path`, `bm25.docmap_path`
 - `stats`: `total_sources`, `ok_count`, `degraded_count`, `failed_count`, `duplicate_count`, `total_chunks_indexed`, `total_chunks_skipped_dedup`, `total_chunks_skipped_boilerplate`
 
@@ -699,7 +701,7 @@ Mark FAILED only if:
 
 Fields:
 
-- element_type: title, heading, paragraph, list_item, table, table_row, code
+- element_type: title, heading, paragraph, list_item, table, table_row, code, figure_caption, image_caption, blockquote, footnote, equation
 
 - text
 
@@ -728,15 +730,23 @@ Fields:
     "page": null,
     "element_index": 0,
     "start_offset": null,
-    "end_offset": null
+    "end_offset": null,
+    "figure_number": "string or null",
+    "table_number": "string or null",
+    "footnote_number": "string or null",
+    "equation_number": "string or null",
+    "start_page": null,
+    "end_page": null
   }
 }
 ```
 
+**Extended source_anchor fields**: `figure_number`, `table_number`, `footnote_number`, `equation_number` are populated at parse time when the parser can extract them (e.g., from `<figcaption>` text, footnote markers, equation labels). `start_page`/`end_page` are populated for multi-page elements in PDFs. These fields flow into `chunk.metadata_json.citation_anchors` during chunking (§11.3).
+
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | element_index | int >= 0 | yes | Sequential within doc, 0-based |
-| element_type | enum string | yes | title, heading, paragraph, list_item, table, table_row, code |
+| element_type | enum string | yes | title, heading, paragraph, list_item, table, table_row, code, figure_caption, image_caption, blockquote, footnote, equation |
 | text | string | yes | Non-empty after normalization |
 | heading_path | string[] | yes | Empty array if no heading context |
 | page | int >= 1 or null | no | PDF only |
@@ -746,6 +756,42 @@ Fields:
 Persist:
 
 - parsed/{doc_id}/elements.json
+
+### 8.1.1 Parser element_type mapping
+
+Parsers (Unstructured, trafilatura, PyMuPDF, GROBID) return their own type systems. Element types MUST be normalized to the spec's element_type enum before chunking. The parser (CP-03) passes raw types through; the chunker (CP-04) applies this mapping as its first step. Mapping table:
+
+| Parser output type | Spec element_type | Detection method |
+|---|---|---|
+| Unstructured `Title` | `title` | Direct map |
+| Unstructured `Header` | `heading` | Direct map |
+| Unstructured `NarrativeText` | `paragraph` (default) | Direct map; see overrides below |
+| Unstructured `ListItem` | `list_item` | Direct map |
+| Unstructured `Table` | `table` | Direct map |
+| Unstructured `TableChunk` | `table_row` | Direct map |
+| Unstructured `CodeSnippet` | `code` | Direct map |
+| Unstructured `FigureCaption` | `figure_caption` | Direct map |
+| Unstructured `Image` | `image_caption` | Use `alt` text or OCR text as caption; skip if no text |
+| Unstructured `Formula` | `equation` | Direct map |
+| *(no native type)* | `blockquote` | HTML tag override (see below) |
+| *(no native type)* | `footnote` | Structural override (see below) |
+
+**Blockquote detection** (post-parse override): Unstructured maps `<blockquote>` content to `NarrativeText`. After initial parse, re-scan elements and reclassify as `blockquote` when:
+- The source HTML tag is `<blockquote>`, `<q>`, or `<aside>` with pullquote/quote class
+- Unstructured metadata `parent_id` or `tag` field (when available) indicates quote context
+- Heuristic: text starts with opening quotation mark and is preceded/followed by attribution pattern ("— Author", "- Source")
+
+**Footnote detection** (post-parse override): Unstructured maps footnote content to `NarrativeText`. After initial parse, reclassify as `footnote` when:
+- The source HTML contains `<div class="footnotes">`, `<section role="doc-endnotes">`, or `<aside role="doc-footnote">`
+- Element text starts with a superscript number/marker pattern (`^\[\d+\]` or `^\d+\.?\s`)
+- Element is located in a footnote section (heuristic: after main content, before references, with sequential numeric markers)
+- For PDFs: GROBID `<note>` elements or elements at page bottom with small font size (bbox heuristic)
+
+**Figure_caption vs image_caption distinction**:
+- `figure_caption`: Numbered caption with formal label. Detection: text matches pattern `^(Figure|Fig\.?|Diagram|Chart)\s+\d+` OR source HTML uses `<figure>` + `<figcaption>` tags
+- `image_caption`: Informal or unnumbered caption for photos/illustrations. Detection: `<img>` with meaningful `alt` text (>10 chars) not inside `<figure>`, or caption text near `<img>` that does not match the numbered figure pattern
+
+**Fallback**: If detection is ambiguous, default to the more general type (`paragraph` for blockquote/footnote ambiguity, `image_caption` for figure/image ambiguity). Conservative classification is preferred over misclassification.
 
 ### 8.2 Two text forms
 
@@ -857,6 +903,59 @@ Persist:
 
 ## 11. Chunking spec (structure-aware)
 
+### 11.0 Element-type to chunk-type mapping
+
+The chunker receives `DocumentElement` objects (§8.1) and produces chunks. The element_type and chunk_type enums are intentionally different: elements are parser output, chunks are retrieval units.
+
+| element_type (§8.1) | chunk_type (§11.1) | Chunking behavior |
+|---|---|---|
+| `title` | *(not a chunk)* | Absorbed into `heading_path` for child elements |
+| `heading` | *(not a chunk)* | Absorbed into `heading_path` for child elements |
+| `paragraph` | `paragraph` | Standard chunking with sentence-boundary splitting |
+| `list_item` | `list_item` | Grouped with list header; keep related items together |
+| `table` | `table_caption` + `table_row` | Split into caption chunk + per-row chunks (§15) |
+| `table_row` | `table_row` | One chunk per row with header mapping |
+| `code` | `code` | Syntax-aware splitting at function/class boundaries |
+| `figure_caption` | `figure_caption` | Atomic: do not split; attach figure_number anchor |
+| `image_caption` | `image_caption` | Atomic: do not split |
+| `blockquote` | `blockquote` | Keep quote + attribution together |
+| `footnote` | `footnote` | Atomic: do not split; attach footnote_number anchor |
+| `equation` | `equation` | Atomic: never split; allow oversized exception |
+| *(pattern detection)* | `definition` | Detected by chunker: "X means", "X shall mean" patterns |
+| *(pattern detection)* | `clause` | Detected by chunker: numbered legal clause patterns (a)(i)(A) |
+
+**Definition detection** (pattern-based, chunker responsibility): The chunker scans `paragraph` elements for definition patterns and reclassifies matching chunks as `definition`. Detection patterns (applied to `text_norm`):
+- `^\s*"([^"]+)"\s+(means|shall mean|is defined as|refers to)\b` — quoted term definition
+- `^\s*([A-Z][A-Za-z\s]+)\s+(means|shall mean|is defined as|refers to)\b` — capitalized term definition
+- `^\s*\(([a-z])\)\s+"([^"]+)"` — lettered definition lists (common in legal)
+
+**Scope**: Definition detection applies to all `doc_type` values, not just `legal`. Definitions appear in technical docs ("API" means...), papers ("We define X as..."), and legal. The chunker checks every `paragraph` element; a match reclassifies the entire paragraph as a `definition` chunk.
+
+**Clause detection** (pattern-based, chunker responsibility): The chunker scans `paragraph` elements for numbered legal clause patterns and reclassifies matching chunks as `clause`. Detection patterns (applied to `text_norm`):
+- `^\s*\(\d+\)` — numbered clause: (1), (2), ...
+- `^\s*\([a-z]\)` — lettered sub-clause: (a), (b), ...
+- `^\s*\([ivxlc]+\)` — roman numeral sub-clause: (i), (ii), ...
+- `^\s*\([A-Z]\)` — uppercase lettered sub-clause: (A), (B), ...
+- `^\s*\d+\.\d+(\.\d+)*\s` — decimal numbering: 1.1, 1.1.1, ...
+- `^\s*(Section|Article|Clause)\s+\d+` — named clause header
+
+**Scope**: Clause detection applies only when `doc_type` is `legal`. For non-legal documents, numbered items that match clause patterns are kept as `paragraph` or `list_item` to avoid misclassification. Exception: if `doc_type` is `other` and ≥3 consecutive paragraphs match clause patterns, reclassify as `clause` (likely a legal-style document that wasn't detected by `doc_type` heuristics).
+
+**Atomic chunks**: `figure_caption`, `image_caption`, `footnote`, and `equation` are treated as atomic units — they are never split across chunks. If an atomic element exceeds `max_tokens`, keep it whole and flag `oversized: true` in metadata. This is an acceptable exception because these elements are typically short.
+
+### 11.0.1 Heading path tracking algorithm
+
+The chunker maintains a `heading_path` stack that provides hierarchical context for every chunk. Algorithm:
+
+1. Initialize `heading_path = []` (empty stack).
+2. For each element in document order:
+   - If `element_type` is `title`: set `heading_path = [element.text]` (reset stack, title is root).
+   - If `element_type` is `heading`: infer heading level from the parser (e.g., `<h1>`=1, `<h2>`=2, ..., `<h6>`=6; `title` is treated as level 0). Pop the stack until `len(heading_path) < heading_level`, then push `element.text`. Example: seeing an `<h2>` when stack is `["Chapter 1", "Section 1.1", "Sub 1.1.1"]` pops to `["Chapter 1"]` then pushes to `["Chapter 1", "New Section"]`.
+   - For all other element types: the current `heading_path` (snapshot as a list copy) is attached to the element and subsequently to all chunks produced from it.
+3. `title` and `heading` elements are NOT emitted as chunks — they exist only to build `heading_path` context (see §11.0 mapping table).
+
+**Heading level detection**: The parser metadata SHOULD include a `heading_level` field (1–6 for HTML headings). If not available, the chunker MUST infer level heuristically: `title` → level 0, first `heading` encountered → level 1, subsequent headings compared by font size or indentation if available, otherwise treated as same level (flat hierarchy). Conservative: when level is ambiguous, treat as same level as previous heading (push, don't pop).
+
 ### 11.1 Chunk units
 
 - paragraph blocks
@@ -873,15 +972,33 @@ Persist:
 
 - clause blocks (numbered legal-like segments)
 
+- figure_caption blocks (figure/diagram captions and labels)
+
+- image_caption blocks (standalone image captions)
+
+- blockquote blocks (quoted text, pull quotes, testimonials)
+
+- footnote blocks (footnote/endnote text with reference tracking)
+
+- equation blocks (mathematical formulas, cannot be split mid-expression)
+
 ### 11.2 Size enforcement
 
 - Enforce after structure boundaries
 
 - If too long:
 
-- split at sentence boundaries
+- split at sentence boundaries (default for paragraph, blockquote)
 
 - preserve clause numbering
+
+- **code blocks**: split only at complete function/class boundaries when possible; preserve syntax integrity; flag split code chunks with `code_split: true` in metadata
+
+- **equation blocks**: do NOT split multi-line equations; if single equation exceeds max_tokens, keep whole and flag with `oversized: true` in metadata (rare, acceptable exception)
+
+- **legal clauses**: prefer keeping single-sentence clauses whole even if they exceed target_tokens (up to max_tokens limit); legal clause integrity > strict token limits
+
+- **table_row**: each row is already a chunk; if single row text exceeds max_tokens, truncate with ellipsis and flag `truncated: true`
 
 - Keep minimal overlap only when needed for coherence; do not intentionally duplicate content.
 
@@ -905,9 +1022,21 @@ Each chunk must have enough anchors to cite:
 
 - page number (PDF) or element index range (HTML)
 
+- **figure_number** (e.g., "Figure 3", "Fig. 2.1") for figure_caption chunks
+
+- **table_number** (e.g., "Table 4", "Table A.2") for table_caption chunks
+
+- **footnote_number** (e.g., "23", "iv") for footnote chunks
+
+- **equation_number** (e.g., "Equation 5", "Eq. 3.2") for equation chunks if numbered
+
+- **start_page** and **end_page** for elements spanning multiple pages (rare; store only when start_page ≠ end_page)
+
 - offsets when feasible
 
 - store a short citation snippet (e.g., first 200 chars of text_raw)
+
+These extended anchors are stored in `chunk.metadata_json` under `citation_anchors` object. For chunk types without special numbering (paragraph, list_item, code, definition, clause, blockquote), only the standard anchors (url, title, heading_path, page, offsets) are needed.
 
 ---
 
@@ -940,6 +1069,38 @@ Detect and repair chunk boundaries that break atomic meaning and reduce retrieva
 - Table integrity:
 
 - table_row must include header mapping; if missing, attach from nearest table_caption
+
+- Figure/Image caption integrity:
+
+- figure_caption or image_caption must stay with its figure reference if on same page
+
+- caption must not be orphaned from its associated visual element
+
+- Footnote integrity:
+
+- footnote chunk must retain reference number/marker
+
+- if footnote text is split across chunks (rare), merge into single footnote chunk
+
+- Code block integrity:
+
+- code chunks must respect syntax boundaries (complete functions, classes, or logical blocks)
+
+- unmatched braces/brackets/parentheses indicates incomplete code block → merge with adjacent code chunk
+
+- Equation integrity:
+
+- equation chunks must not split multi-line expressions
+
+- LaTeX delimiters ($$, \begin{equation}, etc.) must be balanced
+
+- if equation is split, merge into single chunk (and flag as oversized if > max_tokens)
+
+- Blockquote integrity:
+
+- blockquote attribution (author, source) must stay with quote text
+
+- opening/closing quote markers must be balanced
 
 ### 12.3 Repair actions
 
