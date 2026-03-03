@@ -1977,25 +1977,152 @@ pytest tests/test_cp13.py -v
 **Goal**: Complete Phase 1 integration — multi-URL ingest with all features: rescue ladders, dedup, boilerplate, graph, OCR, manifest, metrics, report. CKB readiness check (§22).
 
 **Files / modules touched**:
-- `src/rag/ingest/orchestrator.py` — fully wired pipeline with all stages in order per §5.3
-- `src/rag/ingest/readiness.py` — `check_readiness(ckb_id) -> bool` per §22 (≥1 viable doc, chunk_count ≥ MIN_CHUNKS, Qdrant + BM25 exist, manifest written)
-- Update `src/rag/ingest/pipeline.py` — all stages: fetch → parse → quality → chunk → validate → ocr_fallback → dedup → boilerplate → index → graph → manifest
+- `src/rag/ingest/pipeline.py` — add Stage 12.5 graph wiring (see below); add imports for `build_graph`, `bulk_insert_edges`
+- `src/rag/ingest/orchestrator.py` — replace `total_chunks == 0` readiness gate with `check_readiness()`; import `check_readiness`
+- `src/rag/ingest/readiness.py` — **NEW FILE**: `check_readiness(conn, ckb_id, config, cache_root="ckb") -> bool` per §22
+- `src/rag/db/ops_metrics.py` — fix `graph_time_ms`: change hardcoded `0` to `timings.get("graph_time_ms", 0)`
+- `tests/test_cp14_integrate.py` — **NEW FILE**: real-service integration test (see below)
 
-**Interfaces impacted**: `check_readiness()`, full pipeline wiring.
+**Interfaces impacted**: `check_readiness()`, full pipeline wiring, `ops_metrics.insert_metrics_source`.
 
-**Acceptance check**: `pytest tests/test_cp14_integrate.py` — ingests 5 URLs (mix of HTML, PDF, one likely-degraded, one duplicate URL). Asserts:
-1. CKB build_status = "ready"
-2. Manifest exists with correct stats
-3. At least 1 duplicate detected
-4. Graph edges exist (adjacency + parent at minimum)
-5. Metrics rows exist for all sources
-6. Ingest report JSON exportable with correct counts
-7. Readiness check passes
+---
+
+### pipeline.py — Stage 12.5 graph wiring
+
+Insert this block in `process_source()` **after** `timings["qdrant_time_ms"]` is recorded and **before** `update_source_status(conn, source_id, "done")`:
+
+```python
+# --- Stage 12.5: Graph ---
+graph_start = time.time()  # defined before try so except block can always read it
+try:
+    update_source_status(conn, source_id, "graph")
+    edges = build_graph(repaired_chunks, config)
+    edge_count = bulk_insert_edges(conn, edges)
+    timings["graph_time_ms"] = int((time.time() - graph_start) * 1000)
+    logger.debug("Graph: %d edges built in %d ms", edge_count, timings["graph_time_ms"])
+except Exception as e:
+    timings["graph_time_ms"] = int((time.time() - graph_start) * 1000)
+    logger.warning("Graph build failed for %s (non-fatal): %s", source_id, e)
+```
+
+Graph failure is **non-fatal** — source is already embedded and indexed. New imports needed:
+```python
+from .graph_builder import build_graph
+from ..db.ops_edge import bulk_insert_edges
+```
+
+Status transition added: `"graph"` now appears in the §5.3 chain (`... indexing -> graph -> done`).
+
+---
+
+### readiness.py — exact signature and logic
+
+```python
+def check_readiness(
+    conn: sqlite3.Connection,
+    ckb_id: str,
+    config: CKBConfig,
+    cache_root: str = "ckb",
+) -> bool:
+```
+
+Five checks — **ALL** must pass for `True`. Log which check(s) fail at INFO level:
+
+| Check | Implementation |
+|-------|----------------|
+| ≥1 viable doc indexed | `SELECT COUNT(*) FROM doc WHERE ckb_id=? AND active=1 AND quality_tier != 'FAILED'` ≥ 1 |
+| chunk_count ≥ MIN_CHUNKS | `SELECT COUNT(*) FROM chunk WHERE ckb_id=? AND active=1` ≥ `config.runtime["readiness"]["min_chunks"]` |
+| Qdrant artifacts exist | `Path(cache_root, ckb_id, "qdrant").exists()` |
+| BM25 artifacts exist | `Path(cache_root, ckb_id, "indexes", "bm25", "bm25_index.bin").exists()` |
+| Manifest written | `any(Path(cache_root, ckb_id, "manifest").glob("manifest_*.json"))` |
+
+Returns `False` on any failure (non-raising).
+
+---
+
+### orchestrator.py — replace readiness gate
+
+Replace the current Step 7 block:
+```python
+# BEFORE
+if total_chunks == 0:
+    update_ckb_status(conn, ckb_id, "failed")
+    final_status = "failed"
+else:
+    update_ckb_status(conn, ckb_id, "ready")
+    final_status = "completed"
+```
+With:
+```python
+# AFTER
+if check_readiness(conn, ckb_id, config):
+    update_ckb_status(conn, ckb_id, "ready")
+    final_status = "completed"
+else:
+    update_ckb_status(conn, ckb_id, "failed")
+    final_status = "failed"
+```
+
+`check_readiness()` subsumes the `total_chunks == 0` check (the chunk-count criterion covers it).
+
+---
+
+### ops_metrics.py — graph_time_ms fix
+
+In `insert_metrics_source()`, change:
+```python
+# BEFORE
+graph_time_ms = 0
+```
+```python
+# AFTER
+graph_time_ms = timings.get("graph_time_ms", 0)
+```
+`bm25_time_ms` stays `0` per-source (BM25 is CKB-level, timed in orchestrator).
+
+---
+
+### Test — real services, no mocks
+
+`tests/test_cp14_integrate.py` uses **real Ollama + real Qdrant** (local embedded mode). No patching of `embed_chunks`, `qdrant_store`, or any other service.
+
+**Prerequisites**: Ollama running with `snowflake-arctic-embed2:568m` pulled. Skip guard at top:
+```python
+import httpx, pytest
+try:
+    httpx.get("http://localhost:11434/api/tags", timeout=5)
+except Exception:
+    pytest.skip("Ollama not available — skipping CP-14 integration test")
+```
+
+**4 URLs** (stable Wikipedia/arXiv pages — no PDF needed for coverage here):
+
+| # | URL | Role |
+|---|-----|------|
+| 1 | `https://en.wikipedia.org/wiki/Retrieval-augmented_generation` | HTML, expect OK |
+| 2 | `https://en.wikipedia.org/wiki/Large_language_model` | HTML, expect OK |
+| 3 | `https://en.wikipedia.org/wiki/Vector_database` | HTML, expect OK or DEGRADED |
+| 4 | `https://arxiv.org/abs/2005.11401` | HTML abstract, expect OK or DEGRADED |
+
+Note: dedup is covered in isolation by CP-11. CP-14 does not test duplicate-URL ingestion because `insert_source()` uses a plain `INSERT` with `source_id` as PRIMARY KEY — a second URL that canonicalizes to the same `source_id` would raise a UNIQUE constraint error before reaching the chunk stage, making a dedup assertion untestable here.
+
+**Test isolation**: generate a unique `ckb_id = f"ckb_cp14_{uuid4().hex[:8]}"`. Teardown: delete `Path("ckb") / ckb_id` (best-effort, `shutil.rmtree(..., ignore_errors=True)`).
+
+**Timeout**: `@pytest.mark.timeout(600)` (10 min — 4 URLs × 120s budget).
+
+**Acceptance assertions**:
+1. `ckb.build_status == "ready"` (query SQLite)
+2. Manifest file exists: `any(Path("ckb", ckb_id, "manifest").glob("manifest_*.json"))`
+3. Graph edges exist: `SELECT COUNT(*) FROM edge WHERE from_chunk_id IN (SELECT chunk_id FROM chunk WHERE ckb_id=?)` ≥ 1
+4. Metrics rows exist for all 4 sources: `SELECT COUNT(*) FROM metrics_source WHERE ingest_run_id=?` == 4
+5. Ingest report exportable with correct counts: `report.summary["sources_submitted"] == 4` and `len(report.sources) == 4`
+6. `check_readiness(conn, ckb_id, config)` returns `True`
 
 **Commands**:
 ```
-pytest tests/test_cp14_integrate.py -v
+pytest tests/test_cp14_integrate.py -v -s
 ```
+(`-s` recommended for real-time log output during network + embedding stages)
 
 ---
 

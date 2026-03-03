@@ -46,6 +46,7 @@ src/rag/
 │   ├── orchestrator.py          # run_ingest(): creates run, iterates sources, bounded concurrency
 │   ├── pipeline.py              # process_source(): single-source sequential pipeline
 │   ├── fetcher.py               # basic_fetch(), rendered_fetch() (Playwright optional)
+│   ├── api_fetcher.py           # API routing for Wikipedia + arXiv; bypasses rescue ladder
 │   ├── canonicalize.py          # URL canonicalization + domain extraction
 │   ├── cache.py                 # Raw byte caching to filesystem
 │   ├── spa_detect.py            # SPA heuristics (TEXT_MIN, script density)
@@ -250,6 +251,8 @@ ckb/{ckb_id}/
 - Library: `rank_bm25` (Okapi BM25, k1=1.5, b=0.75)
 - Persisted as pickle + JSON docmap
 - Rebuilt on each ingest run (covers all active chunks in CKB)
+- Tokenization pipeline: lowercase → whitespace split → stopword filter (127 tokens) → suffix-stripping stemmer
+- Stemmer: pure-Python, no external deps. 8 suffix rules (longest-first), minimum stem 4 chars. Maps "documentation/documents/documented" → "document", "embeddings/embedding/embedded" → "embed", etc. Config key: `bm25.stemming_enabled` (default: true)
 
 ---
 

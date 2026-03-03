@@ -51,6 +51,9 @@ class ChunkRecord:
     duplicate_of_chunk_id: Optional[str] = None
     boilerplate_flag: bool = False
 
+    # Ephemeral embed field (P1Q-02) — set by inject_context_prefixes, never written to SQLite
+    embed_text: Optional[str] = None
+
 
 # Valid chunk types per ADR-0003
 VALID_CHUNK_TYPES = frozenset({

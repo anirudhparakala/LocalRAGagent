@@ -1,9 +1,16 @@
 """PDF rescue ladder with 3-step viability gating + GROBID conditional + table augmentation.
 
-Per PHASE1_CKB_BUILD_SPEC.md §7.2.
+Per PHASE1_CKB_BUILD_SPEC.md §7.2 + spec_patch_pdf_quality.md PQ-01.
+
+Step order (PQ-01):
+- GROBID (conditional, unchanged position)
+- Step 1: PyMuPDF
+- Step 2: pdfplumber text extraction
+- Step 3: Unstructured (with budget guard)
 """
 
 import logging
+import time
 from typing import Any
 
 from .rescue_html import RescueResult, _extract_text_norm, _check_viability, _check_time_budget
@@ -30,11 +37,11 @@ def pdf_rescue_ladder(
 ) -> RescueResult:
     """Execute PDF rescue ladder with viability gating.
 
-    Steps:
+    Steps (PQ-01 reorder):
     - GROBID (conditional): if grobid_available AND _has_paper_presignals()
-    - Step 1: Unstructured → viability check
-    - Step 2: PyMuPDF → viability check
-    - Step 3: pdfplumber text fallback → viability check
+    - Step 1: PyMuPDF → viability check
+    - Step 2: pdfplumber text fallback → viability check
+    - Step 3: Unstructured (with budget guard) → viability check
     - Table augmentation: pdfplumber table extraction (runs after viable step found)
 
     Args:
@@ -52,8 +59,17 @@ def pdf_rescue_ladder(
     budgets = config.runtime.get('budgets', {})
     viability = config.runtime.get('viability', {})
     per_source_budget_s = budgets.get('per_source_total_budget_s', 120)
+    unstructured_pdf_min_budget_s = budgets.get('unstructured_pdf_min_budget_s', 30)  # PQ-01
     viable_min_chars = viability.get('viable_min_chars', 1000)
     alpha_min_ratio = viability.get('alpha_min_ratio', 0.50)
+    boiler_dom = viability.get('boilerplate_dominance_ratio', 0.60)
+
+    # CB02-M9: live budget tracking — elapsed_time is stale (captured before ladder entry)
+    ladder_start = time.time()
+
+    def _elapsed() -> float:
+        """Total source elapsed time: before ladder + within ladder."""
+        return elapsed_time + (time.time() - ladder_start)
 
     time_budget_hit = False
     best_result = None
@@ -62,18 +78,19 @@ def pdf_rescue_ladder(
     # Generate doc_id_suffix for table_id generation (need source_id)
     doc_id_suffix = source_id[-6:] if len(source_id) >= 6 else source_id
 
-    # GROBID conditional (prefer earlier per §7.2)
+    # -----------------------------------------------------------------------
+    # GROBID conditional (unchanged — stays at top)
+    # -----------------------------------------------------------------------
     if grobid_available and _has_paper_presignals(raw_bytes):
-        if _check_time_budget(elapsed_time, per_source_budget_s):
+        if _check_time_budget(_elapsed(), per_source_budget_s):
             logger.debug("GROBID: Paper pre-signals detected, trying GROBID")
             try:
                 elements = parse_pdf_grobid(raw_bytes, config)
                 text_norm = _extract_text_norm(elements)
-                viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio)
+                viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio, boiler_dom)
 
                 if viable:
                     logger.info("PDF rescue ladder: GROBID succeeded")
-                    # Try table augmentation
                     try:
                         table_structures = extract_tables_pdfplumber(raw_bytes, config, doc_id_suffix)
                     except Exception as e:
@@ -97,17 +114,18 @@ def pdf_rescue_ladder(
         else:
             time_budget_hit = True
 
-    # Step 1: Unstructured
-    if _check_time_budget(elapsed_time, per_source_budget_s):
-        logger.debug("Step 1: Unstructured PDF")
+    # -----------------------------------------------------------------------
+    # Step 1: PyMuPDF (was Step 2)
+    # -----------------------------------------------------------------------
+    if not time_budget_hit and _check_time_budget(_elapsed(), per_source_budget_s):
+        logger.debug("Step 1: PyMuPDF")
         try:
-            elements = parse_pdf_unstructured(raw_bytes, config)
+            elements = parse_pdf_pymupdf(raw_bytes, config)
             text_norm = _extract_text_norm(elements)
-            viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio)
+            viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio, boiler_dom)
 
             if viable:
-                logger.info("PDF rescue ladder: Step 1 succeeded (unstructured_pdf)")
-                # Try table augmentation
+                logger.info("PDF rescue ladder: Step 1 succeeded (pymupdf)")
                 try:
                     table_structures = extract_tables_pdfplumber(raw_bytes, config, doc_id_suffix)
                 except Exception as e:
@@ -116,7 +134,7 @@ def pdf_rescue_ladder(
 
                 result = RescueResult(
                     step_succeeded=1,
-                    parser_used='unstructured_pdf',
+                    parser_used='pymupdf',
                     elements=elements,
                     viable=True,
                     rendered_used=False,
@@ -127,7 +145,7 @@ def pdf_rescue_ladder(
             else:
                 best_result = RescueResult(
                     step_succeeded=1,
-                    parser_used='unstructured_pdf',
+                    parser_used='pymupdf',
                     elements=elements,
                     viable=False,
                     rendered_used=False,
@@ -137,57 +155,15 @@ def pdf_rescue_ladder(
 
         except Exception as e:
             logger.debug("Step 1 failed: %s", e)
-    else:
+    elif not time_budget_hit:
         time_budget_hit = True
-        logger.warning("Time budget exhausted before step 1")
+        logger.warning("Time budget exhausted before Step 1 (PyMuPDF)")
 
-    # Step 2: PyMuPDF
-    if not time_budget_hit and _check_time_budget(elapsed_time, per_source_budget_s):
-        logger.debug("Step 2: PyMuPDF")
-        try:
-            elements = parse_pdf_pymupdf(raw_bytes, config)
-            text_norm = _extract_text_norm(elements)
-            viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio)
-
-            if viable:
-                logger.info("PDF rescue ladder: Step 2 succeeded (pymupdf)")
-                # Try table augmentation
-                try:
-                    table_structures = extract_tables_pdfplumber(raw_bytes, config, doc_id_suffix)
-                except Exception as e:
-                    logger.warning("pdfplumber table extraction failed: %s", e)
-                    table_structures = []
-
-                result = RescueResult(
-                    step_succeeded=2,
-                    parser_used='pymupdf',
-                    elements=elements,
-                    viable=True,
-                    rendered_used=False,
-                    time_budget_hit=False
-                )
-                result.table_structures = table_structures
-                return result
-            else:
-                if not best_result or len(elements) > len(best_result.elements):
-                    best_result = RescueResult(
-                        step_succeeded=2,
-                        parser_used='pymupdf',
-                        elements=elements,
-                        viable=False,
-                        rendered_used=False,
-                        time_budget_hit=False
-                    )
-                logger.debug("Step 2: Not viable (text_len=%d)", len(text_norm))
-
-        except Exception as e:
-            logger.debug("Step 2 failed: %s", e)
-    else:
-        time_budget_hit = True
-
-    # Step 3: pdfplumber text fallback
-    if not time_budget_hit and _check_time_budget(elapsed_time, per_source_budget_s):
-        logger.debug("Step 3: pdfplumber text fallback")
+    # -----------------------------------------------------------------------
+    # Step 2: pdfplumber text extraction (was Step 3)
+    # -----------------------------------------------------------------------
+    if not time_budget_hit and _check_time_budget(_elapsed(), per_source_budget_s):
+        logger.debug("Step 2: pdfplumber text fallback")
         try:
             import pdfplumber
             from io import BytesIO
@@ -212,11 +188,10 @@ def pdf_rescue_ladder(
                         elem_id += 1
 
             text_norm = _extract_text_norm(elements)
-            viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio)
+            viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio, boiler_dom)
 
             if viable:
-                logger.info("PDF rescue ladder: Step 3 succeeded (pdfplumber)")
-                # Try table augmentation
+                logger.info("PDF rescue ladder: Step 2 succeeded (pdfplumber)")
                 try:
                     table_structures = extract_tables_pdfplumber(raw_bytes, config, doc_id_suffix)
                 except Exception as e:
@@ -224,7 +199,7 @@ def pdf_rescue_ladder(
                     table_structures = []
 
                 result = RescueResult(
-                    step_succeeded=3,
+                    step_succeeded=2,
                     parser_used='pdfplumber',
                     elements=elements,
                     viable=True,
@@ -236,18 +211,72 @@ def pdf_rescue_ladder(
             else:
                 if not best_result or len(elements) > len(best_result.elements):
                     best_result = RescueResult(
-                        step_succeeded=3,
+                        step_succeeded=2,
                         parser_used='pdfplumber',
                         elements=elements,
                         viable=False,
                         rendered_used=False,
                         time_budget_hit=False
                     )
-                logger.debug("Step 3: Not viable (text_len=%d)", len(text_norm))
+                logger.debug("Step 2: Not viable (text_len=%d)", len(text_norm))
 
         except Exception as e:
-            logger.debug("Step 3 failed: %s", e)
-    else:
+            logger.debug("Step 2 failed: %s", e)
+    elif not time_budget_hit:
+        time_budget_hit = True
+
+    # -----------------------------------------------------------------------
+    # Step 3: Unstructured (was Step 1) — with budget guard
+    # -----------------------------------------------------------------------
+    remaining = per_source_budget_s - _elapsed()
+    if not time_budget_hit and remaining >= unstructured_pdf_min_budget_s:
+        if _check_time_budget(_elapsed(), per_source_budget_s):
+            logger.debug("Step 3: Unstructured PDF (%.1fs remaining)", remaining)
+            try:
+                elements = parse_pdf_unstructured(raw_bytes, config)
+                text_norm = _extract_text_norm(elements)
+                viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio, boiler_dom)
+
+                if viable:
+                    logger.info("PDF rescue ladder: Step 3 succeeded (unstructured_pdf)")
+                    try:
+                        table_structures = extract_tables_pdfplumber(raw_bytes, config, doc_id_suffix)
+                    except Exception as e:
+                        logger.warning("pdfplumber table extraction failed: %s", e)
+                        table_structures = []
+
+                    result = RescueResult(
+                        step_succeeded=3,
+                        parser_used='unstructured_pdf',
+                        elements=elements,
+                        viable=True,
+                        rendered_used=False,
+                        time_budget_hit=False
+                    )
+                    result.table_structures = table_structures
+                    return result
+                else:
+                    if not best_result or len(elements) > len(best_result.elements):
+                        best_result = RescueResult(
+                            step_succeeded=3,
+                            parser_used='unstructured_pdf',
+                            elements=elements,
+                            viable=False,
+                            rendered_used=False,
+                            time_budget_hit=False
+                        )
+                    logger.debug("Step 3: Not viable (text_len=%d)", len(text_norm))
+
+            except Exception as e:
+                logger.debug("Step 3 failed: %s", e)
+        else:
+            time_budget_hit = True
+    elif not time_budget_hit:
+        # Budget guard fired — not enough remaining budget for Unstructured
+        logger.warning(
+            "Skipping Unstructured PDF step: only %.1fs remaining (min=%.1fs)",
+            remaining, unstructured_pdf_min_budget_s
+        )
         time_budget_hit = True
 
     # All steps exhausted

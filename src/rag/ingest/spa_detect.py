@@ -12,7 +12,7 @@ def detect_spa(raw_bytes: bytes, text_length: int, config: Any) -> bool:
 
     Returns True if ANY of:
     (a) text_length < runtime.spa_detection.text_min (200)
-    (b) script_tag_count > 5 AND text_length < text_min
+    (b) script_tag_count > 10 AND text_length < text_min * 3
     (c) Empty container patterns: <div id="root"></div> or <div id="app"></div>
 
     Args:
@@ -37,9 +37,10 @@ def detect_spa(raw_bytes: bytes, text_length: int, config: Any) -> bool:
         # If decode fails, assume not SPA
         return False
 
-    # Rule (b): High script density + short text
+    # Rule (b): High script density with moderate text — fires independently of Rule (a)
+    # Rule (a) already covers text_length < text_min; Rule (b) catches the band [text_min, text_min*3)
     script_count = html_text.lower().count('<script')
-    if script_count > 5 and text_length < text_min:
+    if script_count > 10 and text_length < text_min * 3:
         return True
 
     # Rule (c): Empty container patterns

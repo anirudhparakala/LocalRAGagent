@@ -81,6 +81,14 @@ def html_rescue_ladder(
     per_source_budget_s = budgets.get('per_source_total_budget_s', 120)
     viable_min_chars = viability.get('viable_min_chars', 1000)
     alpha_min_ratio = viability.get('alpha_min_ratio', 0.50)
+    boiler_dom = viability.get('boilerplate_dominance_ratio', 0.60)
+
+    # CB02-A: live budget tracking — elapsed_time is stale (captured before ladder entry)
+    ladder_start = time.time()
+
+    def _elapsed() -> float:
+        """Total source elapsed time: before ladder + within ladder."""
+        return elapsed_time + (time.time() - ladder_start)
 
     time_budget_hit = False
     best_result = None
@@ -88,12 +96,12 @@ def html_rescue_ladder(
     rendered_used = False
 
     # Step 1: Unstructured on raw_bytes
-    if _check_time_budget(elapsed_time, per_source_budget_s):
+    if _check_time_budget(_elapsed(), per_source_budget_s):
         logger.debug("Step 1: Unstructured on raw bytes")
         try:
             elements = parse_html(raw_bytes, config)
             text_norm = _extract_text_norm(elements)
-            viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio)
+            viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio, boiler_dom)
 
             if viable:
                 logger.info("Rescue ladder: Step 1 succeeded (unstructured)")
@@ -124,12 +132,12 @@ def html_rescue_ladder(
         logger.warning("Time budget exhausted before step 1")
 
     # Step 2: trafilatura on raw_bytes
-    if not time_budget_hit and _check_time_budget(elapsed_time, per_source_budget_s):
+    if not time_budget_hit and _check_time_budget(_elapsed(), per_source_budget_s):
         logger.debug("Step 2: trafilatura on raw bytes")
         try:
             elements = parse_html_trafilatura(raw_bytes, config)
             text_norm = _extract_text_norm(elements)
-            viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio)
+            viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio, boiler_dom)
 
             if viable:
                 logger.info("Rescue ladder: Step 2 succeeded (trafilatura)")
@@ -164,7 +172,7 @@ def html_rescue_ladder(
     spa_detected = detect_spa(raw_bytes, best_text_length, config)
 
     if spa_detected and playwright_available and not time_budget_hit:
-        if _check_time_budget(elapsed_time, per_source_budget_s):
+        if _check_time_budget(_elapsed(), per_source_budget_s):
             logger.debug("Step 3 trigger: SPA detected, attempting rendered fetch")
             try:
                 fetch_result = rendered_fetch(url, config)
@@ -183,12 +191,12 @@ def html_rescue_ladder(
 
     # Step 4: Unstructured on rendered_bytes (if obtained)
     if rendered_bytes and not time_budget_hit:
-        if _check_time_budget(elapsed_time, per_source_budget_s):
+        if _check_time_budget(_elapsed(), per_source_budget_s):
             logger.debug("Step 4: Unstructured on rendered bytes")
             try:
                 elements = parse_html(rendered_bytes, config)
                 text_norm = _extract_text_norm(elements)
-                viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio)
+                viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio, boiler_dom)
 
                 if viable:
                     logger.info("Rescue ladder: Step 4 succeeded (unstructured_rendered)")
@@ -220,12 +228,12 @@ def html_rescue_ladder(
 
     # Step 5: trafilatura on rendered_bytes (if obtained)
     if rendered_bytes and not time_budget_hit:
-        if _check_time_budget(elapsed_time, per_source_budget_s):
+        if _check_time_budget(_elapsed(), per_source_budget_s):
             logger.debug("Step 5: trafilatura on rendered bytes")
             try:
                 elements = parse_html_trafilatura(rendered_bytes, config)
                 text_norm = _extract_text_norm(elements)
-                viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio)
+                viable = _check_viability(text_norm, viable_min_chars, alpha_min_ratio, boiler_dom)
 
                 if viable:
                     logger.info("Rescue ladder: Step 5 succeeded (trafilatura_rendered)")
@@ -301,21 +309,21 @@ def _extract_text_norm(elements: List[DocumentElement]) -> str:
     Returns:
         Concatenated text string
     """
-    return ' '.join(elem.text for elem in elements if elem.text)
+    return '\n'.join(elem.text for elem in elements if elem.text)
 
 
-def _check_viability(text_norm: str, min_chars: int, alpha_min: float) -> bool:
-    """Lightweight viability check for rescue ladder.
+def _check_viability(
+    text_norm: str,
+    min_chars: int,
+    alpha_min: float,
+    boiler_dom: float = 0.60,
+) -> bool:
+    """Viability check for rescue ladder.
 
-    Reuses logic from quality.py but as a lightweight gate.
-
-    Args:
-        text_norm: Normalized text
-        min_chars: Minimum character count
-        alpha_min: Minimum alphabetic character ratio
-
-    Returns:
-        True if viable, False otherwise
+    Three conditions (matches quality.py._check_viability):
+    1. Minimum character count
+    2. Minimum alphabetic character ratio
+    3. Boilerplate dominance (short non-empty line ratio)
     """
     # Check minimum length
     if len(text_norm) < min_chars:
@@ -324,5 +332,14 @@ def _check_viability(text_norm: str, min_chars: int, alpha_min: float) -> bool:
     # Check alphabetic ratio
     alpha_chars = sum(1 for c in text_norm if c.isalpha())
     alpha_ratio = alpha_chars / len(text_norm) if len(text_norm) > 0 else 0.0
+    if alpha_ratio < alpha_min:
+        return False
 
-    return alpha_ratio >= alpha_min
+    # Boilerplate dominance — denominator is non-empty lines only
+    non_empty_lines = [line for line in text_norm.split('\n') if line.strip()]
+    if non_empty_lines:
+        short_lines = [line for line in non_empty_lines if len(line) < 50]
+        if len(short_lines) / len(non_empty_lines) > boiler_dom:
+            return False
+
+    return True

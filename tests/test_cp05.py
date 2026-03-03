@@ -58,7 +58,7 @@ def db_conn():
 
     # Create ingest run
     conn.execute("""
-        INSERT INTO ingest_run (ingest_run_id, ckb_id, created_at, status)
+        INSERT INTO ingest_run (ingest_run_id, ckb_id, started_at, status)
         VALUES ('run_001', 'ckb_test', '2024-01-01T00:00:00', 'running')
     """)
 
@@ -410,7 +410,7 @@ class TestEmbedder:
             assert call_args[0][0] == "http://localhost:11434/api/embed"
 
             payload = call_args[1]["json"]
-            assert payload["model"] == "snowflake-arctic-embed:l"
+            assert payload["model"] == "snowflake-arctic-embed2:568m"
             assert len(payload["input"]) == 2
             assert payload["input"][0] == chunks[0].text_norm
 
@@ -595,7 +595,7 @@ class TestEmbedder:
             }
             mock_client.post.return_value = mock_response
 
-            with pytest.raises(EmbedError, match="Expected 2 embeddings, got 1"):
+            with pytest.raises(EmbedError, match="Batch size mismatch"):
                 embed_chunks(chunks, config.runtime)
 
     def test_embed_chunks_empty_list(self, config):
@@ -615,8 +615,8 @@ class TestQdrantStore:
         """Should sanitize model_id for collection name (/ and : → _)."""
         store = QdrantStore("ckb_test", config.runtime, cache_root=temp_cache_root)
 
-        # snowflake-arctic-embed:l → snowflake-arctic-embed_l
-        assert store.collection_name == "chunks_snowflake-arctic-embed_l_1024_v1"
+        # snowflake-arctic-embed2:568m → snowflake-arctic-embed2_568m
+        assert store.collection_name == "chunks_snowflake-arctic-embed2_568m_1024_v1"
 
     def test_ensure_collection_creates_collection(self, config, temp_cache_root):
         """Should create Qdrant collection with correct parameters."""
@@ -927,12 +927,14 @@ class TestBM25Store:
         assert results[0][0] == chunk_id
 
     def test_tokenize_whitespace_lowercase(self, config, temp_cache_root):
-        """Should tokenize as whitespace split + lowercase."""
+        """Should tokenize: lowercase + whitespace split + stopword filter + stemmer."""
         store = BM25Store("ckb_test", config.runtime, cache_root=temp_cache_root)
 
         tokens = store._tokenize("This Is A Test Sentence")
 
-        assert tokens == ["this", "is", "a", "test", "sentence"]
+        # "this", "is", "a" are stopwords → removed; "test" and "sentence" pass through
+        # stemmer does not alter either word (no matching suffix rules)
+        assert tokens == ["test", "sentence"]
 
     def test_persist_creates_files(self, db_conn, sample_chunks, config, temp_cache_root):
         """Should persist index.bin and docmap.json files."""

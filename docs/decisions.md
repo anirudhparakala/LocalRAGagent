@@ -383,7 +383,7 @@ python -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'CUDA: {
 
 **Docmap format**: JSON list where index = BM25 internal corpus index, value = chunk_id. Example: `["chk_abc_0000", "chk_abc_0001", ...]`.
 
-**Tokenization**: Whitespace split + lowercase on `text_norm`. No stemming or stopword removal.
+**Tokenization**: Whitespace split + lowercase → stopword filter (127 tokens, P1Q-04) → suffix-stripping stemmer. Stemmer is pure-Python (no external deps), 8 suffix rules longest-first, minimum stem 4 chars. Both stopword filtering and stemming are config-controlled (`bm25.stopword_filter`, `bm25.stemming_enabled`). Stemmer maps "documentation/documents/documented" → "document", "embeddings/embedding/embedded" → "embed", "searches" → "search", etc., improving morphological recall without harming precision. **Note**: existing CKBs built without stemming are incompatible — a full BM25 rebuild is required after enabling stemming, which happens automatically on the next `run_ingest()` call.
 
 #### D3. File path convention: CWD-relative with cache_root parameter
 

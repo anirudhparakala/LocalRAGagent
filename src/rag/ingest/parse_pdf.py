@@ -157,15 +157,40 @@ def parse_pdf_pymupdf(raw_bytes: bytes, config: CKBConfig) -> List[DocumentEleme
     median_font_size = sorted(all_font_sizes)[len(all_font_sizes) // 2] if all_font_sizes else 12.0
     heading_threshold = median_font_size * 1.3
 
-    # Extract text blocks
+    # Extract text blocks with column-aware ordering (PQ-01-B)
     for page_num, page in enumerate(doc, start=1):
         blocks = page.get_text("dict")["blocks"]
+        page_width = page.rect.width
 
-        for block in blocks:
-            if "lines" not in block:
-                # Image block
-                continue
+        # Multi-column detection: check for significant left/right column separation
+        text_blocks = [b for b in blocks if "lines" in b]
+        if text_blocks and page_width > 0:
+            left_blocks = [b for b in text_blocks if b["bbox"][2] < page_width * 0.60]
+            right_blocks = [b for b in text_blocks if b["bbox"][0] > page_width * 0.40]
+            is_multi_column = len(left_blocks) >= 3 and len(right_blocks) >= 3
 
+            if is_multi_column:
+                # Split by x-centroid relative to page midpoint, sort each column by y0
+                mid = page_width / 2
+                left_col = sorted(
+                    [b for b in text_blocks if (b["bbox"][0] + b["bbox"][2]) / 2 <= mid],
+                    key=lambda b: b["bbox"][1]
+                )
+                right_col = sorted(
+                    [b for b in text_blocks if (b["bbox"][0] + b["bbox"][2]) / 2 > mid],
+                    key=lambda b: b["bbox"][1]
+                )
+                ordered_blocks = left_col + right_col
+                logger.debug(
+                    "PDF page %d: multi_column=True, %d left blocks, %d right blocks",
+                    page_num, len(left_col), len(right_col)
+                )
+            else:
+                ordered_blocks = sorted(text_blocks, key=lambda b: b["bbox"][1])
+        else:
+            ordered_blocks = [b for b in blocks if "lines" in b]
+
+        for block in ordered_blocks:
             # Extract text from block
             block_text = ""
             is_bold = False

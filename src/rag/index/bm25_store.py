@@ -11,6 +11,56 @@ from typing import List, Tuple
 
 from rank_bm25 import BM25Okapi
 
+# P1Q-04: English stopword set (127 tokens, NLTK-derived, hardcoded — no NLTK import)
+_STOPWORDS: frozenset = frozenset({
+    "i", "me", "my", "myself", "we", "our", "ours", "ourselves", "you", "your",
+    "yours", "yourself", "yourselves", "he", "him", "his", "himself", "she", "her",
+    "hers", "herself", "it", "its", "itself", "they", "them", "their", "theirs",
+    "themselves", "what", "which", "who", "whom", "this", "that", "these", "those",
+    "am", "is", "are", "was", "were", "be", "been", "being", "have", "has", "had",
+    "having", "do", "does", "did", "doing", "a", "an", "the", "and", "but", "if",
+    "or", "because", "as", "until", "while", "of", "at", "by", "for", "with",
+    "about", "against", "between", "into", "through", "during", "before", "after",
+    "above", "below", "to", "from", "up", "down", "in", "out", "on", "off", "over",
+    "under", "again", "further", "then", "once", "here", "there", "when", "where",
+    "why", "how", "all", "both", "each", "few", "more", "most", "other", "some",
+    "such", "no", "nor", "not", "only", "own", "same", "so", "than", "too", "very",
+    "s", "t", "can", "will", "just", "don", "should", "now", "d", "ll", "m", "o",
+    "re", "ve", "y", "ain", "aren", "couldn", "didn", "doesn", "hadn", "hasn",
+    "haven", "isn", "ma", "mightn", "mustn", "needn", "shan", "shouldn", "wasn",
+    "weren", "won", "wouldn",
+})
+
+
+# Suffix-stripping rules for lightweight stemming (no external deps).
+# Applied longest-suffix-first; stem must be >= _STEM_MIN chars after stripping.
+# Covers the highest-value English morphological variants for technical/academic text.
+_STEM_RULES: tuple = (
+    ("ation", ""),   # documentation→document, information→inform
+    ("ings",  ""),   # embeddings→embed, rankings→rank
+    ("ness",  ""),   # robustness→robust, correctness→correct
+    ("ing",   ""),   # indexing→index, retrieving→retriev
+    ("ers",   ""),   # researchers→research
+    ("ed",    ""),   # indexed→index, retrieved→retriev
+    ("es",    ""),   # searches→search
+    ("s",     ""),   # chunks→chunk, documents→document
+)
+_STEM_MIN: int = 4  # never reduce a stem below this many characters
+
+
+def _stem(word: str) -> str:
+    """Strip the first matching suffix from word.
+
+    Single-pass, longest-suffix-first. Returns word unchanged if no rule
+    fires or if stripping would produce a stem shorter than _STEM_MIN.
+    """
+    for suffix, replacement in _STEM_RULES:
+        if word.endswith(suffix):
+            stem = word[: -len(suffix)] + replacement
+            if len(stem) >= _STEM_MIN:
+                return stem
+    return word
+
 
 class BM25BuildError(Exception):
     """Raised when BM25 build fails."""
@@ -60,8 +110,9 @@ class BM25Store:
     def _tokenize(self, text: str) -> List[str]:
         """Tokenize text for BM25.
 
-        Per ADR-0004 D2: whitespace split + lowercase on text_norm.
-        No stemming or stopword removal.
+        Pipeline: lowercase → split → stopword filter → optional stemming.
+        Stemming uses a pure-Python suffix-stripping pass (no external deps).
+        Both stopword filtering and stemming are config-controlled.
 
         Args:
             text: Input text
@@ -69,7 +120,13 @@ class BM25Store:
         Returns:
             List of tokens
         """
-        return text.lower().split()
+        bm25_cfg = self.config.get("bm25", {})
+        tokens = text.lower().split()
+        if bm25_cfg.get("stopword_filter", True):
+            tokens = [t for t in tokens if t not in _STOPWORDS and len(t) > 1]
+        if bm25_cfg.get("stemming_enabled", True):
+            tokens = [_stem(t) for t in tokens]
+        return tokens
 
     def build(self, conn: sqlite3.Connection) -> None:
         """Build BM25 index over all active non-dup non-boilerplate chunks.
@@ -215,6 +272,10 @@ class BM25Store:
         try:
             # Tokenize query
             query_tokens = self._tokenize(text)
+
+            # Guard: all-stopword / empty query → no meaningful BM25 signal
+            if not query_tokens:
+                return []
 
             # Get BM25 scores
             scores = self.bm25.get_scores(query_tokens)

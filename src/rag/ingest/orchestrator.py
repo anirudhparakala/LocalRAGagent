@@ -24,6 +24,7 @@ from .fetcher import check_playwright_available
 from .parse_pdf import check_grobid_available
 from .manifest import write_manifest
 from .report import generate_ingest_report
+from .readiness import check_readiness
 
 logger = logging.getLogger(__name__)
 
@@ -91,173 +92,191 @@ def run_ingest(
     db_path = Path("ckb") / ckb_id / "data.db"
     conn = get_db(db_path)
 
-    # Ensure schema exists (create tables if first time)
-    create_all_tables(conn)
-
-    # Generate ingest run ID
-    ingest_run_id = generate_ingest_run_id()
-
-    logger.info("Starting ingest run %s for CKB %s with %d URLs", ingest_run_id, ckb_id, len(urls))
-
-    # Check Playwright availability once (for rendered fetch in rescue ladder)
-    playwright_available = check_playwright_available()
-    logger.info("Playwright available: %s", playwright_available)
-
-    # Check GROBID availability once (for scientific PDF parsing)
-    grobid_available = check_grobid_available(config)
-    logger.info("GROBID available: %s", grobid_available)
-
-    # Step 1: Upsert CKB with building status
-    upsert_ckb(conn, ckb_id, ckb_name, build_status="building")
-
-    # Step 2: Create ingest run
-    insert_ingest_run(conn, ingest_run_id, ckb_id, status="running")
-
-    # Step 3: Ensure Qdrant collection (once per run)
     try:
-        qdrant_store = QdrantStore(ckb_id, config.runtime)
-        qdrant_store.ensure_collection()
-    except Exception as e:
-        logger.error("Failed to initialize Qdrant collection: %s", e)
-        update_ingest_run(conn, ingest_run_id, status="failed", stats_json={"error": str(e)})
-        update_ckb_status(conn, ckb_id, "failed")
+        # Ensure schema exists (create tables if first time)
+        create_all_tables(conn)
+
+        # Generate ingest run ID
+        ingest_run_id = generate_ingest_run_id()
+
+        logger.info("Starting ingest run %s for CKB %s with %d URLs", ingest_run_id, ckb_id, len(urls))
+
+        # Check Playwright availability once (for rendered fetch in rescue ladder)
+        playwright_available = check_playwright_available()
+        logger.info("Playwright available: %s", playwright_available)
+
+        # Check GROBID availability once (for scientific PDF parsing)
+        grobid_available = check_grobid_available(config)
+        logger.info("GROBID available: %s", grobid_available)
+
+        # Step 1: Upsert CKB with building status
+        upsert_ckb(conn, ckb_id, ckb_name, build_status="building")
+
+        # Step 2: Create ingest run
+        insert_ingest_run(conn, ingest_run_id, ckb_id, status="running")
+
+        # Step 3: Ensure Qdrant collection (once per run)
+        try:
+            qdrant_store = QdrantStore(ckb_id, config.runtime)
+            qdrant_store.ensure_collection()
+        except Exception as e:
+            logger.error("Failed to initialize Qdrant collection: %s", e)
+            update_ingest_run(conn, ingest_run_id, status="failed", stats_json={"error": str(e)})
+            update_ckb_status(conn, ckb_id, "failed")
+            return IngestResult(
+                ckb_id=ckb_id,
+                ingest_run_id=ingest_run_id,
+                status="failed",
+                sources_ok=0,
+                sources_degraded=0,
+                sources_failed=len(urls),
+                total_chunks=0,
+                total_time_ms=int((time.time() - start_time) * 1000)
+            )
+
+        # Step 4: Process each URL
+        source_results: List[SourceResult] = []
+
+        # Per-domain rate limiting (Fix 2): track last dispatch time per domain
+        domain_last_fetched: dict[str, float] = {}
+
+        for url in urls:
+            source_id = None  # reset per URL so except handler never sees a stale value
+            try:
+                # Canonicalize URL
+                canonical_url = canonicalize_url(url)
+                domain = extract_domain(canonical_url)
+
+                # Per-domain rate limiting
+                same_domain_delay_s = config.runtime['budgets'].get('same_domain_delay_s', 0.0)
+                if same_domain_delay_s > 0:
+                    gap = time.time() - domain_last_fetched.get(domain, 0.0)
+                    if gap < same_domain_delay_s:
+                        sleep_s = same_domain_delay_s - gap
+                        logger.debug("Rate-limit sleep %.2fs for domain %s", sleep_s, domain)
+                        time.sleep(sleep_s)
+                domain_last_fetched[domain] = time.time()
+
+                # Insert source row
+                source_id = insert_source(
+                    conn,
+                    ckb_id=ckb_id,
+                    ingest_run_id=ingest_run_id,
+                    url_original=url,
+                    canonical_url=canonical_url,
+                    domain=domain,
+                    status="pending"
+                )
+
+                logger.info("Processing source %s: %s", source_id, url)
+
+                # Run single-source pipeline
+                result = process_source(
+                    conn=conn,
+                    source_id=source_id,
+                    ckb_id=ckb_id,
+                    ingest_run_id=ingest_run_id,
+                    url=url,
+                    config=config,
+                    qdrant_store=qdrant_store,
+                    playwright_available=playwright_available,
+                    grobid_available=grobid_available
+                )
+
+                source_results.append(result)
+                logger.info("Source %s completed with status %s", source_id, result.status)
+
+            except Exception as e:
+                logger.error("Unexpected error processing URL %s: %s", url, e, exc_info=True)
+                # Create a failed SourceResult for this URL
+                source_results.append(SourceResult(
+                    source_id=source_id if source_id is not None else "unknown",
+                    doc_id=None,
+                    status="failed",
+                    quality_tier=None,
+                    chunk_count=0,
+                    error_reason=f"orchestrator_exception:{str(e)}",
+                    timings={}
+                ))
+
+        # Step 5: Build BM25 index (once, CKB-wide) — with explicit timer
+        bm25_start = time.time()
+        try:
+            logger.info("Building BM25 index for CKB %s", ckb_id)
+            bm25_store = BM25Store(ckb_id, config.runtime)
+            bm25_store.build(conn)
+            bm25_store.persist()
+            logger.info("BM25 index built and persisted")
+        except Exception as e:
+            logger.warning("BM25 build failed (soft dependency): %s", e)
+        bm25_time_ms = int((time.time() - bm25_start) * 1000)
+
+        # Compute source outcome counts (must be before manifest stats)
+        sources_ok = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "OK")
+        sources_degraded = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "DEGRADED")
+        sources_failed = sum(1 for r in source_results if r.status == "failed")
+        total_chunks = sum(r.chunk_count for r in source_results)
+
+        # Compute total_time_ms once (ingest + BM25; manifest/report writing excluded)
+        total_time_ms = int((time.time() - start_time) * 1000)
+
+        # Step 5b: Write manifest
+        manifest_stats = {
+            "total_sources": len(urls),
+            "ok_count": sources_ok,
+            "degraded_count": sources_degraded,
+            "failed_count": sources_failed,
+            "duplicate_count": 0,
+            "total_time_ms": total_time_ms,
+            "bm25_time_ms": bm25_time_ms,
+        }
+        try:
+            manifest_path = write_manifest(conn, ckb_id, ingest_run_id, config, manifest_stats)
+            logger.info("Manifest written: %s", manifest_path)
+        except Exception as e:
+            logger.warning("Manifest write failed (non-fatal): %s", e)
+
+        # Step 5c: Generate ingest report
+        try:
+            ingest_report = generate_ingest_report(conn, ingest_run_id)
+            logger.info("Ingest report generated: %d sources", len(ingest_report.sources))
+        except Exception as e:
+            logger.warning("Ingest report generation failed (non-fatal): %s", e)
+
+        # Step 6: Update ingest run — include bm25_time_ms in stats_json
+        stats_json = {
+            "sources_ok": sources_ok,
+            "sources_degraded": sources_degraded,
+            "sources_failed": sources_failed,
+            "total_chunks": total_chunks,
+            "total_time_ms": total_time_ms,
+            "bm25_time_ms": bm25_time_ms,
+        }
+        update_ingest_run(conn, ingest_run_id, status="completed", stats_json=stats_json)
+
+        # Step 7: Update CKB status
+        if check_readiness(conn, ckb_id, config):
+            update_ckb_status(conn, ckb_id, "ready")
+            final_status = "completed"
+        else:
+            update_ckb_status(conn, ckb_id, "failed")
+            final_status = "failed"
+
+        logger.info(
+            "Ingest run %s completed: %d OK, %d DEGRADED, %d failed, %d total chunks",
+            ingest_run_id, sources_ok, sources_degraded, sources_failed, total_chunks
+        )
+
         return IngestResult(
             ckb_id=ckb_id,
             ingest_run_id=ingest_run_id,
-            status="failed",
-            sources_ok=0,
-            sources_degraded=0,
-            sources_failed=len(urls),
-            total_chunks=0,
-            total_time_ms=int((time.time() - start_time) * 1000)
+            status=final_status,
+            sources_ok=sources_ok,
+            sources_degraded=sources_degraded,
+            sources_failed=sources_failed,
+            total_chunks=total_chunks,
+            total_time_ms=total_time_ms
         )
 
-    # Step 4: Process each URL
-    source_results: List[SourceResult] = []
-
-    for url in urls:
-        try:
-            # Canonicalize URL
-            canonical_url = canonicalize_url(url)
-            domain = extract_domain(canonical_url)
-
-            # Insert source row
-            source_id = insert_source(
-                conn,
-                ckb_id=ckb_id,
-                ingest_run_id=ingest_run_id,
-                url_original=url,
-                canonical_url=canonical_url,
-                domain=domain,
-                status="pending"
-            )
-
-            logger.info("Processing source %s: %s", source_id, url)
-
-            # Run single-source pipeline
-            result = process_source(
-                conn=conn,
-                source_id=source_id,
-                ckb_id=ckb_id,
-                ingest_run_id=ingest_run_id,
-                url=url,
-                config=config,
-                qdrant_store=qdrant_store,
-                playwright_available=playwright_available,
-                grobid_available=grobid_available
-            )
-
-            source_results.append(result)
-            logger.info("Source %s completed with status %s", source_id, result.status)
-
-        except Exception as e:
-            logger.error("Unexpected error processing URL %s: %s", url, e, exc_info=True)
-            # Create a failed SourceResult for this URL
-            source_results.append(SourceResult(
-                source_id=source_id if 'source_id' in locals() else "unknown",
-                doc_id=None,
-                status="failed",
-                quality_tier=None,
-                chunk_count=0,
-                error_reason=f"orchestrator_exception:{str(e)}",
-                timings={}
-            ))
-
-    # Step 5: Build BM25 index (once, CKB-wide) — with explicit timer
-    bm25_start = time.time()
-    try:
-        logger.info("Building BM25 index for CKB %s", ckb_id)
-        bm25_store = BM25Store(ckb_id, config.runtime)
-        bm25_store.build(conn)
-        bm25_store.persist()
-        logger.info("BM25 index built and persisted")
-    except Exception as e:
-        logger.warning("BM25 build failed (soft dependency): %s", e)
-    bm25_time_ms = int((time.time() - bm25_start) * 1000)
-
-    # Compute source outcome counts (must be before manifest stats)
-    sources_ok = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "OK")
-    sources_degraded = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "DEGRADED")
-    sources_failed = sum(1 for r in source_results if r.status == "failed")
-    total_chunks = sum(r.chunk_count for r in source_results)
-
-    # Compute total_time_ms once (ingest + BM25; manifest/report writing excluded)
-    total_time_ms = int((time.time() - start_time) * 1000)
-
-    # Step 5b: Write manifest
-    manifest_stats = {
-        "total_sources": len(urls),
-        "ok_count": sources_ok,
-        "degraded_count": sources_degraded,
-        "failed_count": sources_failed,
-        "duplicate_count": 0,
-        "total_time_ms": total_time_ms,
-        "bm25_time_ms": bm25_time_ms,
-    }
-    try:
-        manifest_path = write_manifest(conn, ckb_id, ingest_run_id, config, manifest_stats)
-        logger.info("Manifest written: %s", manifest_path)
-    except Exception as e:
-        logger.warning("Manifest write failed (non-fatal): %s", e)
-
-    # Step 5c: Generate ingest report
-    try:
-        ingest_report = generate_ingest_report(conn, ingest_run_id)
-        logger.info("Ingest report generated: %d sources", len(ingest_report.sources))
-    except Exception as e:
-        logger.warning("Ingest report generation failed (non-fatal): %s", e)
-
-    # Step 6: Update ingest run — include bm25_time_ms in stats_json
-    stats_json = {
-        "sources_ok": sources_ok,
-        "sources_degraded": sources_degraded,
-        "sources_failed": sources_failed,
-        "total_chunks": total_chunks,
-        "total_time_ms": total_time_ms,
-        "bm25_time_ms": bm25_time_ms,
-    }
-    update_ingest_run(conn, ingest_run_id, status="completed", stats_json=stats_json)
-
-    # Step 7: Update CKB status
-    if total_chunks == 0:
-        update_ckb_status(conn, ckb_id, "failed")
-        final_status = "failed"
-    else:
-        update_ckb_status(conn, ckb_id, "ready")
-        final_status = "completed"
-
-    logger.info(
-        "Ingest run %s completed: %d OK, %d DEGRADED, %d failed, %d total chunks",
-        ingest_run_id, sources_ok, sources_degraded, sources_failed, total_chunks
-    )
-
-    return IngestResult(
-        ckb_id=ckb_id,
-        ingest_run_id=ingest_run_id,
-        status=final_status,
-        sources_ok=sources_ok,
-        sources_degraded=sources_degraded,
-        sources_failed=sources_failed,
-        total_chunks=total_chunks,
-        total_time_ms=total_time_ms
-    )
+    finally:
+        conn.close()

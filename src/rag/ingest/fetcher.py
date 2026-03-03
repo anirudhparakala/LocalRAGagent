@@ -8,6 +8,13 @@ import httpx
 
 from ..models.fetch import FetchResult
 
+_BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.5",
+    "Accept-Encoding": "gzip, deflate",
+}
+
 
 class FetchError(Exception):
     """Base exception for fetch failures."""
@@ -71,7 +78,7 @@ def basic_fetch(url: str, config: Any) -> FetchResult:
                 follow_redirects=True,
                 limits=httpx.Limits(max_connections=10)
             ) as client:
-                response = client.get(url)
+                response = client.get(url, headers=_BROWSER_HEADERS)
 
                 # Check size limit
                 content_length = response.headers.get('content-length')
@@ -80,14 +87,17 @@ def basic_fetch(url: str, config: Any) -> FetchResult:
                         f"Content-Length {content_length} exceeds {max_bytes} bytes"
                     )
 
-                # Read content with streaming check
-                content_bytes = b''
+                # Read content with streaming check (collect into list to avoid O(n²) concat)
+                chunks = []
+                total_size = 0
                 for chunk in response.iter_bytes():
-                    content_bytes += chunk
-                    if len(content_bytes) > max_bytes:
+                    total_size += len(chunk)
+                    if total_size > max_bytes:
                         raise FetchTooLargeError(
                             f"Response body exceeds {max_bytes} bytes"
                         )
+                    chunks.append(chunk)
+                content_bytes = b''.join(chunks)
 
                 # Check HTTP status
                 if response.status_code >= 400:
@@ -115,8 +125,6 @@ def basic_fetch(url: str, config: Any) -> FetchResult:
 
         except httpx.TimeoutException as e:
             last_exception = FetchTimeoutError(f"Timeout fetching {url}: {e}")
-        except httpx.HTTPStatusError as e:
-            last_exception = FetchHTTPError(f"HTTP error fetching {url}: {e}")
         except (FetchTooLargeError, FetchBlockedSchemeError):
             # Don't retry these
             raise

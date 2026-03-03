@@ -7,6 +7,7 @@ image_caption/footnote/equation.
 """
 
 import re
+import unicodedata                     # moved from _normalize_chunk_text
 import logging
 from typing import List, Dict, Any, Optional, Tuple
 
@@ -32,8 +33,7 @@ _ELEMENT_TYPE_MAP: Dict[str, str] = {
     "FigureCaption": "figure_caption",
     "Image": "image_caption",
     "Formula": "equation",
-    "Footer": "footnote",
-    # Unmapped types fall back to paragraph
+    # Unmapped types (including Footer) fall back to paragraph
 }
 
 # --- Pattern regexes for definition / clause detection ---
@@ -68,6 +68,19 @@ _EQUATION_NUMBER_RE = re.compile(r'\((\d+[\.\d]*)\)\s*$|^(Equation|Eq\.?)\s+(\d+
 
 # Sentence boundary for splitting oversized chunks
 _SENTENCE_END = re.compile(r'(?<=[.!?])\s+(?=[A-Z\d"\u201c([])')
+
+# Abbreviation stems — words followed by "." that do NOT end a sentence
+_ABBREV_SET: frozenset = frozenset({
+    "dr", "mr", "mrs", "ms", "prof", "rev", "gen", "col", "sgt",
+    "ave", "blvd", "st", "vs", "etc", "cf",
+    "fig", "figs", "eq", "eqs", "no", "vol", "ch", "pp", "para",
+    "ed", "eds", "trans", "approx", "dept",
+    "gov", "sen", "rep", "corp", "ltd", "inc", "co",
+    "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+})
+
+# Matches abbreviations with internal dots: e.g., i.e., n.b., u.s., a.k.a.
+_MID_ABBREV_RE: re.Pattern = re.compile(r'^[a-z](\.[a-z])+\.?$')
 
 
 def chunk_document(
@@ -142,6 +155,9 @@ def chunk_document(
             chunk_index_start=len(raw_chunks),
         )
         raw_chunks.extend(table_chunks)
+
+    # NEW: merge undersized list_item and table_row chunks
+    raw_chunks = _merge_small_chunks(raw_chunks, min_chars, max_chars)
 
     # Step 6: Assign contiguous 0-based indices and IDs
     final_chunks = []
@@ -251,11 +267,17 @@ def _build_raw_chunks(
     for elem, spec_type in normalized:
         # --- Heading path tracking (§11.0.1) ---
         if spec_type == "title":
+            if para_accum is not None:
+                raw_chunks.extend(para_accum.flush(config))
+                para_accum = None
             heading_path = [elem.text.strip()]
             heading_levels = [0]
             continue
 
         if spec_type == "heading":
+            if para_accum is not None:
+                raw_chunks.extend(para_accum.flush(config))
+                para_accum = None
             level = _infer_heading_level(elem)
             # Pop stack until we can place this heading
             while heading_levels and heading_levels[-1] >= level:
@@ -345,6 +367,13 @@ def _build_raw_chunks(
                     current_heading, doc_id, ckb_id, url_final, title,
                     target_chars, max_chars, min_chars
                 )
+            elif (para_accum.char_count >= min_chars
+                  and para_accum.char_count + len(text_norm) > target_chars):
+                raw_chunks.extend(para_accum.flush(config))
+                para_accum = _ParaAccumulator(
+                    current_heading, doc_id, ckb_id, url_final, title,
+                    target_chars, max_chars, min_chars
+                )
             para_accum.add(elem, text_raw, text_norm)
             continue
 
@@ -417,7 +446,6 @@ def _infer_heading_level(elem: DocumentElement) -> int:
 
 def _normalize_chunk_text(text: str) -> str:
     """Apply NFKC and whitespace normalization to chunk text."""
-    import unicodedata
     t = unicodedata.normalize("NFKC", text)
     t = re.sub(r" +", " ", t)
     lines = [line.strip() for line in t.split("\n")]
@@ -556,7 +584,18 @@ def _handle_table(
             cap_chunk.metadata_json["citation_anchors"]["table_number"] = f"Table {m.group(2)}"
         chunks.append(cap_chunk)
 
-    # Emit table_row chunks (one per non-empty line)
+    # NEW (CQ-03): HTML-structured extraction via text_as_html
+    text_as_html = (elem.metadata or {}).get("text_as_html") or ""
+    if text_as_html:
+        html_rows = _extract_html_table_rows(
+            text_as_html, elem, heading_path,
+            doc_id, ckb_id, url_final, title, max_chars, config
+        )
+        if html_rows:
+            chunks.extend(html_rows)
+            return chunks
+
+    # Existing line-split fallback (unchanged)
     for line in data_lines:
         line_norm = line.strip()
         if not line_norm:
@@ -590,6 +629,125 @@ def _handle_table(
     return chunks
 
 
+def _extract_html_table_rows(
+    text_as_html: str,
+    elem: DocumentElement,
+    heading_path: List[str],
+    doc_id: str,
+    ckb_id: str,
+    url_final: str,
+    title: Optional[str],
+    max_chars: int,
+    config: CKBConfig,
+) -> List[ChunkRecord]:
+    """Extract table rows from HTML using BeautifulSoup, formatted as key-value pairs.
+
+    Returns list of table_row chunks, or [] to signal fallback to line-split.
+    """
+    try:
+        from bs4 import BeautifulSoup
+    except ImportError:
+        logger.warning("beautifulsoup4 not available; falling back to line-split for table")
+        return []
+
+    soup = BeautifulSoup(text_as_html, "html.parser")
+    tbl = soup.find("table")
+    if tbl is None:
+        return []
+
+    rows = tbl.find_all("tr")
+    if len(rows) == 0:
+        return []
+
+    # Detect headers
+    if rows[0].find("th") is not None:
+        headers = [th.get_text(separator=" ", strip=True) for th in rows[0].find_all("th")]
+        data_rows = rows[1:]
+    else:
+        headers = []
+        data_rows = rows
+
+    logger.debug(
+        "table kv_extraction: %d headers, %d data_rows for elem %s",
+        len(headers), len(data_rows), elem.element_id
+    )
+
+    result: List[ChunkRecord] = []
+    for r in data_rows:
+        cells = [cell.get_text(separator=" ", strip=True) for cell in r.find_all(["td", "th"])]
+        if not cells:
+            continue
+
+        if headers:
+            # Pad or truncate cells to match header count
+            while len(cells) < len(headers):
+                cells.append("")
+            cells = cells[:len(headers)]
+            row_text = " | ".join(f"{h}: {v}" for h, v in zip(headers, cells))
+        else:
+            row_text = " | ".join(c for c in cells if c)
+
+        row_text = row_text.strip()
+        if not row_text:
+            continue
+
+        truncated = False
+        if len(row_text) > max_chars:
+            row_text = row_text[:max_chars - 3] + "..."
+            truncated = True
+
+        row_chunk = _make_chunk(
+            row_text, row_text, "table_row", heading_path,
+            elem, doc_id, ckb_id, url_final, title, config
+        )
+        if truncated:
+            row_chunk.metadata_json["truncated"] = True
+        result.append(row_chunk)
+
+    return result
+
+
+def _split_sentences_safe(text: str) -> List[str]:
+    """Split text at sentence boundaries, filtering abbreviation false-splits.
+
+    Known limitation: a sentence ending with a single uppercase letter (rare)
+    will not be split due to the single-letter initial filter.
+    """
+    if not text:
+        return [""]
+    matches = list(_SENTENCE_END.finditer(text))
+    if not matches:
+        return [text]
+
+    valid_splits = []
+    for m in matches:
+        prev_tokens = text[:m.start()].split()
+        preceding_word = prev_tokens[-1] if prev_tokens else ""
+        stem = preceding_word.rstrip(".!?,;:'\"")
+        # Classify as false-split if any condition holds
+        if (stem.lower() in _ABBREV_SET
+                or len(stem) == 1
+                or _MID_ABBREV_RE.match(preceding_word.lower()) is not None):
+            continue
+        valid_splits.append(m)
+
+    if not valid_splits:
+        return [text]
+
+    fragments: List[str] = []
+    prev_end = 0
+    for m in valid_splits:
+        fragment = text[prev_end:m.start()].strip()
+        if fragment:
+            fragments.append(fragment)
+        prev_end = m.end()
+    last = text[prev_end:].strip()
+    if last:
+        fragments.append(last)
+
+    return fragments if fragments else [text]
+
+
 def _split_at_sentences(
     text_raw: str,
     text_norm: str,
@@ -604,8 +762,8 @@ def _split_at_sentences(
     max_chars: int,
 ) -> List[ChunkRecord]:
     """Split oversized text at sentence boundaries."""
-    sentences = _SENTENCE_END.split(text_norm)
-    if len(sentences) <= 1:
+    sentences_norm = _split_sentences_safe(text_norm)
+    if len(sentences_norm) <= 1:
         # Can't split further — keep as single chunk
         chunk = _make_chunk(
             text_raw, text_norm, chunk_type, heading_path,
@@ -615,26 +773,35 @@ def _split_at_sentences(
             chunk.metadata_json["oversized"] = True
         return [chunk]
 
-    chunks: List[ChunkRecord] = []
-    current_text = ""
+    # Split raw in parallel so text_raw is preserved per sub-chunk
+    sentences_raw = _split_sentences_safe(text_raw)
+    use_parallel = len(sentences_raw) == len(sentences_norm)
 
-    for sent in sentences:
-        candidate = (current_text + " " + sent).strip() if current_text else sent
-        if len(candidate) > max_chars and current_text:
+    chunks: List[ChunkRecord] = []
+    current_norm = ""
+    current_raw = ""
+
+    for i, sent_norm in enumerate(sentences_norm):
+        sent_raw = sentences_raw[i] if use_parallel else sent_norm
+        candidate_norm = (current_norm + " " + sent_norm).strip() if current_norm else sent_norm
+        candidate_raw = (current_raw + " " + sent_raw).strip() if current_raw else sent_raw
+        if len(candidate_norm) > max_chars and current_norm:
             # Emit current accumulated text
             c = _make_chunk(
-                current_text, current_text, chunk_type, heading_path,
+                current_raw, current_norm, chunk_type, heading_path,
                 elem, doc_id, ckb_id, url_final, title, config
             )
             chunks.append(c)
-            current_text = sent
+            current_norm = sent_norm
+            current_raw = sent_raw
         else:
-            current_text = candidate
+            current_norm = candidate_norm
+            current_raw = candidate_raw
 
     # Flush remainder
-    if current_text.strip():
+    if current_norm.strip():
         c = _make_chunk(
-            current_text, current_text, chunk_type, heading_path,
+            current_raw, current_norm, chunk_type, heading_path,
             elem, doc_id, ckb_id, url_final, title, config
         )
         chunks.append(c)
@@ -673,24 +840,35 @@ def _split_code(
         return [chunk]
 
     chunks: List[ChunkRecord] = []
-    current_text = ""
+    # Split raw at same boundaries to preserve text_raw per sub-chunk
+    parts_raw = boundary_re.split(text_raw)
+    if len(parts_raw) != len(parts):
+        parts_raw = text_raw.split("\n\n") if len(parts) > 1 else [text_raw]
+    use_parallel = len(parts_raw) == len(parts)
 
-    for part in parts:
-        candidate = (current_text + "\n\n" + part).strip() if current_text else part
-        if len(candidate) > max_chars and current_text:
+    current_norm = ""
+    current_raw = ""
+
+    for i, part in enumerate(parts):
+        part_raw = parts_raw[i] if use_parallel else part
+        candidate_norm = (current_norm + "\n\n" + part).strip() if current_norm else part
+        candidate_raw = (current_raw + "\n\n" + part_raw).strip() if current_raw else part_raw
+        if len(candidate_norm) > max_chars and current_norm:
             c = _make_chunk(
-                current_text, current_text, "code", heading_path,
+                current_raw, current_norm, "code", heading_path,
                 elem, doc_id, ckb_id, url_final, title, config
             )
             c.metadata_json["code_split"] = True
             chunks.append(c)
-            current_text = part
+            current_norm = part
+            current_raw = part_raw
         else:
-            current_text = candidate
+            current_norm = candidate_norm
+            current_raw = candidate_raw
 
-    if current_text.strip():
+    if current_norm.strip():
         c = _make_chunk(
-            current_text, current_text, "code", heading_path,
+            current_raw, current_norm, "code", heading_path,
             elem, doc_id, ckb_id, url_final, title, config
         )
         if len(chunks) > 0:
@@ -698,6 +876,100 @@ def _split_code(
         chunks.append(c)
 
     return chunks
+
+
+def _table_group_key(chunk: ChunkRecord) -> Any:
+    """Return the group key used to prevent cross-table merges.
+
+    Prefers ``table_id`` from metadata_json; falls back to element_index_start.
+    """
+    tid = chunk.metadata_json.get("table_id")
+    if tid is not None:
+        return tid
+    return chunk.element_index_start
+
+
+def _merge_eligible(
+    chunk: ChunkRecord,
+    nxt: ChunkRecord,
+    min_chars: int,
+    max_chars: int,
+) -> bool:
+    """Return True if nxt can be merged into chunk."""
+    if chunk.chunk_type != nxt.chunk_type:
+        return False
+    if chunk.chunk_type not in ("list_item", "table_row"):
+        return False
+    if chunk.heading_path != nxt.heading_path:
+        return False
+    if chunk.chunk_type == "table_row":
+        if _table_group_key(chunk) != _table_group_key(nxt):
+            return False
+    if len(chunk.text_norm) >= min_chars:
+        return False
+    if len(chunk.text_norm) + 1 + len(nxt.text_norm) > max_chars:
+        return False
+    return True
+
+
+def _do_merge(chunk: ChunkRecord, nxt: ChunkRecord) -> ChunkRecord:
+    """Merge nxt into chunk, returning the combined ChunkRecord."""
+    import copy
+    new_meta = copy.deepcopy(chunk.metadata_json)
+    merged_count = new_meta.get("merged_count", 1) + 1
+    new_meta["merged_count"] = merged_count
+
+    return ChunkRecord(
+        chunk_id=chunk.chunk_id,
+        doc_id=chunk.doc_id,
+        ckb_id=chunk.ckb_id,
+        chunk_index=chunk.chunk_index,
+        active=chunk.active,
+        heading_path=chunk.heading_path,
+        chunk_type=chunk.chunk_type,
+        page=chunk.page,
+        element_index_start=chunk.element_index_start,
+        element_index_end=nxt.element_index_end,
+        start_offset=chunk.start_offset,
+        end_offset=nxt.end_offset,
+        text_raw=chunk.text_raw + "\n" + nxt.text_raw,
+        text_norm=chunk.text_norm + "\n" + nxt.text_norm,
+        token_estimate=chunk.token_estimate,
+        metadata_json=new_meta,
+        duplicate_of_chunk_id=chunk.duplicate_of_chunk_id,
+        boilerplate_flag=chunk.boilerplate_flag,
+    )
+
+
+def _merge_small_chunks(
+    chunks: List[ChunkRecord],
+    min_chars: int,
+    max_chars: int,
+) -> List[ChunkRecord]:
+    """Merge adjacent undersized list_item and table_row chunks.
+
+    Only merges chunks of the same type within the same heading section and
+    the same table group. Non-eligible types pass through unchanged and act
+    as natural merge-group terminators.
+    """
+    result: List[ChunkRecord] = []
+    i = 0
+    while i < len(chunks):
+        chunk = chunks[i]
+        if chunk.chunk_type not in ("list_item", "table_row"):
+            result.append(chunk)
+            i += 1
+            continue
+        # Greedy merge loop
+        while i + 1 < len(chunks):
+            nxt = chunks[i + 1]
+            if not _merge_eligible(chunk, nxt, min_chars, max_chars):
+                break
+            chunk = _do_merge(chunk, nxt)
+            i += 1
+        result.append(chunk)
+        i += 1
+    return result
 
 
 class _ParaAccumulator:
@@ -726,6 +998,10 @@ class _ParaAccumulator:
         self._raw_parts: List[str] = []
         self._norm_parts: List[str] = []
         self._char_count = 0
+
+    @property
+    def char_count(self) -> int:
+        return self._char_count
 
     def add(self, elem: DocumentElement, text_raw: str, text_norm: str) -> None:
         self._elems.append(elem)

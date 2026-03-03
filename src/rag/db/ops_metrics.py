@@ -46,9 +46,9 @@ def insert_metrics_source(
     qdrant_time_ms = timings.get("qdrant_time_ms", 0)
     ocr_time_ms = timings.get("ocr_time_ms", None)  # None for non-OCR paths
     total_time_ms = timings.get("total_time_ms", 0)
-    # bm25 is CKB-level (orchestrator); graph wiring deferred to CP-14
+    # bm25 is CKB-level (orchestrator); graph_time_ms now populated by pipeline Stage 12.5
     bm25_time_ms = 0
-    graph_time_ms = 0
+    graph_time_ms = timings.get("graph_time_ms", 0)
 
     cursor.execute("""
         INSERT INTO metrics_source (

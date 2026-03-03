@@ -37,7 +37,9 @@ dependencies = [
 
     # Utilities
     "tqdm>=4.66.0",
+    "beautifulsoup4>=4.12.0",  # HTML table extraction (CQ-03)
     "python-dateutil>=2.9.0",
+    "langdetect>=1.0.9",  # P1Q-01: language detection
 
     # Optional services
     "pytesseract>=0.3.10",  # optional

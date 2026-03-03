@@ -54,15 +54,15 @@ def db_conn():
         VALUES ('ckb_integration', 'Integration Test CKB', '2024-01-01T00:00:00', '2024-01-01T00:00:00', 'building', 'phase1_v1')
     """)
     conn.execute("""
-        INSERT INTO ingest_run (ingest_run_id, ckb_id, created_at, status)
+        INSERT INTO ingest_run (ingest_run_id, ckb_id, started_at, status)
         VALUES ('run_001', 'ckb_test123', '2024-01-01T00:00:00', 'running')
     """)
     conn.execute("""
-        INSERT INTO ingest_run (ingest_run_id, ckb_id, created_at, status)
+        INSERT INTO ingest_run (ingest_run_id, ckb_id, started_at, status)
         VALUES ('run_1', 'ckb_1', '2024-01-01T00:00:00', 'running')
     """)
     conn.execute("""
-        INSERT INTO ingest_run (ingest_run_id, ckb_id, created_at, status)
+        INSERT INTO ingest_run (ingest_run_id, ckb_id, started_at, status)
         VALUES ('run_2', 'ckb_2', '2024-01-01T00:00:00', 'running')
     """)
     conn.commit()
@@ -432,3 +432,18 @@ class TestEndToEndCP02:
         assert final_row["etag"] == '"response-etag"'
         assert final_row["canonical_url"] == canonical_url
         assert final_row["fetched_at"] is not None
+
+
+def test_browser_headers_constant_shape():
+    """_BROWSER_HEADERS must exist with required keys and correct values."""
+    from rag.ingest.fetcher import _BROWSER_HEADERS
+
+    assert isinstance(_BROWSER_HEADERS, dict)
+    assert "User-Agent" in _BROWSER_HEADERS
+    assert _BROWSER_HEADERS["User-Agent"].startswith("Mozilla/")
+    assert "python-httpx" not in _BROWSER_HEADERS["User-Agent"]
+    assert "Accept" in _BROWSER_HEADERS
+    assert "Accept-Language" in _BROWSER_HEADERS
+    assert "Accept-Encoding" in _BROWSER_HEADERS
+    assert "br" not in _BROWSER_HEADERS["Accept-Encoding"], \
+        "brotli must not be advertised (brotli package not installed)"

@@ -29,10 +29,16 @@ def normalize_text(elements: List[DocumentElement], doc_id: str, ckb_id: str, co
         Tuple of (text_raw, text_norm)
     """
     # Concatenate all element texts with double newlines
-    text_raw = "\n\n".join(elem.text for elem in elements if elem.text.strip())
+    text_raw = "\n\n".join(elem.text for elem in elements if elem.text and elem.text.strip())
 
     # Apply Unicode NFKC normalization
     text_norm = unicodedata.normalize('NFKC', text_raw)
+
+    # PQ-03: Hyphenation joining — remove soft line-break hyphens from PDF text extraction.
+    # Pattern: lowercase letter, hyphen, newline, lowercase letter → join without hyphen.
+    # Preserves hard compound hyphens (well-Known, COVID-19) because those have uppercase
+    # or non-alphabetic chars adjacent to the hyphen.
+    text_norm = re.sub(r'([a-z])-\n([a-z])', r'\1\2', text_norm)
 
     # Whitespace normalization:
     # - Collapse multiple spaces to single space

@@ -21,7 +21,8 @@ from ..index.embedder import embed_chunks, EmbedError
 from ..index.metadata_denorm import denormalize_metadata
 from .fetcher import basic_fetch, check_playwright_available, FetchError, FetchTimeoutError, FetchHTTPError, FetchTooLargeError, FetchBlockedSchemeError
 from .cache import cache_fetch_result
-from .rescue_html import html_rescue_ladder
+from .rescue_html import html_rescue_ladder, RescueResult
+from .api_fetcher import try_api_fetch, APIFetchResult
 from .rescue_pdf import pdf_rescue_ladder
 from .parse_pdf import check_grobid_available
 from .table_handler import persist_tables_json
@@ -34,8 +35,39 @@ from .dedup import deduplicate_chunks
 from .boilerplate import suppress_boilerplate
 from .ocr import ocr_fallback, OCRTimeoutError, OCRError, OCRResult
 from ..models.elements import DocumentElement
+from .graph_builder import build_graph
+from ..db.ops_edge import bulk_insert_edges
+from .context_prefix import inject_context_prefixes
 
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# P1Q-01: Language detection (langdetect, optional dependency)
+# ---------------------------------------------------------------------------
+try:
+    from langdetect import detect as _langdetect_detect
+    from langdetect import DetectorFactory as _DetectorFactory
+    from langdetect.lang_detect_exception import LangDetectException as _LangDetectException
+    _DetectorFactory.seed = 0
+    _LANGDETECT_AVAILABLE = True
+except ImportError:
+    _langdetect_detect = None
+    _LangDetectException = Exception
+    _LANGDETECT_AVAILABLE = False
+
+
+def _detect_language(text_norm: str) -> str:
+    """Detect language from text_norm. Returns ISO 639-1 code, falls back to 'en'."""
+    if not _LANGDETECT_AVAILABLE or len(text_norm) < 50:
+        return "en"
+    try:
+        lang = _langdetect_detect(text_norm)
+        logger.debug("Detected language: %s", lang)
+        return lang
+    except _LangDetectException:
+        return "en"
+    except Exception:
+        return "en"
 
 
 @dataclass
@@ -127,59 +159,81 @@ def process_source(
         update_source_status(conn, source_id, "fetching")
         fetch_start = time.time()
 
-        try:
-            fetch_result = basic_fetch(url, config)
-        except FetchTimeoutError as e:
-            logger.warning("Fetch timeout for %s: %s", url, e)
-            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
-            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
-            update_source_status(conn, source_id, "failed", error_reason="fetch_timeout")
-            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_timeout")
-            return SourceResult(source_id, None, "failed", None, 0, "fetch_timeout", timings)
-        except FetchHTTPError as e:
-            logger.warning("HTTP error for %s: %s", url, e)
-            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
-            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
-            update_source_status(conn, source_id, "failed", error_reason="fetch_http_error")
-            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_http_error")
-            return SourceResult(source_id, None, "failed", None, 0, "fetch_http_error", timings)
-        except FetchTooLargeError as e:
-            logger.warning("Fetch too large for %s: %s", url, e)
-            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
-            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
-            update_source_status(conn, source_id, "failed", error_reason="fetch_too_large")
-            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_too_large")
-            return SourceResult(source_id, None, "failed", None, 0, "fetch_too_large", timings)
-        except FetchBlockedSchemeError as e:
-            logger.warning("Blocked scheme for %s: %s", url, e)
-            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
-            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
-            update_source_status(conn, source_id, "failed", error_reason="fetch_blocked_scheme")
-            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_blocked_scheme")
-            return SourceResult(source_id, None, "failed", None, 0, "fetch_blocked_scheme", timings)
-        except FetchError as e:
-            logger.warning("Fetch error for %s: %s", url, e)
-            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
-            timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
-            update_source_status(conn, source_id, "failed", error_reason="fetch_connection_error")
-            insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_connection_error")
-            return SourceResult(source_id, None, "failed", None, 0, "fetch_connection_error", timings)
+        # API route check — short-circuit basic_fetch for known structured sources
+        api_fetch_result: Optional[APIFetchResult] = None
+        if config.runtime.get('api_fetcher', {}).get('enabled', False):
+            api_fetch_result = try_api_fetch(url, config)
 
-        # Cache fetch result
-        cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers)
+        if api_fetch_result is not None:
+            # API path: fetch_result and elements already built
+            fetch_result = api_fetch_result.fetch_result
+            fetch_method = "api"
+            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers)
+            update_source_fetch_result(
+                conn, source_id, "fetching",
+                fetch_result.url_final,
+                fetch_result.content_hash,
+                fetch_result.etag,
+                fetch_result.last_modified
+            )
+            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+            logger.debug("API fetch completed in %d ms (source: %s)",
+                         timings["fetch_time_ms"], api_fetch_result.api_source)
+        else:
+            # Basic fetch path (unchanged)
+            try:
+                fetch_result = basic_fetch(url, config)
+            except FetchTimeoutError as e:
+                logger.warning("Fetch timeout for %s: %s", url, e)
+                timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+                timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+                update_source_status(conn, source_id, "failed", error_reason="fetch_timeout")
+                insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_timeout")
+                return SourceResult(source_id, None, "failed", None, 0, "fetch_timeout", timings)
+            except FetchHTTPError as e:
+                logger.warning("HTTP error for %s: %s", url, e)
+                timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+                timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+                update_source_status(conn, source_id, "failed", error_reason="fetch_http_error")
+                insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_http_error")
+                return SourceResult(source_id, None, "failed", None, 0, "fetch_http_error", timings)
+            except FetchTooLargeError as e:
+                logger.warning("Fetch too large for %s: %s", url, e)
+                timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+                timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+                update_source_status(conn, source_id, "failed", error_reason="fetch_too_large")
+                insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_too_large")
+                return SourceResult(source_id, None, "failed", None, 0, "fetch_too_large", timings)
+            except FetchBlockedSchemeError as e:
+                logger.warning("Blocked scheme for %s: %s", url, e)
+                timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+                timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+                update_source_status(conn, source_id, "failed", error_reason="fetch_blocked_scheme")
+                insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_blocked_scheme")
+                return SourceResult(source_id, None, "failed", None, 0, "fetch_blocked_scheme", timings)
+            except FetchError as e:
+                logger.warning("Fetch error for %s: %s", url, e)
+                timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+                timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
+                update_source_status(conn, source_id, "failed", error_reason="fetch_connection_error")
+                insert_metrics_source(conn, source_id, ingest_run_id, timings, 0, 0, None, None, "fetch_connection_error")
+                return SourceResult(source_id, None, "failed", None, 0, "fetch_connection_error", timings)
 
-        # Update source with fetch metadata
-        update_source_fetch_result(
-            conn, source_id, "fetching",
-            fetch_result.url_final,
-            fetch_result.content_hash,
-            fetch_result.etag,
-            fetch_result.last_modified
-        )
+            # Cache fetch result
+            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers)
 
-        timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
-        logger.debug("Fetch completed in %d ms", timings["fetch_time_ms"])
-        fetch_method = "basic"  # basic_fetch() always used for initial fetch
+            # Update source with fetch metadata
+            update_source_fetch_result(
+                conn, source_id, "fetching",
+                fetch_result.url_final,
+                fetch_result.content_hash,
+                fetch_result.etag,
+                fetch_result.last_modified
+            )
+
+            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+            logger.debug("Fetch completed in %d ms", timings["fetch_time_ms"])
+            fetch_method = "basic"
 
         # --- Stage 1.5: Content type detection ---
         content_type = _detect_content_type(fetch_result, url)
@@ -192,7 +246,17 @@ def process_source(
         # Calculate elapsed time so far for time budget check
         elapsed_time = time.time() - pipeline_start
 
-        if content_type == "pdf":
+        if api_fetch_result is not None:
+            # API path: bypass rescue ladder, use pre-built elements directly
+            rescue_result = RescueResult(
+                step_succeeded=1,
+                parser_used="api",
+                elements=api_fetch_result.elements,
+                viable=True,
+                rendered_used=False,
+                time_budget_hit=False,
+            )
+        elif content_type == "pdf":
             rescue_result = pdf_rescue_ladder(
                 raw_bytes=fetch_result.content_bytes,
                 source_id=source_id,
@@ -378,7 +442,7 @@ def process_source(
             author=None,
             published_at=None,
             date_confidence=None,
-            language="en",
+            language=_detect_language(text_norm),
             doc_type=doc_type,
             parser_used=parser_used,
             ocr_used=ocr_result is not None,
@@ -452,6 +516,9 @@ def process_source(
         repaired_chunks = denormalize_metadata(conn, repaired_chunks)
         logger.debug("Denormalized metadata for %d chunks", len(repaired_chunks))
 
+        # --- Stage 10.5: Context prefix injection (P1Q-02) ---
+        inject_context_prefixes(repaired_chunks, title, doc_type, config.runtime)
+
         # --- Stage 11: Embed ---
         update_source_status(conn, source_id, "indexing")
         embed_start = time.time()
@@ -484,6 +551,18 @@ def process_source(
 
         timings["qdrant_time_ms"] = int((time.time() - qdrant_start) * 1000)
         logger.debug("Qdrant upsert completed in %d ms", timings["qdrant_time_ms"])
+
+        # --- Stage 12.5: Graph ---
+        graph_start = time.time()  # defined before try so except block can always read it
+        try:
+            update_source_status(conn, source_id, "graph")
+            edges = build_graph(repaired_chunks, config)
+            edge_count = bulk_insert_edges(conn, edges)
+            timings["graph_time_ms"] = int((time.time() - graph_start) * 1000)
+            logger.debug("Graph: %d edges built in %d ms", edge_count, timings["graph_time_ms"])
+        except Exception as e:
+            timings["graph_time_ms"] = int((time.time() - graph_start) * 1000)
+            logger.warning("Graph build failed for %s (non-fatal): %s", source_id, e)
 
         # --- Stage 13: Update source status ---
         update_source_status(conn, source_id, "done")

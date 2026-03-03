@@ -42,6 +42,15 @@ def parse_html(raw_bytes: bytes, config: CKBConfig) -> List[DocumentElement]:
             # Get element type
             element_type = elem.category if hasattr(elem, 'category') else 'Unknown'
 
+            # For Table elements: robustly extract text_as_html for CQ-03 key-value formatting.
+            # to_dict() may omit it or return None; try the attribute directly as well.
+            # Normalize empty/whitespace-only strings to None so chunker fallback triggers.
+            if element_type == 'Table':
+                html_val = metadata.get('text_as_html') or getattr(elem.metadata, 'text_as_html', None)
+                if isinstance(html_val, str):
+                    html_val = html_val.strip() or None
+                metadata['text_as_html'] = html_val
+
             # Get text content
             text = str(elem) if hasattr(elem, '__str__') else ''
 
