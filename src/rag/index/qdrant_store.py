@@ -226,6 +226,18 @@ class QdrantStore:
         except Exception as e:
             raise QdrantUpsertError(f"Qdrant search failed: {e}") from e
 
+    def close(self) -> None:
+        """Release the Qdrant local file lock.
+
+        Must be called when the ingest-time QdrantStore is no longer needed
+        so that the query-time client can open the same directory without a
+        lock conflict.  Safe to call multiple times (no-op after first call).
+        """
+        try:
+            self.client.close()
+        except Exception:
+            pass  # already closed or not applicable
+
     def delete(self, point_ids: List[str]) -> None:
         """Delete points by ID.
 

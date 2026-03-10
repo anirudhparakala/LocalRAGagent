@@ -25,7 +25,7 @@ def test_diag_09(robust_test_ckb, shared_qdrant_store_robust):
     bm25 = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25.load()
 
-    cands = retrieve_candidates(plan, bm25, shared_qdrant_store_robust, conn, ckb_config.runtime)
+    cands = retrieve_candidates(plan, {ckb_id: bm25}, shared_qdrant_store_robust, conn, ckb_config.runtime)
     print(f"\n=== CANDIDATES: {len(cands.candidates)} ===")
     for c in cands.candidates[:5]:
         print(f"  {c.chunk_id} | doc={c.doc_id} | rrf={c.rrf_score:.4f}")

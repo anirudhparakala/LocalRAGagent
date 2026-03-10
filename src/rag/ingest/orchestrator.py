@@ -267,6 +267,9 @@ def run_ingest(
             ingest_run_id, sources_ok, sources_degraded, sources_failed, total_chunks
         )
 
+        # Release the local Qdrant file lock so query-time clients can open the same path.
+        qdrant_store.close()
+
         return IngestResult(
             ckb_id=ckb_id,
             ingest_run_id=ingest_run_id,

@@ -4,11 +4,14 @@ Copies 10 fields from doc/source tables into chunk.metadata_json before embeddin
 Per ADR-0004 D1.
 """
 
+import logging
 import sqlite3
 import json
 from typing import List
 
 from ..models.chunk import ChunkRecord
+
+logger = logging.getLogger(__name__)
 
 
 def denormalize_metadata(
@@ -51,6 +54,9 @@ def denormalize_metadata(
             chunks_by_doc[chunk.doc_id] = []
         chunks_by_doc[chunk.doc_id].append(chunk)
 
+    updated_count = 0
+    skipped_count = 0
+
     # Query doc + source data for each unique doc_id
     for doc_id, doc_chunks in chunks_by_doc.items():
         # Join doc with source to get both doc and source fields
@@ -72,7 +78,13 @@ def denormalize_metadata(
 
         row = cursor.fetchone()
         if row is None:
-            # Doc not found, skip these chunks
+            affected = [c.chunk_id for c in doc_chunks]
+            logger.warning(
+                "denormalize_metadata: doc_id %s not found in doc/source join; "
+                "%d chunk(s) will have partial metadata: %s",
+                doc_id, len(affected), affected[:5],
+            )
+            skipped_count += len(affected)
             continue
 
         (quality_score, quality_tier, version, title, doc_type,
@@ -103,6 +115,7 @@ def denormalize_metadata(
                 SET metadata_json = ?
                 WHERE chunk_id = ?
             """, (metadata_json_str, chunk.chunk_id))
+            updated_count += 1
 
     conn.commit()
     return chunks

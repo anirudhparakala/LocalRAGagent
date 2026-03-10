@@ -5,6 +5,7 @@ Uses /api/embed (Ollama ≥ 0.1.22) which accepts a list of texts in one call,
 reducing N sequential HTTP round-trips to ceil(N / batch_size) batched calls.
 """
 
+import time
 import httpx
 import logging
 from typing import List, Tuple
@@ -17,6 +18,52 @@ logger = logging.getLogger(__name__)
 class EmbedError(Exception):
     """Raised when Ollama embedding fails."""
     pass
+
+
+# Module-level persistent client for query embedding (Phase 2).
+# Reused across calls to avoid per-call TCP connection overhead (~1-2ms on localhost).
+# httpx.Client is thread-safe for concurrent requests.
+# The ingest path uses its own per-call client (embed_chunks) — unchanged.
+_QUERY_CLIENT = httpx.Client(
+    timeout=httpx.Timeout(30.0),
+    limits=httpx.Limits(max_keepalive_connections=2),
+)
+
+# Eviction polling constants
+_EVICT_POLL_INTERVAL_S = 0.05   # 50 ms between /api/ps checks
+_EVICT_POLL_TIMEOUT_S  = 3.0    # give up after 3 s (best-effort)
+
+
+def _wait_for_embed_eviction(model_id: str, host: str) -> None:
+    """Poll Ollama /api/ps until model_id is no longer running.
+
+    Called after embed_query with keep_alive=0 to guarantee VRAM is freed
+    before the generation model attempts to load.  On an 8 GB GPU the embed
+    model (~600 MB) and gen model (~7.4 GB) cannot coexist; without this wait
+    Ollama returns 500 in a race condition.
+
+    Best-effort: if Ollama does not confirm eviction within _EVICT_POLL_TIMEOUT_S
+    we log a warning and continue — the caller will surface any resulting OOM.
+    """
+    deadline = time.monotonic() + _EVICT_POLL_TIMEOUT_S
+    while time.monotonic() < deadline:
+        try:
+            resp = _QUERY_CLIENT.get(f"{host}/api/ps", timeout=2.0)
+            if resp.status_code == 200:
+                running_names = [m.get("name", "") for m in resp.json().get("models", [])]
+                if not any(model_id in name for name in running_names):
+                    # Runner gone from Ollama scheduler, but CUDA allocator frees
+                    # the GPU buffer asynchronously. Sleep 500ms so the 745 MiB
+                    # embed buffer is actually returned before the gen model loads.
+                    time.sleep(0.5)
+                    return  # VRAM freed
+        except Exception:
+            pass  # transient error — keep polling
+        time.sleep(_EVICT_POLL_INTERVAL_S)
+    logger.warning(
+        "embed model '%s' did not evict within %.1fs; generation may OOM",
+        model_id, _EVICT_POLL_TIMEOUT_S,
+    )
 
 
 def embed_chunks(
@@ -153,21 +200,41 @@ def embed_query(text: str, config: dict) -> List[float]:
     ollama_host = embedding_config.get("host", "http://localhost:11434")
     keep_alive = embedding_config.get("query_keep_alive", "0")  # Unload after query embedding
 
-    try:
-        with httpx.Client(timeout=30.0) as client:
-            response = client.post(
-                f"{ollama_host}/api/embed",
-                json={
-                    "model": model_id,
-                    "input": text,
-                    "keep_alive": keep_alive,
-                },
-            )
+    payload = {
+        "model": model_id,
+        "input": text,
+        "keep_alive": keep_alive,
+    }
+    url = f"{ollama_host}/api/embed"
+
+    # One retry on 500: transient VRAM pressure (e.g. gen-model KV cache spike)
+    # clears within ~1s on an 8 GB GPU when models nominally fit together.
+    last_exc: Exception = None
+    for attempt in range(2):
+        try:
+            response = _QUERY_CLIENT.post(url, json=payload)
             response.raise_for_status()
             data = response.json()
             embeddings = data.get("embeddings")
             if not embeddings or not embeddings[0]:
                 raise EmbedError("No embedding returned for query")
-            return embeddings[0]
-    except httpx.HTTPError as e:
-        raise EmbedError(f"Ollama /api/embed failed for query: {e}") from e
+            vector = embeddings[0]
+            break  # success
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 500 and attempt == 0:
+                logger.warning("embed_query got 500 on attempt 1; retrying after 1s")
+                time.sleep(1.0)
+                last_exc = e
+                continue
+            raise EmbedError(f"Ollama /api/embed failed for query: {e}") from e
+        except httpx.HTTPError as e:
+            raise EmbedError(f"Ollama /api/embed failed for query: {e}") from e
+    else:
+        raise EmbedError(f"Ollama /api/embed failed after retry: {last_exc}") from last_exc
+
+    # After keep_alive=0, Ollama schedules eviction asynchronously.
+    # Poll until the model is confirmed gone so the gen model can load without OOM.
+    if keep_alive == 0 or keep_alive == "0" or keep_alive == "0s":
+        _wait_for_embed_eviction(model_id, ollama_host)
+
+    return vector

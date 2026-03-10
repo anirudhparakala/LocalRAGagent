@@ -163,7 +163,7 @@ ckb_config_yaml_defaults:
       dim: 1024
       context_tokens: 8192
       query_keep_alive: 0    # Unload embed model after query embedding (Phase 2 only)
-      ingest_keep_alive: -1  # Keep embed model in VRAM for entire ingest run
+      ingest_keep_alive: 60  # Keep embed model alive 60s between batches (well above the <1s batch gap); expires after last batch so generation model has clear VRAM
     bm25:
       algorithm: "okapi_bm25"
       library: "rank_bm25"

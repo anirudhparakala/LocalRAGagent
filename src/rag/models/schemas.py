@@ -167,6 +167,7 @@ class RerankConfig:
     k_rerank_in: int
     k_evidence: int
     max_per_doc_post_rerank: int
+    max_per_doc_pre_rerank: int = 3
 
 
 @dataclass
@@ -253,16 +254,31 @@ class EvidenceChunk:
     rerank_score: float
     rerank_rank: int  # 1-based
     provenance: str  # "retrieval" or "graph_expansion"
+    rrf_score: float = 0.0  # from RRF fusion; propagated from Candidate
+    source_retrievers: List[str] = field(default_factory=list)  # ["bm25","dense","warm"]
+    graph_seed_chunk_id: Optional[str] = None  # set only when provenance="graph_expansion" (CP-17)
 
 
 @dataclass
 class RerankTrace:
     """Trace of reranking step."""
-    k_rerank_in: int
-    k_evidence_out: int
-    model_used: str  # "cross_encoder" or "heuristic_fallback"
-    graph_expansion_count: int
-    time_ms: int
+    model_used: str  # "cross-encoder/ms-marco-MiniLM-L-6-v2" or "heuristic_fallback"
+    batch_size: int  # cross-encoder batch size (0 for heuristic)
+    rerank_time_ms: int  # total rerank wall time
+    cache_hits: int  # always 0 in CP-15 (caching deferred)
+    input_count: int  # = min(len(candidates), k_rerank_in)
+    output_count: int  # evidence chunks emitted
+    graph_expansions_added: int  # always 0 in CP-15
+    graph_expansion_time_ms: int  # always 0 in CP-15
+
+
+@dataclass
+class NotFoundDecision:
+    """Result of multi-signal not-found gate."""
+    is_not_found: bool  # True only when ALL applicable signals fire
+    fired_signals: List[str]  # names of signals that fired
+    signal_values: Dict[str, float]  # computed metric value per signal
+    partial_answer_possible: bool  # True when 0 < fired_count < applicable_count
 
 
 @dataclass

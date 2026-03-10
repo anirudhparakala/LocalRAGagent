@@ -114,8 +114,9 @@ def package_context(
         text = chunk.get("text_raw", "")
         truncated = False
 
-        # Estimate tokens for this chunk
-        chunk_tokens = len(text) // chars_per_token
+        # Prefer stored token_estimate from ingest; fall back to char-ratio (GAP-10)
+        stored = chunk.get("token_estimate")
+        chunk_tokens = stored if stored else len(text) // chars_per_token
 
         # Check if adding this chunk would exceed budget
         if current_evidence_tokens + chunk_tokens > evidence_budget_tokens:
@@ -252,12 +253,14 @@ def _build_grounding_instructions(answer_mode: str, grounding_mode: str) -> str:
     # Dynamic format instruction — only show the applicable mode
     if answer_mode == "short":
         format_instruction = (
-            "5-8 concise bullet points. Each bullet must include citations."
+            "5-8 concise bullet points. "
+            "Each bullet MUST end with at least one citation tag, e.g. '• Python uses indentation for blocks [D1.C2].'"
         )
     else:
         format_instruction = (
             "2-5 short paragraphs with clear sectioning by subtopic. "
-            "Every sentence with a claim must include citations."
+            "Every sentence with a factual claim MUST end with at least one citation tag, "
+            "e.g. 'Python classes support inheritance [D1.C2].'"
         )
 
     # Base instructions (user-approved grounding prompt)

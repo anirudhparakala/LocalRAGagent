@@ -106,6 +106,7 @@ def build_retrieval_plan(
         k_rerank_in=rerank_profile.get("k_rerank_in", 75),
         k_evidence=k_evidence,
         max_per_doc_post_rerank=dedup_diversity.get("max_per_doc_post_rerank", 2),
+        max_per_doc_pre_rerank=dedup_diversity.get("max_per_doc_pre_rerank", 3),
     )
 
     # Coverage config

@@ -2128,16 +2128,269 @@ pytest tests/test_cp14_integrate.py -v -s
 
 ## CP-15 — Cross-encoder reranker + not-found policy
 
-**Goal**: Replace heuristic reranker stub with real cross-encoder (§Step 5), implement not-found multi-signal gate (§Step 7 / rag_config early_exits).
+**Goal**: Replace heuristic reranker stub with real cross-encoder (§Step 5), implement not-found multi-signal gate (between Step 5 and Step 7, per architecture §3.2).
 
-**Files / modules touched**:
-- `src/rag/query/reranker.py` — add `CrossEncoderReranker` using `cross-encoder/ms-marco-MiniLM-L-6-v2` (HuggingFace, max_length=512, batch_size=32); auto-fallback to heuristic if model load fails; log `model_used` in `RerankTrace`
-- `src/rag/query/not_found.py` — `evaluate_not_found(evidence, qur, config) -> NotFoundDecision`; 4-signal AND gate: low_doc_diversity, low_entity_overlap, weak_bm25_anchoring, flat_rerank_confidence; partial answer support
-- Update `src/rag/query/generator.py` — check not-found decision before generation; emit "Not found in selected sources" when all 4 signals fire
+---
 
-**Interfaces impacted**: `CrossEncoderReranker`, `HeuristicReranker` (both behind `Reranker` interface), `evaluate_not_found()`, `NotFoundDecision`.
+### Schema changes (must land first)
 
-**Acceptance check**: `pytest tests/test_cp15.py` — (a) cross-encoder reranker produces scores on same scale, top-1 differs from heuristic on at least 1 test case; (b) model unavailable → graceful fallback to heuristic with correct trace; (c) not-found gate: synthetic evidence with all 4 signals low → "not found" response; (d) partial evidence with only 2 signals → normal answer produced.
+**`src/rag/models/schemas.py`** — two dataclasses require corrections before implementation:
+
+`EvidenceChunk` gains three missing spec-required fields:
+```python
+@dataclass
+class EvidenceChunk:
+    chunk_id: str
+    doc_id: str
+    ckb_id: str
+    rerank_score: float
+    rerank_rank: int                      # 1-based
+    provenance: str                       # "retrieval" | "graph_expansion"
+    rrf_score: float = 0.0               # from RRF fusion step; propagated from Candidate
+    source_retrievers: List[str] = field(default_factory=list)  # ["bm25","dense","warm"]; from Candidate
+    graph_seed_chunk_id: Optional[str] = None  # set only when provenance="graph_expansion" (CP-17)
+```
+
+`RerankTrace` is reconciled with the spec schema. Field-by-field changes from the old schema:
+- `k_rerank_in: int` → renamed to `input_count: int`
+- `k_evidence_out: int` → renamed to `output_count: int`
+- `model_used: str` → unchanged
+- `graph_expansion_count: int` → renamed to `graph_expansions_added: int`
+- `time_ms: int` → renamed to `rerank_time_ms: int`
+- `batch_size: int` → new field (0 for heuristic, 32 for cross-encoder)
+- `cache_hits: int` → new field (always 0 in CP-15)
+- `graph_expansion_time_ms: int` → new field (always 0 in CP-15)
+
+```python
+@dataclass
+class RerankTrace:
+    model_used: str          # "cross-encoder/ms-marco-MiniLM-L-6-v2" or "heuristic_fallback"
+    batch_size: int          # cross-encoder batch size used (0 for heuristic)
+    rerank_time_ms: int      # total rerank wall time (renamed from time_ms)
+    cache_hits: int          # always 0 in CP-15 (caching deferred)
+    input_count: int         # = min(len(candidates.candidates), k_rerank_in); the truncated count before DB resolution. DB-miss chunks do not reduce input_count; they reduce the number of scored pairs (and may reduce output_count).
+    output_count: int        # evidence chunks emitted
+    graph_expansions_added: int       # always 0 in CP-15 (graph expansion is CP-17)
+    graph_expansion_time_ms: int      # always 0 in CP-15
+```
+
+`NotFoundDecision` is a new dataclass added to `schemas.py`:
+```python
+@dataclass
+class NotFoundDecision:
+    is_not_found: bool                   # True only when ALL applicable signals fire (AND gate)
+    fired_signals: List[str]             # names of signals that fired, e.g. ["low_doc_diversity", ...]
+    signal_values: Dict[str, float]      # computed metric value per signal, for trace
+    partial_answer_possible: bool        # True when 0 < fired_count < applicable_count; False when is_not_found=True or 0 signals fired
+```
+
+**Backward-compatibility note**: adding fields with defaults to `EvidenceChunk` is non-breaking for existing CP-07 tests. `RerankTrace` field renames break three locations: (1) the existing `reranker.py` constructor (replaced wholesale in this checkpoint), (2) `tests/test_cp07_robust.py` lines 977–981 (constructor with old field names `k_rerank_in`, `k_evidence_out`, `graph_expansion_count`, `time_ms`) and lines 1150–1152 (assertions on `trace.k_rerank_in` and `trace.k_evidence_out`), and (3) `tests/test_cp07_vertical.py` line 345 (assertion `evidence_list.trace.k_rerank_in >= len(evidence_list.evidence)` — `k_rerank_in` is renamed to `input_count`). All three must be updated in this checkpoint.
+
+---
+
+### Files / modules touched
+
+**`src/rag/models/schemas.py`** — apply schema changes above.
+
+**`tests/test_cp07_robust.py`** — update `RerankTrace` usage to new field names. Replace the constructor at lines 977–981 with: `RerankTrace(model_used="heuristic_fallback", batch_size=0, rerank_time_ms=0, cache_hits=0, input_count=0, output_count=0, graph_expansions_added=0, graph_expansion_time_ms=0)`. Replace the field-name assertions at lines 1150–1152 with: `assert result.trace.input_count == 0`, `assert result.trace.output_count == 0`, `assert result.trace.model_used == "heuristic_fallback"`.
+
+**`tests/test_cp07_vertical.py`** — update line 345: replace `evidence_list.trace.k_rerank_in` with `evidence_list.trace.input_count`.
+
+**`src/rag/query/reranker.py`** — replace the single `rerank()` function with a `typing.Protocol`-based design:
+
+```python
+class Reranker(Protocol):
+    def rerank(
+        self,
+        plan: RetrievalPlan,
+        candidates: CandidateSet,
+        conn: sqlite3.Connection,
+    ) -> RerankedEvidenceList: ...
+```
+
+Two concrete implementations:
+
+1. `CrossEncoderReranker` — wraps `sentence_transformers.CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", max_length=512)`. The model_id (`"cross-encoder/ms-marco-MiniLM-L-6-v2"`), `max_length` (512), and `batch_size` (32) are **module-level constants** hardcoded in `reranker.py` (matching rag_config.yaml defaults). The module-level `rerank()` function takes no config parameter; these values are not read from config at runtime.
+
+   **Singleton mechanism** (disambiguates "never loaded" from "load failed"):
+   ```python
+   _UNLOADED = object()           # sentinel: model load not yet attempted
+   _CE_MODEL: object = _UNLOADED  # _UNLOADED → not tried; None → tried and failed; CrossEncoder instance → loaded
+   ```
+   On each `CrossEncoderReranker.rerank()` call: if `_CE_MODEL is _UNLOADED`, attempt load — `from sentence_transformers import CrossEncoder` is imported **lazily inside this try/except block** (NOT at module top level, so the module imports cleanly even when `sentence_transformers` is absent); then `_CE_MODEL = CrossEncoder(MODEL_ID, max_length=MAX_LENGTH)`. If any exception is raised during loading, log it and set `_CE_MODEL = None`. If `_CE_MODEL is None` (load previously failed) or if the just-attempted load failed: **immediately delegate to `HeuristicReranker`**. **No retry**: once `_CE_MODEL is None`, all subsequent calls skip the load attempt entirely and always delegate.
+
+   The cross-encoder scores `(query_text, chunk_text_norm)` pairs where `query_text = plan.query_forms.dense_query` and `chunk_text_norm = chunk.get("text_norm") or ""` from the dict returned by `get_chunks_by_ids(conn, chunk_ids)`. Candidates whose `chunk_id` is not found in the DB are silently skipped (their pair is dropped, not passed to the model). Batched at `batch_size=32`. Scores are raw logits (float, unbounded scale — do not normalise). `CrossEncoder.predict()` returns a `numpy.ndarray`; cast each element to Python `float` (e.g. `float(score)`) when populating `EvidenceChunk.rerank_score`. Candidates are **truncated to `plan.rerank.k_rerank_in`** before scoring: take the first `k_rerank_in` items from `candidates.candidates` (already sorted by RRF score descending from the CP-07 retriever).
+
+2. `HeuristicReranker` — heuristic score formula over the truncated candidate list (`candidates[:k_rerank_in]`):
+
+   `heuristic_score = 0.40*(1/(rank+1)) + 0.20*quality_score + 0.15*bm25_hit + 0.15*dense_hit + 0.10*proximity_bonus`
+
+   `rank` is the 1-based position within the truncated list. Candidates absent from the DB are silently skipped (not scored). `quality_score` is `chunk["metadata"]["doc_quality_score"]` (default `0.5` if absent). `bm25_hit` / `dense_hit` are `1.0 if "bm25"/"dense" in candidate.source_retrievers else 0.0`.
+
+   **Proximity bonus**: `proximity_bonus = 1.0` if the chunk's `chunk_index` (from the DB row) is within ±1 of any other candidate in the **first 10 entries of the truncated list** that shares the same `doc_id` and has a different `chunk_id`; otherwise `0.0`. Chunks absent from the DB get `proximity_bonus = 0.0`. The "top-10" anchor set is always taken from the truncated input (`truncated[:10]`), so if `k_rerank_in ≤ 10` the entire truncated list is the anchor set.
+
+   `HeuristicReranker.rerank()` emits `RerankTrace` with `model_used="heuristic_fallback"` and `batch_size=0`.
+
+   **`input_count` rule (both rerankers)**: `RerankTrace.input_count = min(len(candidates.candidates), k_rerank_in)` — the count of candidates in the truncated list, computed before DB resolution. DB-miss chunks are silently skipped during scoring but do **not** reduce `input_count` in either `CrossEncoderReranker` or `HeuristicReranker`. `output_count = len(evidence)` after diversity cap and `k_evidence` truncation.
+
+Public interface: keep the existing module-level `rerank(plan, candidates, conn) -> RerankedEvidenceList` function. It instantiates `CrossEncoderReranker` (which falls back to heuristic on load failure) and delegates. This preserves all existing call sites.
+
+**Empty-candidates guard**: the module-level `rerank()` MUST retain an early return when `candidates.candidates` is empty. Return a `RerankedEvidenceList` with `evidence=[]` and a `RerankTrace` with `model_used="heuristic_fallback"`, `batch_size=0`, all count fields `0`, and all timing fields `0`. This guard executes before `CrossEncoderReranker` is instantiated, so `model_used` is always `"heuristic_fallback"` for the empty case regardless of whether the cross-encoder model is available. This preserves the CP-07 test assertion at line 1152 (field name updated from `k_evidence_out` to `output_count` in the same checkpoint).
+
+Both implementations must:
+- Truncate candidates to `plan.rerank.k_rerank_in` before scoring. Use `enumerate(truncated, start=1)` to produce ranks where `truncated = candidates.candidates[:k_rerank_in]` — do not preserve original full-list positions.
+- Apply post-rerank diversity cap (`plan.rerank.max_per_doc_post_rerank`).
+- Truncate output to `plan.rerank.k_evidence`.
+- Populate `EvidenceChunk.rrf_score` and `EvidenceChunk.source_retrievers` from the input `Candidate` objects.
+- Set `EvidenceChunk.rerank_rank` to the **1-based position in the final output list** (post-diversity-cap, post-k_evidence truncation): `enumerate(filtered[:k_evidence], start=1)`.
+- Set `EvidenceChunk.provenance = "retrieval"` (graph_expansion provenance is CP-17 only).
+- Set `EvidenceChunk.graph_seed_chunk_id = None` (graph expansion is CP-17).
+- Populate `RerankTrace` with the new field names.
+
+**`src/rag/query/not_found.py`** — new module. Required imports:
+
+```python
+from typing import Dict, List
+from ..models.schemas import RerankedEvidenceList, QueryUnderstandingResult, NotFoundDecision
+```
+
+Single public function:
+
+```python
+def evaluate_not_found(
+    evidence: RerankedEvidenceList,
+    qur: QueryUnderstandingResult,
+    config: dict,           # rag_config.early_exits_and_not_found_policy
+) -> NotFoundDecision:
+```
+
+Computes 4 signals from `rag_config.early_exits_and_not_found_policy.signal_definitions` thresholds. In the table below, `chunks` refers to `evidence.evidence` (the `List[EvidenceChunk]` inside the `RerankedEvidenceList`), and `len(chunks)` is the **actual runtime length** of that list — NOT the configured `k_evidence` (which may differ if diversity filtering produced fewer than `k_evidence` chunks). Signals and their computation rules:
+
+| Signal | Metric | Threshold | Notes |
+|--------|--------|-----------|-------|
+| `low_doc_diversity` | `distinct_doc_count / len(chunks)` | `< 0.15` | `distinct_doc_count` = number of unique `doc_id` values across all chunks in `evidence.evidence`. Denominator is `len(evidence.evidence)`, not the configured `k_evidence`. |
+| `low_entity_overlap` | `matched_query_entities / total_query_entities` | `< 0.20` | **Skip (treat as not-fired) when `qur.entities` is empty**. In CP-15 this signal is always skipped: the Step 2 stub returns `entities=[]`. Do not attempt text-matching in CP-15; the skip-when-empty rule fully handles it. |
+| `weak_bm25_anchoring` | `bm25_sourced_in_top_k / len(chunks)` | `< 0.10` | `bm25_sourced_in_top_k` = count of chunks where `"bm25" in chunk.source_retrievers`. Denominator is `len(evidence.evidence)`, not the configured `k_evidence`. |
+| `flat_rerank_confidence` | `(score_rank1 - score_rank_k) / score_rank1` | `< 0.05` | `evidence.evidence` is assumed rank-ordered (rank 1 first, as produced by the reranker). `score_rank1 = evidence.evidence[0].rerank_score`; `score_rank_k = evidence.evidence[-1].rerank_score`. If `score_rank1 <= 0.0`, treat signal as fired directly (avoids division by zero and handles negative cross-encoder logit maxima); store `0.0` as the value in `signal_values["flat_rerank_confidence"]` for this edge case. |
+
+AND gate: `is_not_found = True` only if ALL applicable signals fire simultaneously. A skipped signal (entity overlap when `qur.entities` is empty) is excluded from both the fired set and the applicable set — it is as if that signal does not exist for this evaluation.
+
+**Zero-applicable-signals guard**: if `applicable_count == 0` (all signals were skipped — not currently reachable since only one signal is skippable, but required for defensive correctness), return immediately with `NotFoundDecision(is_not_found=False, fired_signals=[], signal_values={}, partial_answer_possible=False)` without entering the AND gate.
+
+`partial_answer_possible = True` when `0 < fired_count < applicable_count` (some but not all applicable signals fired). `partial_answer_possible = False` when `is_not_found=True` or when `fired_count == 0`.
+
+**Empty-evidence guard**: if `evidence.evidence` is an empty list, return immediately with `NotFoundDecision(is_not_found=True, fired_signals=["empty_evidence"], signal_values={}, partial_answer_possible=False)` without evaluating any signals.
+
+**Config access**: `config` is the `early_exits_and_not_found_policy` sub-section of rag_config (i.e. the caller passes `rag_config.early_exits_and_not_found_policy`). Inside `evaluate_not_found`, thresholds are accessed as `config["not_found_policy"]["signal_definitions"]["<yaml_key>"]["threshold"]` where `<yaml_key>` is the full YAML key (`"low_doc_diversity_in_top_evidence"`, `"low_entity_overlap_query_vs_evidence"`, `"weak_lexical_anchoring_bm25_low_contribution"`, `"flat_rerank_confidence_top_not_separable"`). The short names from the table above (`"low_doc_diversity"`, `"low_entity_overlap"`, `"weak_bm25_anchoring"`, `"flat_rerank_confidence"`) are the canonical strings stored in `fired_signals` and `signal_values` keys.
+
+**`signal_values` scope**: `signal_values` must contain an entry for **every applicable (non-skipped) signal**, regardless of whether it fired. Skipped signals (e.g. `"low_entity_overlap"` when `qur.entities=[]`) are excluded from `signal_values` entirely. Example: if entity overlap is skipped, `signal_values` has exactly 3 keys: `"low_doc_diversity"`, `"weak_bm25_anchoring"`, `"flat_rerank_confidence"` with their computed float values.
+
+**`src/rag/query/generator.py`** — add `from ..models.schemas import NotFoundDecision` to the imports block (alongside the existing schema imports). Updated signature:
+
+```python
+def generate_answer(
+    bundle: ContextBundle,
+    session: SessionState,
+    rag_config: dict,
+    not_found_decision: Optional[NotFoundDecision] = None,
+    token_callback: Optional[Callable[[str], None]] = None,
+) -> Tuple[GeneratedAnswer, AnswerOutlineMap]:
+```
+
+When `not_found_decision is not None and not_found_decision.is_not_found`:
+- Do **not** call Ollama.
+- Return `(GeneratedAnswer(final_text="Not found in selected sources", outline_map=AnswerOutlineMap(units=[]), generation_trace=GenerationTrace(model_id="none", prompt_tokens=0, completion_tokens=0, time_ms=0, temperature=0.0)), AnswerOutlineMap(units=[]))`. Both tuple elements carry the empty outline map for consistency.
+
+`not_found_decision` is the 4th positional parameter, inserted between `rag_config` and `token_callback`. Both have defaults (`None`), so all existing call sites that pass `token_callback` by keyword are unaffected.
+
+Note: `evaluate_not_found()` is called by the caller before `generate_answer()` and the `NotFoundDecision` is passed in. In CP-15 tests, the test calls both functions in sequence. In CP-18, `pipeline.py` orchestrates the full sequence.
+
+---
+
+### Interfaces impacted
+
+- `EvidenceChunk` (schema extended, backward-compatible with default fields)
+- `RerankTrace` (schema renamed — breaks CP-07 constructor in `reranker.py`, `tests/test_cp07_robust.py`, and `tests/test_cp07_vertical.py`; all three fixed in this checkpoint)
+- `NotFoundDecision` (new dataclass in `schemas.py`)
+- `Reranker` (new `typing.Protocol`)
+- `CrossEncoderReranker`, `HeuristicReranker` (new classes)
+- `rerank()` module-level function (signature unchanged, behaviour updated)
+- `evaluate_not_found()` (new function)
+- `generate_answer()` (new optional `not_found_decision` parameter)
+
+---
+
+### Acceptance check
+
+`pytest tests/test_cp15.py -v` — tests use mocked `CrossEncoder` (no live model download required). A `@pytest.mark.integration` variant may optionally require the real model.
+
+**(a) Cross-encoder reranker scores and ranks correctly:**
+- **Reset singleton first**: `monkeypatch.setattr("rag.query.reranker._CE_MODEL", rag.query.reranker._UNLOADED)` — guarantees clean "never attempted" state regardless of test ordering.
+- Create an in-memory SQLite DB with the chunk table; pre-insert one row per candidate with the minimum required columns (`chunk_id TEXT`, `doc_id TEXT`, `ckb_id TEXT`, `chunk_index INTEGER`, `text_norm TEXT`, `active INTEGER`) and `text_norm = "text for chunk N"`. `metadata_json` may be omitted or `NULL` — when absent, `get_chunks_by_ids` will not populate `chunk["metadata"]` and the heuristic scorer uses the default `quality_score = 0.5`. Pass this connection as `conn`.
+- Build a `RetrievalPlan` with `plan.rerank.k_rerank_in = 10` (≥5 so all candidates are scored), `plan.rerank.k_evidence = 5`, `plan.rerank.max_per_doc_post_rerank = 5` (large enough that no diversity filtering occurs).
+- Construct a `CandidateSet` with 5 candidates (chunk_ids matching the DB rows, each with a distinct `doc_id`, distinct `rrf_score`, and distinct `source_retrievers`).
+- **Mock**: `monkeypatch.setattr("sentence_transformers.CrossEncoder.predict", lambda self, pairs, **kwargs: [3.0, 1.5, 2.8, 0.5, 2.1])`. This is applied before calling `rerank()` so that when `CrossEncoder` is instantiated lazily inside the try/except block, its `predict` method is already patched. `sentence_transformers` is available in the test environment (ADR-0002), so the lazy import succeeds and the patch takes effect.
+- Assert `evidence[0].chunk_id` matches the candidate that received score `3.0` (i.e. `candidates.candidates[0].chunk_id`).
+- Assert `evidence[0].rerank_score == 3.0` (raw logit, no normalisation).
+- Assert `evidence[0].rerank_rank == 1`.
+- Assert `result.trace.model_used == "cross-encoder/ms-marco-MiniLM-L-6-v2"`.
+- Assert `result.trace.batch_size == 32`.
+- Assert `evidence[0].rrf_score == candidates.candidates[0].rrf_score` (copied from input `Candidate`).
+- Assert `evidence[0].source_retrievers == candidates.candidates[0].source_retrievers` (copied from input `Candidate`).
+- Assert `all(e.graph_seed_chunk_id is None for e in result.evidence)`.
+- Assert `all(e.provenance == "retrieval" for e in result.evidence)`.
+
+**(b) Model unavailable → graceful fallback:**
+- **Reset singleton before test**: `monkeypatch.setattr("rag.query.reranker._CE_MODEL", rag.query.reranker._UNLOADED)` — resets to "never attempted" state so the load is retried fresh (and will fail, as patched below).
+- **Mock**: `monkeypatch.setattr("sentence_transformers.CrossEncoder.__init__", lambda self, *args, **kwargs: (_ for _ in ()).throw(OSError("mocked failure")))`. This causes `CrossEncoder(MODEL_ID, max_length=MAX_LENGTH)` inside the lazy try/except block to raise `OSError`, which is caught, logged, and sets `_CE_MODEL = None`. If `sentence_transformers` is not installed in the environment, `ImportError` fires before `__init__` is reached — the patch is irrelevant in that case but the assertion still passes because the except block sets `_CE_MODEL = None` either way. The test is therefore environment-agnostic (passes whether or not `sentence_transformers` is installed).
+- Use the same in-memory SQLite DB with chunk rows (same minimum column set as test (a)) so heuristic fallback has data to score.
+- Call `rerank()`. Assert `result.trace.model_used == "heuristic_fallback"`. Assert `result.trace.batch_size == 0`. Assert `len(result.evidence) > 0`. Assert `all(e.provenance == "retrieval" for e in result.evidence)`. Assert `all(e.graph_seed_chunk_id is None for e in result.evidence)`.
+
+**(c) Not-found gate fires when all applicable signals fire:**
+Build a `RerankedEvidenceList` fixture with exactly **8 `EvidenceChunk` objects** satisfying all 4 conditions (8 chunks ensures `distinct_doc_count/k = 1/8 = 0.125 < 0.15`):
+- All 8 chunks share the same `doc_id` (→ `distinct_doc_count = 1`, ratio `= 0.125 < 0.15` ✓)
+- `qur.entities = []` → entity overlap signal skipped (not counted as fired — this means `is_not_found` requires the other 3 signals to all fire; see note below)
+- All 8 chunks have `source_retrievers = ["dense"]` (no BM25) → `bm25_sourced_in_top_k = 0 < 0.10` ✓
+- All 8 chunks have identical `rerank_score = 1.0` → `score_rank1 - score_rank_k = 0 < 0.05` ✓
+
+**Note**: Because the entity overlap signal is skipped when `qur.entities=[]`, in this fixture the AND gate has 3 applicable signals; `is_not_found=True` requires all 3 to fire. Assert `decision.is_not_found == True` and `"low_entity_overlap" not in decision.fired_signals`. Also assert `len(decision.signal_values) == 3` (entity overlap excluded from signal_values).
+
+Assert that calling `generate_answer(bundle, session, rag_config, not_found_decision=decision)` returns `final_text == "Not found in selected sources"` and does not call Ollama. For this sub-assertion use the following stubs — the `is_not_found` branch returns immediately without reading bundle or session content, so only structurally valid objects are needed:
+
+```python
+bundle = ContextBundle(
+    grounding_instructions="",
+    query_block="",
+    evidence_blocks=[],
+    citation_index=[],
+    trace=BundleTrace(
+        evidence_token_count=0, overhead_token_count=0,
+        total_prompt_tokens=0, ctx_evidence_ratio_actual=0.0, time_ms=0,
+    ),
+)
+session = SessionState(
+    session_id="test", ckb_ids=[], answer_mode="short",
+    topic_stack=[], entity_registry=[],
+    last_turn_anchors=LastTurnAnchors(
+        last_cited_chunk_ids=[], last_cited_doc_ids=[], last_outline=None,
+    ),
+    turn_count=1, created_at="2026-01-01T00:00:00", last_updated_at="2026-01-01T00:00:00",
+)
+```
+`rag_config` can be the real config loaded by `load_rag_config()` or any `RAGConfig` instance — it is not read in the not-found branch.
+
+**(d) Partial-evidence case: only 2 signals fire → `is_not_found=False`:**
+- Same fixture as (c) but set distinct `doc_id` values so `low_doc_diversity` does not fire.
+- Assert `decision.is_not_found == False`.
+- Assert `decision.partial_answer_possible == True` (2 signals fired).
+
+**(e) k_rerank_in truncation:**
+- **Reset singleton first**: `monkeypatch.setattr("rag.query.reranker._CE_MODEL", rag.query.reranker._UNLOADED)` — guarantees clean "never attempted" state so the cross-encoder path is taken.
+- Build a `CandidateSet` with 100 candidates; set `plan.rerank.k_rerank_in = 10`.
+- Pre-insert DB rows for at least the first 10 candidate `chunk_id` values (same minimum column set as test (a)) so those chunks resolve from the DB and are not silently skipped.
+- Mock `CrossEncoder.predict()` to return `list(range(10, 0, -1))` (10 scores for the 10 truncated candidates — one score per pair passed to the model).
+- Assert `result.trace.input_count == 10` (only top 10 were scored, not all 100).
+- Assert `result.trace.model_used == "cross-encoder/ms-marco-MiniLM-L-6-v2"`.
 
 **Commands**:
 ```

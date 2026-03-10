@@ -5,10 +5,10 @@ Per CP-07, PHASE2_RAG_BUILD_SPEC.md Step 4.
 
 import sqlite3
 import time
-from typing import List
+from typing import Dict, List
 from collections import defaultdict
 
-from qdrant_client.models import Filter, FieldCondition, MatchValue
+from qdrant_client.models import Filter, FieldCondition, MatchValue, MatchAny
 
 from ..models.schemas import RetrievalPlan, Candidate, CandidateSet, RetrievalTrace
 from ..index.bm25_store import BM25Store
@@ -19,7 +19,7 @@ from ..db.ops_chunk import get_chunks_by_ids
 
 def retrieve_candidates(
     plan: RetrievalPlan,
-    bm25_store: BM25Store,
+    bm25_stores: Dict[str, BM25Store],
     qdrant_store: QdrantStore,
     conn: sqlite3.Connection,
     ckb_config: dict,
@@ -32,21 +32,34 @@ def retrieve_candidates(
 
     Args:
         plan: RetrievalPlan
-        bm25_store: BM25Store instance (already loaded)
+        bm25_stores: dict keyed by ckb_id → BM25Store (supports multi-CKB)
         qdrant_store: QdrantStore instance
         conn: SQLite connection
         ckb_config: CKBConfig.runtime dict (for embed_query)
 
     Returns:
         CandidateSet with fused candidates
+
+    Raises:
+        ValueError: if plan.hard_filters.ckb_ids is empty
     """
+    if not plan.hard_filters.ckb_ids:
+        raise ValueError("retrieve_candidates: ckb_ids must not be empty")
+
     start_time = time.time()
 
-    # 1. BM25 retrieval
-    bm25_results = bm25_store.query(
-        plan.query_forms.bm25_query,
-        top_k=plan.budgets.n_bm25,
-    )  # Returns list of (chunk_id, score)
+    # 1. BM25 retrieval — union across all stores, dedup by chunk_id keeping highest score
+    bm25_best: Dict[str, float] = {}
+    for ckb_id in plan.hard_filters.ckb_ids:
+        store = bm25_stores.get(ckb_id)
+        if store is not None:
+            for chunk_id, score in store.query(
+                plan.query_forms.bm25_query, top_k=plan.budgets.n_bm25
+            ):
+                if chunk_id not in bm25_best or score > bm25_best[chunk_id]:
+                    bm25_best[chunk_id] = score
+
+    bm25_results = list(bm25_best.items())  # [(chunk_id, score), ...]
 
     # BM25 enrichment: populate doc_id and ckb_id from SQLite
     bm25_chunk_ids = [chunk_id for chunk_id, _ in bm25_results]
@@ -66,10 +79,10 @@ def retrieve_candidates(
     # 2. Dense retrieval
     query_vector = embed_query(plan.query_forms.dense_query, ckb_config)
 
-    # Build Qdrant filter (single CKB for CP-07)
+    # Build Qdrant filter — MatchAny handles both single and multi-CKB correctly
     qdrant_filter = Filter(
         must=[
-            FieldCondition(key="ckb_id", match=MatchValue(value=plan.hard_filters.ckb_ids[0])),
+            FieldCondition(key="ckb_id", match=MatchAny(any=plan.hard_filters.ckb_ids)),
             FieldCondition(key="active", match=MatchValue(value=True)),
         ]
     )
@@ -93,11 +106,14 @@ def retrieve_candidates(
     warm_candidates = {}
 
     # 4. Union
-    all_chunk_ids = set(bm25_candidates.keys()) | set(dense_candidates.keys()) | set(warm_candidates.keys())
+    all_chunk_ids = (
+        set(bm25_candidates.keys())
+        | set(dense_candidates.keys())
+        | set(warm_candidates.keys())
+    )
     union_count_pre_cap = len(all_chunk_ids)
 
     # 5. Exclusions (boilerplate, duplicates)
-    # Query excluded chunks
     excluded_chunk_ids = set()
     if plan.exclusions.exclude_boilerplate or plan.exclusions.exclude_duplicates:
         cursor = conn.cursor()
@@ -119,25 +135,25 @@ def retrieve_candidates(
     # 6. within_doc_span_dedup (stub for CP-07 - no-op, chunks don't overlap)
     # Full implementation deferred to CP-11
 
-    # 7. Diversity cap (max_per_doc_pre_rerank)
-    # Group by doc_id and limit
-    # Hard-coded default 3 for CP-07 (plan doesn't carry this config value)
-    max_per_doc = 3
-    doc_to_chunks = defaultdict(list)
+    # 7. Diversity cap (max_per_doc_pre_rerank) — read from plan to stay in sync with config
+    max_per_doc = plan.rerank.max_per_doc_pre_rerank
+    doc_to_chunks: Dict[str, List[str]] = defaultdict(list)
     for chunk_id in all_chunk_ids:
-        # Get doc_id from either bm25 or dense candidates
-        doc_id = bm25_candidates.get(chunk_id, {}).get("doc_id") or dense_candidates.get(chunk_id, {}).get("doc_id")
+        doc_id = (
+            bm25_candidates.get(chunk_id, {}).get("doc_id")
+            or dense_candidates.get(chunk_id, {}).get("doc_id")
+        )
         if doc_id:
             doc_to_chunks[doc_id].append(chunk_id)
 
-    # For each doc, keep only top max_per_doc by combined score
-    filtered_chunk_ids = set()
+    filtered_chunk_ids: set = set()
     for doc_id, chunk_ids in doc_to_chunks.items():
-        # Sort by combined score (simple sum for now, RRF will refine)
         chunk_scores = []
         for chunk_id in chunk_ids:
-            score = (bm25_candidates.get(chunk_id, {}).get("bm25_score", 0.0) +
-                     dense_candidates.get(chunk_id, {}).get("dense_score", 0.0))
+            score = (
+                bm25_candidates.get(chunk_id, {}).get("bm25_score", 0.0)
+                + dense_candidates.get(chunk_id, {}).get("dense_score", 0.0)
+            )
             chunk_scores.append((chunk_id, score))
         chunk_scores.sort(key=lambda x: x[1], reverse=True)
         filtered_chunk_ids.update([cid for cid, _ in chunk_scores[:max_per_doc]])
@@ -151,24 +167,21 @@ def retrieve_candidates(
     bm25_ranked = [cid for cid, _ in bm25_results if cid in all_chunk_ids]
     dense_ranked = [hit["chunk_id"] for hit in dense_results if hit["chunk_id"] in all_chunk_ids]
 
+    # Build rank dicts for O(1) lookup — avoids O(n²) list.index() inside the loop
+    bm25_rank = {cid: i + 1 for i, cid in enumerate(bm25_ranked)}
+    dense_rank = {cid: i + 1 for i, cid in enumerate(dense_ranked)}
+
     # Compute RRF scores
-    rrf_scores = {}
+    rrf_scores: Dict[str, float] = {}
     for chunk_id in all_chunk_ids:
         rrf_score = 0.0
-
-        # BM25 contribution
-        if chunk_id in bm25_ranked:
-            rank = bm25_ranked.index(chunk_id) + 1  # 1-based
-            rrf_score += 1.0 / (k + rank)
-
-        # Dense contribution
-        if chunk_id in dense_ranked:
-            rank = dense_ranked.index(chunk_id) + 1  # 1-based
-            rrf_score += 1.0 / (k + rank)
-
+        if chunk_id in bm25_rank:
+            rrf_score += 1.0 / (k + bm25_rank[chunk_id])
+        if chunk_id in dense_rank:
+            rrf_score += 1.0 / (k + dense_rank[chunk_id])
         rrf_scores[chunk_id] = rrf_score
 
-    # Sort by RRF score
+    # Sort by RRF score descending
     sorted_chunks = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
 
     # 9. Union cap

@@ -4,6 +4,7 @@ Per CP-07, PHASE2_RAG_BUILD_SPEC.md Step 7.
 """
 
 import httpx
+import logging
 import time
 import re
 import json
@@ -16,7 +17,13 @@ from ..models.schemas import (
     AnswerOutlineMap,
     AnswerUnit,
     GenerationTrace,
+    NotFoundDecision,
 )
+
+
+logger = logging.getLogger(__name__)
+
+_RETRY_SLEEP_S: float = 1.0  # GAP-09: monkeypatchable sleep between 500 retries
 
 
 class GenerationError(Exception):
@@ -27,7 +34,8 @@ class GenerationError(Exception):
 def generate_answer(
     bundle: ContextBundle,
     session: SessionState,
-    rag_config: dict,
+    rag_config,
+    not_found_decision: Optional[NotFoundDecision] = None,
     token_callback: Optional[Callable[[str], None]] = None,
 ) -> Tuple[GeneratedAnswer, AnswerOutlineMap]:
     """Generate answer via Ollama with deterministic outline mapping.
@@ -35,11 +43,13 @@ def generate_answer(
     Per CP-07 C4: generator serializes evidence and calls Ollama.
     Per CP-07 P4: AnswerOutlineMap is built via deterministic post-processing.
     Per spec_patch_latency L-1: streaming generation with optional token callback.
+    Per CP-15: not_found_decision short-circuits generation when is_not_found=True.
 
     Args:
         bundle: ContextBundle from packager
         session: SessionState
         rag_config: RAGConfig dict (models.generation)
+        not_found_decision: Optional NotFoundDecision; if is_not_found=True, skips Ollama.
         token_callback: Optional callback called with each token fragment as it arrives.
                         If None, streaming is still used internally but tokens are accumulated silently.
 
@@ -49,16 +59,44 @@ def generate_answer(
     Raises:
         GenerationError: On Ollama API failure
     """
+    # CP-15: Short-circuit on not-found decision
+    if not_found_decision is not None and not_found_decision.is_not_found:
+        empty_outline = AnswerOutlineMap(units=[])
+        return (
+            GeneratedAnswer(
+                final_text="Not found in selected sources",
+                outline_map=empty_outline,
+                generation_trace=GenerationTrace(
+                    model_id="none",
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    time_ms=0,
+                    temperature=0.0,
+                ),
+            ),
+            empty_outline,
+        )
+
     start_time = time.time()
 
     # 1. Serialize evidence
     serialized_evidence = _serialize_evidence(bundle)
 
-    # 2. Assemble full prompt
-    full_prompt = f"{bundle.grounding_instructions}\n\nQUERY: {bundle.query_block}\n\nEVIDENCE:\n\n{serialized_evidence}"
+    # 2. Assemble prompt and system prompt separately.
+    # grounding_instructions go into the Ollama `system` field so qwen2.5-instruct
+    # receives them in the <|im_start|>system position — the position the model was
+    # fine-tuned to treat as authoritative.  Mixing them into the user `prompt` field
+    # caused the model to deprioritize the citation rules for well-known topics.
+    system_prompt = bundle.grounding_instructions
+    full_prompt = (
+        f"QUERY: {bundle.query_block}\n\n"
+        f"EVIDENCE (cite every claim with the [D#.C#] tag shown before each passage):\n\n"
+        f"{serialized_evidence}"
+    )
 
     # 3. Get generation config (rag_config is RAGConfig dataclass)
     gen_config = rag_config.models.get("generation", {})
+    ollama_host = gen_config.get("host", "http://localhost:11434")
     model_id = gen_config.get("model_id", "qwen2.5:14b-instruct")
     decoding = gen_config.get("decoding", {})
     temperature = decoding.get("temperature", 0.1)
@@ -74,7 +112,7 @@ def generate_answer(
 
     # 4. Token safety check (defensive)
     chars_per_token = rag_config.token_estimation.get("chars_per_token", 4)
-    estimated_prompt_tokens = len(full_prompt) // chars_per_token
+    estimated_prompt_tokens = len(system_prompt + full_prompt) // chars_per_token
     context_window = gen_config.get("context_window", 8192)
     ctx_output_reserve = rag_config.context_packaging_budgets.get("ratios", {}).get("ctx_output_reserve_ratio", 0.25)
     ctx_safety_buffer = rag_config.context_packaging_budgets.get("ratios", {}).get("ctx_safety_buffer_ratio", 0.10)
@@ -82,8 +120,6 @@ def generate_answer(
 
     if estimated_prompt_tokens > max_prompt_tokens:
         # Log warning but proceed (packager should have already enforced budget)
-        import logging
-        logger = logging.getLogger(__name__)
         logger.warning(
             "Prompt token estimate %d exceeds budget %d (defensive check)",
             estimated_prompt_tokens,
@@ -112,49 +148,76 @@ def generate_answer(
     keep_alive = gen_config.get("keep_alive", "10m")
 
     try:
-        # L-1: Streaming generation
+        # L-1: Streaming generation — httpx.Client kept outside retry loop (GAP-09)
         with httpx.Client(timeout=timeout) as client:
-            with client.stream(
-                "POST",
-                "http://localhost:11434/api/generate",
-                json={
-                    "model": model_id,
-                    "prompt": full_prompt,
-                    "stream": True,
-                    "keep_alive": keep_alive,
-                    "options": {
-                        "temperature": temperature,
-                        "top_p": top_p,
-                        "repeat_penalty": repeat_penalty,
-                        "num_predict": max_tokens,
-                        "num_ctx": actual_num_ctx,
+            final_text = None
+            prompt_tokens = 0
+            completion_tokens = 0
+
+            for attempt in range(2):
+                with client.stream(
+                    "POST",
+                    f"{ollama_host}/api/generate",
+                    json={
+                        "model": model_id,
+                        "system": system_prompt,
+                        "prompt": full_prompt,
+                        "stream": True,
+                        "keep_alive": keep_alive,
+                        "options": {
+                            "temperature": temperature,
+                            "top_p": top_p,
+                            "repeat_penalty": repeat_penalty,
+                            "num_predict": max_tokens,
+                            "num_ctx": actual_num_ctx,
+                        },
                     },
-                },
-            ) as response:
-                response.raise_for_status()
-                fragments = []
-                prompt_tokens = 0
-                completion_tokens = 0
+                ) as response:
+                    # Check status before reading body (GAP-09)
+                    if response.status_code == 500:
+                        if attempt < 1:
+                            logger.warning(
+                                "Ollama /api/generate returned 500 (attempt %d); retrying in %.1fs",
+                                attempt + 1, _RETRY_SLEEP_S,
+                            )
+                            time.sleep(_RETRY_SLEEP_S)
+                            continue
+                        else:
+                            raise GenerationError(
+                                f"Ollama /api/generate returned 500 after {attempt + 1} attempt(s)"
+                            )
 
-                for line in response.iter_lines():
-                    if not line:
-                        continue
+                    if response.status_code >= 400:
+                        # 4xx — no retry; let httpx raise and convert below
+                        response.raise_for_status()
 
-                    chunk = json.loads(line)
-                    token = chunk.get("response", "")
+                    # 2xx — read stream
+                    fragments = []
+                    for line in response.iter_lines():
+                        if not line:
+                            continue
 
-                    # Call token callback if provided
-                    if token and token_callback:
-                        token_callback(token)
+                        chunk = json.loads(line)
+                        token = chunk.get("response", "")
 
-                    fragments.append(token)
+                        # Call token callback if provided
+                        if token and token_callback:
+                            token_callback(token)
 
-                    if chunk.get("done"):
-                        prompt_tokens = chunk.get("prompt_eval_count", 0)
-                        completion_tokens = chunk.get("eval_count", 0)
+                        fragments.append(token)
 
-                final_text = "".join(fragments)
+                        if chunk.get("done"):
+                            prompt_tokens = chunk.get("prompt_eval_count", 0)
+                            completion_tokens = chunk.get("eval_count", 0)
 
+                    final_text = "".join(fragments)
+                    break  # success
+
+            if final_text is None:
+                raise GenerationError("Ollama /api/generate failed after 2 attempt(s)")
+
+    except GenerationError:
+        raise
     except httpx.HTTPError as e:
         # Try to extract error details from response body
         error_detail = str(e)

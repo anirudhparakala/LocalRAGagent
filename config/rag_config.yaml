@@ -15,7 +15,8 @@ retrieval_profiles_v1:
         description: "Deterministic scoring from fusion rank + metadata boosts"
         formula: "0.40*(1/(rrf_rank+1)) + 0.20*quality_score + 0.15*bm25_hit + 0.15*dense_hit + 0.10*proximity_bonus"
     generation:
-      model_id: "qwen2.5:14b-instruct"
+      model_id: "qwen2.5:7b-instruct"
+      host: "http://localhost:11434"
       source: "ollama"
       decoding:
         temperature: 0.1

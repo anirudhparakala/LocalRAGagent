@@ -34,7 +34,7 @@ def verify_answer(
     answer: GeneratedAnswer,
     bundle: ContextBundle,
     session: SessionState,
-    rag_config: dict,
+    rag_config,
 ) -> VerifiedAnswerResult:
     """Verify answer citations and coverage.
 
@@ -96,8 +96,13 @@ def verify_answer(
         if not unit.citation_ids:
             continue
 
-        # Extract non-stopword tokens from unit text
-        unit_text = answer.final_text  # Simplified: use full text (ideally extract unit text)
+        # Extract non-stopword tokens from the unit's own text_snippet (first 200 chars).
+        # Using unit.text_snippet instead of the full answer prevents vocabulary bleed:
+        # the full answer always shares words with any cited chunk, defeating the check.
+        unit_text = unit.text_snippet
+        if not unit_text:
+            # Empty snippet — skip overlap check for this unit (don't flag it)
+            continue
         claim_tokens = _extract_tokens(unit_text)
 
         # For each cited chunk, extract tokens and check overlap
