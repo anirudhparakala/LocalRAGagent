@@ -82,7 +82,7 @@ def evaluate_not_found(
     if qur.entities:
         threshold_2 = signal_defs[_SIGNAL_YAML_KEYS["low_entity_overlap"]]["threshold"]
         total_query_entities = len(qur.entities)
-        entity_texts = {e.entity_text.lower() for e in qur.entities}
+        entity_texts = {e.canonical.lower() for e in qur.entities}
         resolved_texts = chunk_texts or {}
         # For each entity, check if its text appears in any chunk's text_norm value
         matched = sum(

@@ -192,8 +192,8 @@ def test_cp07_03_query_understanding_minimal(test_ckb):
     assert qur.intent_label == "lookup"
     assert qur.grounding_mode == "normal"
     assert len(qur.entities) == 0  # Minimal impl
-    assert len(qur.must_have_terms) == 0
-    assert qur.ambiguity_detected == False
+    assert qur.needs_decomposition == False
+    assert qur.ambiguity_candidates is None
 
     print(f"\n✓ Query understanding: {qur.standalone_query[:50]}...")
 
@@ -675,7 +675,7 @@ def test_cp07_13_dataclass_schemas():
     """Test all Phase 2 dataclass schemas are properly defined."""
     from rag.models.schemas import (
         SessionState, TopicEntry, EntityEntry, LastTurnAnchors,
-        QueryUnderstandingResult, EntityMatch, TimeHints, QueryFilters, AmbiguityOption,
+        QueryUnderstandingResult, EntityMatch, TimeHints, AmbiguityOption,
         RetrievalPlan, QueryForms, HardFilters, Exclusions, SoftBoosts,
         RetrieverConfig, FusionConfig, Budgets, RerankConfig, CoverageConfig, GraphPolicyConfig,
         Candidate, CandidateSet, RetrievalTrace,
@@ -689,8 +689,8 @@ def test_cp07_13_dataclass_schemas():
     topic = TopicEntry(turn_number=1, topic_phrase="test", entity_mentions=[])
     assert topic.turn_number == 1
 
-    entity = EntityEntry(entity_text="test", aliases=[], first_turn=1, last_turn=1)
-    assert entity.entity_text == "test"
+    entity = EntityEntry(canonical="test", aliases=[], first_seen_turn=1, last_seen_turn=1)
+    assert entity.canonical == "test"
 
     candidate = Candidate(
         chunk_id="chk_test",

@@ -1,7 +1,7 @@
 """Phase 2 dataclasses for query pipeline.
 
-Per PHASE2_RAG_BUILD_SPEC.md and docs/plan.md CP-07.
-All schemas match spec exactly.
+Per PHASE2_RAG_BUILD_SPEC.md and docs/plan.md CP-16.
+All schemas match spec exactly (post CP-16 migration).
 """
 
 from dataclasses import dataclass, field
@@ -20,11 +20,11 @@ class TopicEntry:
 
 @dataclass
 class EntityEntry:
-    """Entity registry entry."""
-    entity_text: str
+    """Entity registry entry (spec-aligned field names)."""
+    canonical: str          # was entity_text
     aliases: List[str]
-    first_turn: int
-    last_turn: int
+    first_seen_turn: int    # was first_turn
+    last_seen_turn: int     # was last_turn
 
 
 @dataclass
@@ -49,63 +49,70 @@ class SessionState:
     last_updated_at: str
 
 
+# ===== Injection Detection =====
+
+@dataclass
+class InjectionResult:
+    """Result of prompt-injection detection."""
+    detected: bool
+    matched_pattern_name: Optional[str]   # e.g. "ignore_instruction_override", None if not detected
+    grounding_mode: str                    # "strict" if detected, "normal" otherwise
+
+
 # ===== Query Understanding (Step 2) =====
 
 @dataclass
 class EntityMatch:
-    """Detected entity."""
-    entity_text: str
-    entity_type: str  # PERSON, ORG, GPE, DATE, etc.
-    start_pos: int
-    end_pos: int
+    """Detected entity (spec-aligned field names)."""
+    canonical: str          # normalized entity name (lowercased, stripped)
+    aliases: List[str]      # alternative forms seen in this query (always [] for single-turn NER)
+    span: str               # original text span from query
+    label: Optional[str]    # spaCy NER label (PERSON, ORG, GPE, DATE, etc.) or None if no spaCy
 
 
 @dataclass
 class TimeHints:
-    """Temporal hints extracted from query."""
-    date_mentions: List[str]
-    relative_time: Optional[str]
-
-
-@dataclass
-class QueryFilters:
-    """Hard filters from query."""
-    doc_type: Optional[str]
-    language: Optional[str]
-    time_range: Optional[Dict[str, str]]
+    """Temporal hints extracted from query (spec-aligned)."""
+    before: Optional[str]           # ISO date or year upper bound, e.g. "2023"
+    after: Optional[str]            # ISO date or year lower bound
+    around: Optional[str]           # approximate date reference
+    explicit_dates: List[str]       # all date strings extracted verbatim from query
 
 
 @dataclass
 class AmbiguityOption:
-    """Clarification option for ambiguous query."""
-    option_text: str
-    confidence: float
+    """Clarification option for ambiguous query (spec-aligned)."""
+    candidate_query: str        # was option_text; the rewritten query candidate
+    confidence: float           # 0..1
+    probe_doc_count: Optional[int]  # always None in CP-16 (probing deferred)
 
 
 @dataclass
 class QueryUnderstandingResult:
-    """Result of query understanding step."""
+    """Result of query understanding step (spec-aligned, post CP-16)."""
     standalone_query: str
-    intent_label: str  # lookup, explanation, comparison, timeline, evidence, verification, other
+    intent_label: str                               # lookup, explanation, comparison, timeline, evidence, verification, other
     entities: List[EntityMatch]
     time_hints: TimeHints
-    filters: QueryFilters
-    grounding_mode: str  # "normal" or "strict"
-    must_have_terms: List[str]
-    boost_terms: List[str]
-    ambiguity_detected: bool
-    clarification_options: List[AmbiguityOption]
-    resolution_method: str  # direct, probe, clarify
+    grounding_mode: str                             # "normal" or "strict"
+    resolution_method: str                          # "direct", "probe", "clarify"
+    needs_resolution: bool                          # True if coreference or ellipsis detected
+    needs_decomposition: bool                       # always False in CP-16 (stub)
+    subquestion_estimate: int                       # always 0 in CP-16 (stub)
+    expanded_terms: List[str]                       # alias expansions from entity_registry
+    boost_doc_ids: List[str]                        # from session.last_turn_anchors.last_cited_doc_ids
+    ambiguity_candidates: Optional[List[AmbiguityOption]]  # None in CP-16 (probing deferred)
 
 
 # ===== Retrieval Plan (Step 3) =====
 
 @dataclass
 class QueryForms:
-    """Query variants for different retrievers."""
+    """Query variants for different retrievers (post CP-16)."""
     bm25_query: str
     dense_query: str
-    filter_query: str
+    expanded_terms: List[str]    # from QUR.expanded_terms
+    must_have_terms: List[str]   # derived by planner (evidence/verification + quoted strings)
 
 
 @dataclass

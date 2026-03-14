@@ -74,7 +74,6 @@ from rag.models.schemas import (
     Budgets,
     LastTurnAnchors,
     NotFoundDecision,
-    QueryFilters,
     QueryForms,
     QueryUnderstandingResult,
     RerankConfig,
@@ -141,7 +140,8 @@ def _make_plan(k_rerank_in=10, k_evidence=5, max_per_doc_post_rerank=5):
         query_forms=QueryForms(
             bm25_query="test query",
             dense_query="test query",
-            filter_query="test query",
+            expanded_terms=[],
+            must_have_terms=[],
         ),
         hard_filters=HardFilters(
             ckb_ids=[],
@@ -243,14 +243,15 @@ def _make_qur(entities=None):
         standalone_query="test query",
         intent_label="lookup",
         entities=entities or [],
-        time_hints=TimeHints(date_mentions=[], relative_time=None),
-        filters=QueryFilters(doc_type=None, language=None, time_range=None),
+        time_hints=TimeHints(before=None, after=None, around=None, explicit_dates=[]),
         grounding_mode="normal",
-        must_have_terms=[],
-        boost_terms=[],
-        ambiguity_detected=False,
-        clarification_options=[],
         resolution_method="direct",
+        needs_resolution=False,
+        needs_decomposition=False,
+        subquestion_estimate=0,
+        expanded_terms=[],
+        boost_doc_ids=[],
+        ambiguity_candidates=None,
     )
 
 
@@ -1072,7 +1073,7 @@ def test_E_entity_overlap_fires_when_no_match():
             graph_expansions_added=0, graph_expansion_time_ms=0,
         ),
     )
-    entities = [EntityMatch(entity_text="zzznomatch", entity_type="ORG", start_pos=0, end_pos=10)]
+    entities = [EntityMatch(canonical="zzznomatch", aliases=[], span="zzznomatch", label="ORG")]
     qur = _make_qur(entities=entities)
     config = _make_not_found_config()
     # chunk_texts contains text that does NOT include "zzznomatch" → signal fires
@@ -1103,7 +1104,7 @@ def test_F_entity_overlap_does_not_fire_when_matched():
             graph_expansions_added=0, graph_expansion_time_ms=0,
         ),
     )
-    entities = [EntityMatch(entity_text="python", entity_type="ORG", start_pos=0, end_pos=6)]
+    entities = [EntityMatch(canonical="python", aliases=[], span="python", label="ORG")]
     qur = _make_qur(entities=entities)
     config = _make_not_found_config()
     # chunk_texts contains "python" → entity IS found → signal does NOT fire
@@ -1136,7 +1137,7 @@ def test_G_not_found_all_4_signals_fire_with_entities():
             graph_expansions_added=0, graph_expansion_time_ms=0,
         ),
     )
-    entities = [EntityMatch(entity_text="zzznomatch", entity_type="PERSON", start_pos=0, end_pos=10)]
+    entities = [EntityMatch(canonical="zzznomatch", aliases=[], span="zzznomatch", label="PERSON")]
     qur = _make_qur(entities=entities)
     config = _make_not_found_config()
     # chunk_texts where entity text does not appear in any value → signal fires
