@@ -132,15 +132,22 @@ def build_retrieval_plan(
         min_sources=1,
     )
 
-    # Graph policy
+    # Graph policy — both config AND intent must allow expansion
     graph_common = graph_expansion.get("common", {})
+    config_graph_enabled = graph_common.get("graph_enabled", True)
+    enabled_for_intents = graph_common.get("enabled_for_intents", ["explanation", "timeline", "continuity"])
+    intent_enables_graph = qur.intent_label in enabled_for_intents
+    graph_enabled = config_graph_enabled and intent_enables_graph
+
     graph_policy = GraphPolicyConfig(
-        enabled=graph_common.get("graph_enabled", True),
+        enabled=graph_enabled,
         seed_k=graph_profile.get("seed_k", 6),
         depth_adjacent_parent=graph_profile.get("depth", {}).get("adjacent_parent", 1),
         depth_explicit=graph_profile.get("depth", {}).get("explicit", 1),
         per_seed_cap=graph_profile.get("caps", {}).get("per_seed_cap", 2),
         expansion_cap_total=graph_profile.get("caps", {}).get("expansion_cap_total", 12),
+        mini_rerank=graph_common.get("mini_rerank_expansions", True),
+        edge_allowlist=graph_expansion.get("edge_types", ["adjacent", "parent", "explicit"]),
     )
 
     return RetrievalPlan(

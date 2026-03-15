@@ -102,8 +102,29 @@ def retrieve_candidates(
             "dense_score": hit["score"],
         }
 
-    # 3. Warm-start (stub for CP-07 - no-op on first turn)
+    # 3. Warm-start: inject chunks from last-cited docs if boost_doc_ids is non-empty
     warm_candidates = {}
+    if plan.soft_boosts.boost_doc_ids:
+        placeholders = ",".join("?" * len(plan.soft_boosts.boost_doc_ids))
+        cursor = conn.cursor()
+        cursor.execute(
+            f"""
+            SELECT chunk_id, doc_id, ckb_id FROM chunk
+            WHERE doc_id IN ({placeholders})
+              AND active = 1
+              AND boilerplate_flag = 0
+              AND duplicate_of_chunk_id IS NULL
+            ORDER BY chunk_index ASC
+            LIMIT ?
+            """,
+            (*plan.soft_boosts.boost_doc_ids, plan.budgets.n_warm),
+        )
+        for i, row in enumerate(cursor.fetchall()):
+            warm_candidates[row["chunk_id"]] = {
+                "doc_id": row["doc_id"],
+                "ckb_id": row["ckb_id"],
+                "warm_rank": i + 1,   # 1-based, used for RRF contribution
+            }
 
     # 4. Union
     all_chunk_ids = (
@@ -142,6 +163,7 @@ def retrieve_candidates(
         doc_id = (
             bm25_candidates.get(chunk_id, {}).get("doc_id")
             or dense_candidates.get(chunk_id, {}).get("doc_id")
+            or warm_candidates.get(chunk_id, {}).get("doc_id")  # required for warm-only chunks
         )
         if doc_id:
             doc_to_chunks[doc_id].append(chunk_id)
@@ -167,9 +189,16 @@ def retrieve_candidates(
     bm25_ranked = [cid for cid, _ in bm25_results if cid in all_chunk_ids]
     dense_ranked = [hit["chunk_id"] for hit in dense_results if hit["chunk_id"] in all_chunk_ids]
 
+    # Build warm ranked list (sorted by warm_rank ascending = best first)
+    warm_ranked = [
+        r[0] for r in sorted(warm_candidates.items(), key=lambda x: x[1]["warm_rank"])
+        if r[0] in all_chunk_ids
+    ]
+
     # Build rank dicts for O(1) lookup — avoids O(n²) list.index() inside the loop
     bm25_rank = {cid: i + 1 for i, cid in enumerate(bm25_ranked)}
     dense_rank = {cid: i + 1 for i, cid in enumerate(dense_ranked)}
+    warm_rank = {cid: warm_candidates[cid]["warm_rank"] for cid in warm_ranked}
 
     # Compute RRF scores
     rrf_scores: Dict[str, float] = {}
@@ -179,6 +208,8 @@ def retrieve_candidates(
             rrf_score += 1.0 / (k + bm25_rank[chunk_id])
         if chunk_id in dense_rank:
             rrf_score += 1.0 / (k + dense_rank[chunk_id])
+        if chunk_id in warm_rank:
+            rrf_score += 1.0 / (k + warm_rank[chunk_id])
         rrf_scores[chunk_id] = rrf_score
 
     # Sort by RRF score descending

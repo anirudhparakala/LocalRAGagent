@@ -17,6 +17,7 @@ from ..models.schemas import (
     RerankTrace,
     RetrievalPlan,
 )
+from .graph_expander import expand_graph
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +136,47 @@ class HeuristicReranker:
                 graph_seed_chunk_id=None,
             ))
 
+        # Graph expansion (CP-17)
+        graph_expansions_added = 0
+        graph_expansion_time_ms = 0
+
+        if plan.graph_policy.enabled and evidence and conn is not None:
+            graph_start = time.time()
+            seeds = evidence[:plan.graph_policy.seed_k]
+            expansion_candidates = expand_graph(seeds, plan.graph_policy, conn)
+
+            existing_chunk_ids = {e.chunk_id for e in evidence}
+            doc_counts_merged: dict = defaultdict(int)
+            for e in evidence:
+                doc_counts_merged[e.doc_id] += 1
+
+            for ec in expansion_candidates:
+                if ec.chunk_id in existing_chunk_ids:
+                    continue
+                if doc_counts_merged[ec.doc_id] >= plan.rerank.max_per_doc_post_rerank:
+                    continue
+                evidence.append(EvidenceChunk(
+                    chunk_id=ec.chunk_id,
+                    doc_id=ec.doc_id,
+                    ckb_id=ec.ckb_id,
+                    rerank_score=ec.mini_rerank_score,
+                    rerank_rank=0,           # reassigned below
+                    provenance="graph_expansion",
+                    rrf_score=0.0,
+                    source_retrievers=[],
+                    graph_seed_chunk_id=ec.graph_seed_chunk_id,
+                ))
+                doc_counts_merged[ec.doc_id] += 1
+                graph_expansions_added += 1
+                existing_chunk_ids.add(ec.chunk_id)
+
+            # Re-sort merged list by rerank_score descending; reassign 1-based rerank_rank
+            evidence.sort(key=lambda e: e.rerank_score, reverse=True)
+            for i, e in enumerate(evidence, start=1):
+                e.rerank_rank = i
+
+            graph_expansion_time_ms = int((time.time() - graph_start) * 1000)
+
         elapsed_ms = int((time.time() - start_time) * 1000)
         trace = RerankTrace(
             model_used="heuristic_fallback",
@@ -143,8 +185,8 @@ class HeuristicReranker:
             cache_hits=0,
             input_count=input_count,
             output_count=len(evidence),
-            graph_expansions_added=0,
-            graph_expansion_time_ms=0,
+            graph_expansions_added=graph_expansions_added,
+            graph_expansion_time_ms=graph_expansion_time_ms,
         )
         return RerankedEvidenceList(evidence=evidence, trace=trace)
 
@@ -269,6 +311,47 @@ class CrossEncoderReranker:
                 graph_seed_chunk_id=None,
             ))
 
+        # Graph expansion (CP-17)
+        graph_expansions_added = 0
+        graph_expansion_time_ms = 0
+
+        if plan.graph_policy.enabled and evidence and conn is not None:
+            graph_start = time.time()
+            seeds = evidence[:plan.graph_policy.seed_k]
+            expansion_candidates = expand_graph(seeds, plan.graph_policy, conn)
+
+            existing_chunk_ids = {e.chunk_id for e in evidence}
+            doc_counts_merged: dict = defaultdict(int)
+            for e in evidence:
+                doc_counts_merged[e.doc_id] += 1
+
+            for ec in expansion_candidates:
+                if ec.chunk_id in existing_chunk_ids:
+                    continue
+                if doc_counts_merged[ec.doc_id] >= plan.rerank.max_per_doc_post_rerank:
+                    continue
+                evidence.append(EvidenceChunk(
+                    chunk_id=ec.chunk_id,
+                    doc_id=ec.doc_id,
+                    ckb_id=ec.ckb_id,
+                    rerank_score=ec.mini_rerank_score,
+                    rerank_rank=0,           # reassigned below
+                    provenance="graph_expansion",
+                    rrf_score=0.0,
+                    source_retrievers=[],
+                    graph_seed_chunk_id=ec.graph_seed_chunk_id,
+                ))
+                doc_counts_merged[ec.doc_id] += 1
+                graph_expansions_added += 1
+                existing_chunk_ids.add(ec.chunk_id)
+
+            # Re-sort merged list by rerank_score descending; reassign 1-based rerank_rank
+            evidence.sort(key=lambda e: e.rerank_score, reverse=True)
+            for i, e in enumerate(evidence, start=1):
+                e.rerank_rank = i
+
+            graph_expansion_time_ms = int((time.time() - graph_start) * 1000)
+
         elapsed_ms = int((time.time() - start_time) * 1000)
         trace = RerankTrace(
             model_used=MODEL_ID,
@@ -277,8 +360,8 @@ class CrossEncoderReranker:
             cache_hits=0,
             input_count=input_count,
             output_count=len(evidence),
-            graph_expansions_added=0,
-            graph_expansion_time_ms=0,
+            graph_expansions_added=graph_expansions_added,
+            graph_expansion_time_ms=graph_expansion_time_ms,
         )
         return RerankedEvidenceList(evidence=evidence, trace=trace)
 

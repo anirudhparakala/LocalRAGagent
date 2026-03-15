@@ -193,6 +193,21 @@ class GraphPolicyConfig:
     depth_explicit: int
     per_seed_cap: int
     expansion_cap_total: int
+    mini_rerank: bool = True                        # from rag_config common.mini_rerank_expansions
+    edge_allowlist: List[str] = field(default_factory=lambda: ["adjacent", "parent", "explicit"])
+                                                    # from rag_config graph_expansion.edge_types
+
+
+@dataclass
+class ExpansionCandidate:
+    """Candidate from graph expansion step."""
+    chunk_id: str
+    graph_seed_chunk_id: str    # chunk_id of the reranked seed that produced this expansion
+    edge_type: str              # "adjacent" | "parent" | "explicit"
+    doc_id: Optional[str] = None       # populated after batch fetch from SQLite
+    ckb_id: Optional[str] = None       # populated after batch fetch from SQLite
+    text_norm: Optional[str] = None    # populated after batch fetch from SQLite
+    mini_rerank_score: float = 0.0     # populated by expand_graph() before returning
 
 
 @dataclass
@@ -402,6 +417,6 @@ class VerifiedAnswerResult:
     """Verified answer with status."""
     final_text: str
     outline_map: AnswerOutlineMap
-    status: str  # "pass", "revised", "downgraded"
+    status: str  # "pass", "revised", "downgraded", "not_found"
     issues: List[VerificationIssue]
     revision_count: int
