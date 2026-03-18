@@ -1,15 +1,117 @@
 """Session state management and service availability checks.
 
 Per CP-07, PHASE2_RAG_BUILD_SPEC.md Step 1.
+Per CP-19: update_session added.
 """
 
+import dataclasses
 import uuid
 import httpx
 from pathlib import Path
-from datetime import datetime
-from typing import List
+from datetime import datetime, timezone
+from typing import List, TYPE_CHECKING
 
-from ..models.schemas import SessionState, LastTurnAnchors
+from ..models.schemas import EntityEntry, LastTurnAnchors, SessionState, TopicEntry
+from ..config import _resolve_ckb_base
+
+if TYPE_CHECKING:
+    from ..models.turn import TurnResult
+
+
+_MAX_TOPIC_STACK = 5
+_MAX_ENTITY_REGISTRY = 200
+
+
+def _model_name_matches(config_name: str, available_names: list) -> bool:
+    """Check if config_name matches any entry in available_names.
+
+    Matching rules (applied in order, first match wins):
+    1. Exact string match
+    2. Strip ':latest' suffix from available name, then exact match
+    3. config_name is a prefix of an available name up to the next ':'
+       (e.g. "qwen2.5:7b-instruct" matches "qwen2.5:7b-instruct:q4_k_m")
+    """
+    for name in available_names:
+        if name == config_name:
+            return True
+        # Strip :latest suffix
+        stripped = name[:-7] if name.endswith(":latest") else name
+        if stripped == config_name:
+            return True
+        # Prefix match on base tag (everything before the second colon)
+        if name.startswith(config_name + ":"):
+            return True
+    return False
+
+
+def update_session(session: SessionState, turn_result: "TurnResult", raw_text: str) -> None:
+    """Update SessionState in place from a completed TurnResult.
+
+    Mutation order (per spec):
+    1. topic_stack — append new TopicEntry, evict oldest if > 5
+    2. entity_registry — update existing or add new EntityEntry
+    3. last_turn_anchors.last_cited_chunk_ids
+    4. last_turn_anchors.last_cited_doc_ids
+    5. last_turn_anchors.last_outline
+    6. turn_count += 1  (done last so reads above use the old count + 1)
+    7. last_updated_at
+    """
+    new_turn_number = session.turn_count + 1
+
+    # 1. topic_stack
+    topic_phrase = turn_result.qur.standalone_query
+    entity_mentions = [e.canonical for e in turn_result.qur.entities]
+    session.topic_stack.append(
+        TopicEntry(
+            turn_number=new_turn_number,
+            topic_phrase=topic_phrase,
+            entity_mentions=entity_mentions,
+        )
+    )
+    while len(session.topic_stack) > _MAX_TOPIC_STACK:
+        session.topic_stack.pop(0)
+
+    # 2. entity_registry
+    for em in turn_result.qur.entities:
+        em_canonical_lower = em.canonical.lower()
+        found = False
+        for reg_entry in session.entity_registry:
+            if reg_entry.canonical.lower() == em_canonical_lower:
+                reg_entry.last_seen_turn = new_turn_number
+                # Accumulate cross-turn alternative spans (not the first-occurrence span)
+                if em.span not in reg_entry.aliases:
+                    reg_entry.aliases.append(em.span)
+                found = True
+                break
+        if not found and len(session.entity_registry) < _MAX_ENTITY_REGISTRY:
+            session.entity_registry.append(
+                EntityEntry(
+                    canonical=em.canonical,
+                    aliases=[],  # first-occurrence span intentionally not added
+                    first_seen_turn=new_turn_number,
+                    last_seen_turn=new_turn_number,
+                )
+            )
+        # else: at limit — skip (no eviction, no data loss on existing entries)
+
+    # 3. last_cited_chunk_ids
+    session.last_turn_anchors.last_cited_chunk_ids = [
+        e.chunk_id for e in turn_result.bundle.citation_index
+    ]
+
+    # 4. last_cited_doc_ids (insertion-order dedup)
+    session.last_turn_anchors.last_cited_doc_ids = list(
+        dict.fromkeys(e.doc_id for e in turn_result.bundle.citation_index)
+    )
+
+    # 5. last_outline — serialize AnswerOutlineMap to plain dict
+    session.last_turn_anchors.last_outline = dataclasses.asdict(turn_result.answer.outline_map)
+
+    # 6. turn_count (done last — all reads above used turn_count + 1 explicitly)
+    session.turn_count += 1
+
+    # 7. last_updated_at
+    session.last_updated_at = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
 
 
 class SessionCreationError(Exception):
@@ -47,9 +149,11 @@ def create_session(
     # 1. Check Qdrant health and collections
     from ..index.qdrant_store import QdrantStore, QdrantUpsertError
 
+    ckb_base = _resolve_ckb_base(ckb_config)
+
     for ckb_id in ckb_ids:
         try:
-            store = QdrantStore(ckb_id, ckb_config, cache_root="ckb")
+            store = QdrantStore(ckb_id, ckb_config, base_dir=ckb_base)
             # Try to get collection info
             collection_info = store.client.get_collection(store.collection_name)
             if collection_info is None:
@@ -77,7 +181,7 @@ def create_session(
             data = response.json()
             models = data.get("models", [])
             model_names = [m.get("name") for m in models]
-            if gen_model_id not in model_names:
+            if not _model_name_matches(gen_model_id, model_names):
                 raise SessionCreationError(
                     f"Ollama generation model {gen_model_id} not found. "
                     f"Available: {model_names}. Run: ollama pull {gen_model_id}"
@@ -87,7 +191,7 @@ def create_session(
 
     # 3. Check BM25 index files exist
     for ckb_id in ckb_ids:
-        bm25_index_path = Path("ckb") / ckb_id / "indexes" / "bm25" / "bm25_index.bin"
+        bm25_index_path = ckb_base / ckb_id / "indexes" / "bm25" / "bm25_index.bin"
         if not bm25_index_path.exists():
             raise SessionCreationError(
                 f"BM25 index not found for CKB {ckb_id} at {bm25_index_path}"
@@ -95,7 +199,7 @@ def create_session(
 
     # All checks passed - create session
     session_id = str(uuid.uuid4())
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
 
     return SessionState(
         session_id=session_id,

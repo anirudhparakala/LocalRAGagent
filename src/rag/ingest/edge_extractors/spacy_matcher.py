@@ -12,7 +12,7 @@ warning and returns [] without raising.
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List
 
 from rag.models.chunk import ChunkRecord
@@ -117,7 +117,7 @@ def extract_spacy_edges(chunks: List[ChunkRecord], config) -> List[EdgeRecord]:
         return []
 
     edges: List[EdgeRecord] = []
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
 
     for chunk in chunks:
         text = chunk.text_norm or ""

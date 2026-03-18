@@ -72,28 +72,28 @@ class BM25Store:
 
     Per ADR-0004:
     - D2: Full CKB rebuild per ingest run, all active non-dup non-boilerplate chunks
-    - D3: CWD-relative path with cache_root parameter
+    - D3: Absolute base_dir parameter (resolved at config load time)
     """
 
     def __init__(
         self,
         ckb_id: str,
         config: dict,
-        cache_root: str = "ckb",
+        base_dir: Path,
     ):
         """Initialize BM25Store.
 
         Args:
             ckb_id: CKB identifier
             config: CKBConfig.runtime dict
-            cache_root: Base directory for storage (default: "ckb")
+            base_dir: Absolute base directory for CKB storage (config.ckb_base_dir)
         """
         self.ckb_id = ckb_id
         self.config = config
-        self.cache_root = cache_root
+        self.base_dir = base_dir
 
         # BM25 storage path
-        self.index_dir = Path(cache_root) / ckb_id / "indexes" / "bm25"
+        self.index_dir = base_dir / ckb_id / "indexes" / "bm25"
         self.index_dir.mkdir(parents=True, exist_ok=True)
 
         self.index_path = self.index_dir / "bm25_index.bin"

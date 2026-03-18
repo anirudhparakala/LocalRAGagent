@@ -155,6 +155,23 @@ def get_chunk(conn: sqlite3.Connection, chunk_id: str) -> Optional[Dict[str, Any
     return d
 
 
+def deactivate_chunks_by_doc(
+    conn: sqlite3.Connection,
+    doc_id: str,
+) -> List[str]:
+    """Set active=0 for all chunks of doc_id. Returns list of deactivated chunk_ids.
+
+    Two queries: SELECT to collect IDs, then UPDATE to deactivate.
+    """
+    cursor = conn.cursor()
+    cursor.execute("SELECT chunk_id FROM chunk WHERE doc_id=?", (doc_id,))
+    chunk_ids = [row[0] for row in cursor.fetchall()]
+    if chunk_ids:
+        cursor.execute("UPDATE chunk SET active=0 WHERE doc_id=?", (doc_id,))
+        conn.commit()
+    return chunk_ids
+
+
 def update_chunks_dedup(
     conn: sqlite3.Connection,
     updates: List[tuple],

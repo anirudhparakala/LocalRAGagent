@@ -72,6 +72,7 @@ ckb_config_yaml_defaults:
   filename: "ckb_config.yaml"
   config_version: "phase1_v1"
   runtime:
+    ckb_base_dir: null  # null = use CKB_BASE_DIR env var or cwd/ckb default
     concurrency:
       fetch: 3
       render: 1

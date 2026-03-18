@@ -38,6 +38,7 @@ from ..models.elements import DocumentElement
 from .graph_builder import build_graph
 from ..db.ops_edge import bulk_insert_edges
 from .context_prefix import inject_context_prefixes
+from .versioning import handle_reingest
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +102,9 @@ def process_source(
     config: CKBConfig,
     qdrant_store: QdrantStore,
     playwright_available: bool = False,
-    grobid_available: bool = False
+    grobid_available: bool = False,
+    lexnlp_available: bool = False,
+    existing_content_hash: Optional[str] = None,
 ) -> SourceResult:
     """Process a single source through the full ingest pipeline.
 
@@ -168,7 +171,7 @@ def process_source(
             # API path: fetch_result and elements already built
             fetch_result = api_fetch_result.fetch_result
             fetch_method = "api"
-            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers)
+            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers, base_dir=config.ckb_base_dir)
             update_source_fetch_result(
                 conn, source_id, "fetching",
                 fetch_result.url_final,
@@ -220,7 +223,7 @@ def process_source(
                 return SourceResult(source_id, None, "failed", None, 0, "fetch_connection_error", timings)
 
             # Cache fetch result
-            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers)
+            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers, base_dir=config.ckb_base_dir)
 
             # Update source with fetch metadata
             update_source_fetch_result(
@@ -234,6 +237,25 @@ def process_source(
             timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
             logger.debug("Fetch completed in %d ms", timings["fetch_time_ms"])
             fetch_method = "basic"
+
+        # --- Re-ingest / unchanged-content short-circuit ---
+        if existing_content_hash is not None:
+            if fetch_result.content_hash == existing_content_hash:
+                logger.info("Source %s unchanged (content_hash match), skipping", source_id)
+                update_source_status(conn, source_id, "done")
+                return SourceResult(
+                    source_id=source_id,
+                    doc_id=None,
+                    status="skipped",
+                    quality_tier=None,
+                    chunk_count=0,
+                    error_reason=None,
+                    timings={},
+                )
+            else:
+                doc_version = handle_reingest(conn, source_id, ckb_id, qdrant_store)
+        else:
+            doc_version = 1
 
         # --- Stage 1.5: Content type detection ---
         content_type = _detect_content_type(fetch_result, url)
@@ -286,7 +308,7 @@ def process_source(
         conn.commit()
 
         # Generate doc_id here (moved from Stage 3 — needed in OCR and viability-fail paths)
-        doc_id = generate_doc_id(source_id, version=1)
+        doc_id = generate_doc_id(source_id, version=doc_version)
 
         # Check if rescue ladder produced viable output
         if not rescue_result.viable:
@@ -335,7 +357,7 @@ def process_source(
                     timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
                     insert_doc(
                         conn=conn, doc_id=doc_id, source_id=source_id, ckb_id=ckb_id,
-                        version=1, active=False, title=None, author=None,
+                        version=doc_version, active=False, title=None, author=None,
                         published_at=None, date_confidence=None, language="en",
                         doc_type="unknown", parser_used="tesseract",
                         ocr_used=True, ocr_engine="tesseract",
@@ -420,7 +442,7 @@ def process_source(
 
         # --- Stage 5.5: Persist table structures (PDF only, non-OCR path) ---
         if rescue_result.table_structures and ocr_result is None:
-            persist_tables_json(rescue_result.table_structures, doc_id, ckb_id)
+            persist_tables_json(rescue_result.table_structures, doc_id, ckb_id, base_dir=config.ckb_base_dir)
             logger.debug("Persisted %d tables to JSON", len(rescue_result.table_structures))
 
         # --- Stage 6: Insert doc ---
@@ -436,7 +458,7 @@ def process_source(
             doc_id=doc_id,
             source_id=source_id,
             ckb_id=ckb_id,
-            version=1,
+            version=doc_version,
             active=True,
             title=title,
             author=None,
@@ -492,7 +514,7 @@ def process_source(
         )
 
         # --- Stage 9: Insert chunks ---
-        storage_base = Path("ckb") / ckb_id / "chunks"
+        storage_base = config.ckb_base_dir / ckb_id / "chunks"
         inline_max_chars = config.runtime.get("chunk_storage", {}).get("inline_max_chars", 10000)
         chunk_count = bulk_insert_chunks(conn, repaired_chunks, inline_max_chars, storage_base)
         logger.debug("Inserted %d chunks to SQLite", chunk_count)
@@ -556,7 +578,12 @@ def process_source(
         graph_start = time.time()  # defined before try so except block can always read it
         try:
             update_source_status(conn, source_id, "graph")
-            edges = build_graph(repaired_chunks, config)
+            edges = build_graph(
+                repaired_chunks,
+                config,
+                grobid_available=grobid_available,
+                lexnlp_available=lexnlp_available,
+            )
             edge_count = bulk_insert_edges(conn, edges)
             timings["graph_time_ms"] = int((time.time() - graph_start) * 1000)
             logger.debug("Graph: %d edges built in %d ms", edge_count, timings["graph_time_ms"])

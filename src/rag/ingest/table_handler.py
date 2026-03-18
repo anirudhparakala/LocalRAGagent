@@ -191,23 +191,23 @@ def persist_tables_json(
     tables: list,  # List[TableStructure]
     doc_id: str,
     ckb_id: str,
-    cache_root: str = "ckb",
+    base_dir: Path,
 ) -> None:
     """Persist structured table data as JSON.
 
-    Writes to ckb/{ckb_id}/parsed/{doc_id}/tables.json.
+    Writes to {base_dir}/{ckb_id}/parsed/{doc_id}/tables.json.
 
     Args:
         tables: List of TableStructure objects
         doc_id: Document ID
         ckb_id: CKB ID
-        cache_root: Root directory for cache (default: "ckb")
+        base_dir: Absolute base directory for CKB storage (config.ckb_base_dir)
     """
     if not tables:
         return
 
     # Build path
-    tables_dir = Path(cache_root) / ckb_id / "parsed" / doc_id
+    tables_dir = base_dir / ckb_id / "parsed" / doc_id
     tables_dir.mkdir(parents=True, exist_ok=True)
     tables_path = tables_dir / "tables.json"
 

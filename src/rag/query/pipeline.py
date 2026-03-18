@@ -19,12 +19,15 @@ from ..models.schemas import (
     VerifiedAnswerResult,
 )
 from ..models.turn import TurnResult
+from ..db.ops_session import save_session
 from .generator import generate_answer
 from .not_found import evaluate_not_found, prefetch_chunk_texts
 from .packager import package_context
 from .planner import build_retrieval_plan
 from .reranker import rerank
 from .retriever import retrieve_candidates
+from .session import update_session
+from .trace import persist_turn_trace
 from .understanding import understand_query
 from .verifier import verify_answer
 
@@ -137,7 +140,7 @@ def answer_query(
         verified = verify_answer(answer, bundle, session, rag_config)
         step_timings["verify"] = int((time.time() - t0) * 1000)
 
-    return TurnResult(
+    turn_result = TurnResult(
         qur=qur,
         plan=plan,
         candidates=candidates,
@@ -148,3 +151,16 @@ def answer_query(
         verified=verified,
         step_timings_ms=step_timings,
     )
+
+    # ------------------------------------------------------------------
+    # Step 9 — Session update + turn trace persistence
+    # Failures here must NOT crash the pipeline; TurnResult is returned regardless.
+    # ------------------------------------------------------------------
+    try:
+        update_session(session, turn_result, raw_text)        # mutates session in place
+        save_session(conn, session)                           # persist updated session
+        persist_turn_trace(conn, session.session_id, session.turn_count, raw_text, turn_result)
+    except Exception:
+        log.warning("Step 9 persistence failed; returning TurnResult anyway", exc_info=True)
+
+    return turn_result

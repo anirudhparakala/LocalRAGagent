@@ -205,9 +205,11 @@ class CrossEncoderReranker:
         # Attempt lazy load if not yet tried or if previous attempt was transient
         if _CE_MODEL is _UNLOADED:
             try:
+                import torch  # noqa: PLC0415
                 from sentence_transformers import CrossEncoder  # noqa: PLC0415
-                _CE_MODEL = CrossEncoder(MODEL_ID, max_length=MAX_LENGTH, device="cpu")
-                logger.info("CrossEncoder loaded: %s", MODEL_ID)
+                _ce_device = "cuda" if torch.cuda.is_available() else "cpu"
+                _CE_MODEL = CrossEncoder(MODEL_ID, max_length=MAX_LENGTH, device=_ce_device)
+                logger.info("CrossEncoder loaded: %s on %s", MODEL_ID, _ce_device)
             except Exception as exc:
                 _CE_LOAD_ATTEMPTS += 1
                 if _CE_LOAD_ATTEMPTS >= 3:

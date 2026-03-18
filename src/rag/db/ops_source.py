@@ -107,6 +107,40 @@ def update_source_fetch_result(
     conn.commit()
 
 
+def get_source_by_canonical_url(
+    conn: sqlite3.Connection,
+    ckb_id: str,
+    canonical_url: str,
+) -> Optional[dict]:
+    """Return source row dict for (ckb_id, canonical_url), or None if not found.
+
+    Always includes: source_id, content_hash (may be None), ingest_run_id, status.
+    """
+    conn.row_factory = sqlite3.Row
+    cursor = conn.execute(
+        "SELECT * FROM source WHERE ckb_id=? AND canonical_url=? LIMIT 1",
+        (ckb_id, canonical_url),
+    )
+    row = cursor.fetchone()
+    return dict(row) if row else None
+
+
+def update_source_ingest_run(
+    conn: sqlite3.Connection,
+    source_id: str,
+    ingest_run_id: str,
+) -> None:
+    """Update source.ingest_run_id to the current run.
+
+    Called when re-ingesting an existing source (same canonical_url, new ingest_run).
+    """
+    conn.execute(
+        "UPDATE source SET ingest_run_id=? WHERE source_id=?",
+        (ingest_run_id, source_id),
+    )
+    conn.commit()
+
+
 def get_source(conn: sqlite3.Connection, source_id: str) -> Optional[dict]:
     """Retrieve a source row by ID.
 

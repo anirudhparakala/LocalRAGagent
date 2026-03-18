@@ -23,7 +23,7 @@ class QdrantStore:
     """Qdrant local vector store for chunks.
 
     Per ADR-0004:
-    - D3: CWD-relative path with cache_root parameter
+    - D3: Absolute base_dir parameter (resolved at config load time)
     - D4: Create-if-not-exists, Cosine distance, on_disk_payload=False
     """
 
@@ -31,21 +31,21 @@ class QdrantStore:
         self,
         ckb_id: str,
         config: dict,
-        cache_root: str = "ckb",
+        base_dir: Path,
     ):
         """Initialize QdrantStore.
 
         Args:
             ckb_id: CKB identifier
             config: CKBConfig.runtime dict
-            cache_root: Base directory for storage (default: "ckb")
+            base_dir: Absolute base directory for CKB storage (config.ckb_base_dir)
         """
         self.ckb_id = ckb_id
         self.config = config
-        self.cache_root = cache_root
+        self.base_dir = base_dir
 
         # Qdrant local storage path
-        qdrant_path = Path(cache_root) / ckb_id / "qdrant"
+        qdrant_path = base_dir / ckb_id / "qdrant"
         qdrant_path.mkdir(parents=True, exist_ok=True)
 
         # Initialize Qdrant client in local mode

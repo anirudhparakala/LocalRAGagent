@@ -202,7 +202,11 @@ def generate_answer(
 
                         # Call token callback if provided
                         if token and token_callback:
-                            token_callback(token)
+                            try:
+                                token_callback(token)
+                            except Exception:
+                                logger.warning("token_callback raised; disabling for this turn", exc_info=True)
+                                token_callback = None  # disable for remainder of this generation
 
                         fragments.append(token)
 

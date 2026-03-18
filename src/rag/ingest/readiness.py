@@ -16,7 +16,7 @@ def check_readiness(
     conn: sqlite3.Connection,
     ckb_id: str,
     config: CKBConfig,
-    cache_root: str = "ckb",
+    base_dir: Path,
 ) -> bool:
     """Check if a CKB is ready for querying.
 
@@ -33,7 +33,7 @@ def check_readiness(
         conn: SQLite connection
         ckb_id: CKB identifier
         config: CKB configuration object
-        cache_root: Base directory for storage (default: "ckb")
+        base_dir: Absolute base directory for CKB storage (config.ckb_base_dir)
 
     Returns:
         True if all five checks pass, False otherwise (non-raising).
@@ -69,7 +69,7 @@ def check_readiness(
             all_passed = False
 
         # Check 3: Qdrant artifacts directory exists
-        qdrant_path = Path(cache_root, ckb_id, "qdrant")
+        qdrant_path = base_dir / ckb_id / "qdrant"
         if not qdrant_path.exists():
             logger.info(
                 "Readiness check FAILED [qdrant_artifacts]: %s does not exist",
@@ -78,7 +78,7 @@ def check_readiness(
             all_passed = False
 
         # Check 4: BM25 index binary exists
-        bm25_path = Path(cache_root, ckb_id, "indexes", "bm25", "bm25_index.bin")
+        bm25_path = base_dir / ckb_id / "indexes" / "bm25" / "bm25_index.bin"
         if not bm25_path.exists():
             logger.info(
                 "Readiness check FAILED [bm25_artifacts]: %s does not exist",
@@ -87,7 +87,7 @@ def check_readiness(
             all_passed = False
 
         # Check 5: Manifest file written
-        manifest_dir = Path(cache_root, ckb_id, "manifest")
+        manifest_dir = base_dir / ckb_id / "manifest"
         if not any(manifest_dir.glob("manifest_*.json")):
             logger.info(
                 "Readiness check FAILED [manifest]: no manifest_*.json in %s",

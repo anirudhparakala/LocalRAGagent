@@ -14,7 +14,7 @@ from ..config import CKBConfig
 from ..db.connection import get_db
 from ..db.schema import create_all_tables
 from ..db.ops_ingest_run import upsert_ckb, update_ckb_status, insert_ingest_run, update_ingest_run
-from ..db.ops_source import insert_source
+from ..db.ops_source import insert_source, get_source_by_canonical_url, update_source_ingest_run
 from ..models.ids import generate_ingest_run_id
 from ..index.qdrant_store import QdrantStore
 from ..index.bm25_store import BM25Store
@@ -22,6 +22,7 @@ from .canonicalize import canonicalize_url, extract_domain
 from .pipeline import process_source, SourceResult
 from .fetcher import check_playwright_available
 from .parse_pdf import check_grobid_available
+from .edge_extractors.lexnlp_extractor import check_lexnlp_available
 from .manifest import write_manifest
 from .report import generate_ingest_report
 from .readiness import check_readiness
@@ -51,6 +52,7 @@ class IngestResult:
     sources_failed: int
     total_chunks: int
     total_time_ms: int
+    sources_skipped: int = 0
 
 
 def run_ingest(
@@ -89,7 +91,7 @@ def run_ingest(
         ckb_name = ckb_id
 
     # Create database path and connection
-    db_path = Path("ckb") / ckb_id / "data.db"
+    db_path = config.ckb_base_dir / ckb_id / "data.db"
     conn = get_db(db_path)
 
     try:
@@ -109,6 +111,10 @@ def run_ingest(
         grobid_available = check_grobid_available(config)
         logger.info("GROBID available: %s", grobid_available)
 
+        # Check LexNLP availability once (for legal citation edge extraction)
+        lexnlp_available = check_lexnlp_available()
+        logger.info("LexNLP available: %s", lexnlp_available)
+
         # Step 1: Upsert CKB with building status
         upsert_ckb(conn, ckb_id, ckb_name, build_status="building")
 
@@ -117,7 +123,7 @@ def run_ingest(
 
         # Step 3: Ensure Qdrant collection (once per run)
         try:
-            qdrant_store = QdrantStore(ckb_id, config.runtime)
+            qdrant_store = QdrantStore(ckb_id, config.runtime, base_dir=config.ckb_base_dir)
             qdrant_store.ensure_collection()
         except Exception as e:
             logger.error("Failed to initialize Qdrant collection: %s", e)
@@ -157,16 +163,25 @@ def run_ingest(
                         time.sleep(sleep_s)
                 domain_last_fetched[domain] = time.time()
 
-                # Insert source row
-                source_id = insert_source(
-                    conn,
-                    ckb_id=ckb_id,
-                    ingest_run_id=ingest_run_id,
-                    url_original=url,
-                    canonical_url=canonical_url,
-                    domain=domain,
-                    status="pending"
-                )
+                # Lookup-before-insert: re-use existing source if URL already ingested
+                existing_source = get_source_by_canonical_url(conn, ckb_id, canonical_url)
+
+                if existing_source is None:
+                    source_id = insert_source(
+                        conn,
+                        ckb_id=ckb_id,
+                        ingest_run_id=ingest_run_id,
+                        url_original=url,
+                        canonical_url=canonical_url,
+                        domain=domain,
+                        status="pending"
+                    )
+                    existing_content_hash = None
+                else:
+                    source_id = existing_source["source_id"]
+                    existing_content_hash = existing_source.get("content_hash")
+                    update_source_ingest_run(conn, source_id, ingest_run_id)
+                    logger.info("Re-ingesting existing source %s (%s)", source_id, canonical_url)
 
                 logger.info("Processing source %s: %s", source_id, url)
 
@@ -180,7 +195,9 @@ def run_ingest(
                     config=config,
                     qdrant_store=qdrant_store,
                     playwright_available=playwright_available,
-                    grobid_available=grobid_available
+                    grobid_available=grobid_available,
+                    lexnlp_available=lexnlp_available,
+                    existing_content_hash=existing_content_hash,
                 )
 
                 source_results.append(result)
@@ -203,7 +220,7 @@ def run_ingest(
         bm25_start = time.time()
         try:
             logger.info("Building BM25 index for CKB %s", ckb_id)
-            bm25_store = BM25Store(ckb_id, config.runtime)
+            bm25_store = BM25Store(ckb_id, config.runtime, base_dir=config.ckb_base_dir)
             bm25_store.build(conn)
             bm25_store.persist()
             logger.info("BM25 index built and persisted")
@@ -215,6 +232,7 @@ def run_ingest(
         sources_ok = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "OK")
         sources_degraded = sum(1 for r in source_results if r.status != "failed" and r.quality_tier == "DEGRADED")
         sources_failed = sum(1 for r in source_results if r.status == "failed")
+        sources_skipped = sum(1 for r in source_results if r.status == "skipped")
         total_chunks = sum(r.chunk_count for r in source_results)
 
         # Compute total_time_ms once (ingest + BM25; manifest/report writing excluded)
@@ -226,6 +244,7 @@ def run_ingest(
             "ok_count": sources_ok,
             "degraded_count": sources_degraded,
             "failed_count": sources_failed,
+            "skipped_count": sources_skipped,
             "duplicate_count": 0,
             "total_time_ms": total_time_ms,
             "bm25_time_ms": bm25_time_ms,
@@ -248,6 +267,7 @@ def run_ingest(
             "sources_ok": sources_ok,
             "sources_degraded": sources_degraded,
             "sources_failed": sources_failed,
+            "sources_skipped": sources_skipped,
             "total_chunks": total_chunks,
             "total_time_ms": total_time_ms,
             "bm25_time_ms": bm25_time_ms,
@@ -255,7 +275,7 @@ def run_ingest(
         update_ingest_run(conn, ingest_run_id, status="completed", stats_json=stats_json)
 
         # Step 7: Update CKB status
-        if check_readiness(conn, ckb_id, config):
+        if check_readiness(conn, ckb_id, config, base_dir=config.ckb_base_dir):
             update_ckb_status(conn, ckb_id, "ready")
             final_status = "completed"
         else:
@@ -278,7 +298,8 @@ def run_ingest(
             sources_degraded=sources_degraded,
             sources_failed=sources_failed,
             total_chunks=total_chunks,
-            total_time_ms=total_time_ms
+            total_time_ms=total_time_ms,
+            sources_skipped=sources_skipped,
         )
 
     finally:

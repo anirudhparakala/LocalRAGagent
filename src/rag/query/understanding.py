@@ -272,22 +272,47 @@ def understand_query(raw_text: str, session: SessionState) -> QueryUnderstanding
     # --- Step 1: Injection detection ---
     injection: InjectionResult = detect_injection(raw_text)
 
-    # --- Step 2: Coreference / ellipsis detection ---
-    coref = _detect_coref_token(raw_text)
-    needs_resolution = coref is not None
+    # --- Steps 2a/2/3: "point k" mapping, coreference, standalone query ---
+    # Step 2a: "point k" / "item k" mapping via last_outline (CP-19)
+    # Run before pronoun/ellipsis check. If resolved, skip coref entirely.
+    _outline = session.last_turn_anchors.last_outline  # Optional[Dict[str, Any]]
+    _point_match = re.search(r"\b(?:point|item)\s+(\d+)\b", raw_text, re.IGNORECASE)
+    _point_k_resolved = False
 
-    # --- Step 3: Standalone query ---
-    if needs_resolution and session.topic_stack:
-        token, is_pronoun = coref
-        topic_phrase = session.topic_stack[-1].topic_phrase
-        standalone_query = _build_standalone_query(raw_text, token, is_pronoun, topic_phrase)
-        resolution_method = "probe"
-    elif needs_resolution:
-        standalone_query = raw_text
-        resolution_method = "clarify"
-    else:
-        standalone_query = raw_text
-        resolution_method = "direct"
+    if _point_match and _outline is not None:
+        _k = int(_point_match.group(1))  # 1-based from user
+        _units = _outline.get("units", [])
+        if 1 <= _k <= len(_units):
+            _snippet = _units[_k - 1].get("text_snippet", "")
+            standalone_query = re.sub(
+                r"\b(?:point|item)\s+\d+\b",
+                _snippet,
+                raw_text,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            resolution_method = "probe"
+            needs_resolution = True
+            _point_k_resolved = True
+        # else: k out of range — fall through to coref logic
+
+    if not _point_k_resolved:
+        # Step 2: coref / ellipsis detection
+        coref = _detect_coref_token(raw_text)
+        if coref is not None and session.topic_stack:
+            token, is_pronoun = coref
+            topic_phrase = session.topic_stack[-1].topic_phrase
+            standalone_query = _build_standalone_query(raw_text, token, is_pronoun, topic_phrase)
+            resolution_method = "probe"
+            needs_resolution = True
+        elif coref is not None:
+            standalone_query = raw_text
+            resolution_method = "clarify"
+            needs_resolution = True
+        else:
+            standalone_query = raw_text
+            resolution_method = "direct"
+            needs_resolution = False
 
     # --- Step 4: Intent classification ---
     intent_label = _classify_intent(standalone_query)

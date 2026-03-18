@@ -3095,20 +3095,183 @@ pytest tests/test_cp18_integrate.py -v
 **Goal**: Implement Step 9: persist session state, turn traces, enable multi-turn follow-up resolution.
 
 **Files / modules touched**:
-- `src/rag/query/session.py` — extend with `update_session(session, turn_result)`: push topic_stack, update entity_registry, store last_cited_chunk_ids/doc_ids, store last_outline
-- `src/rag/query/trace.py` — `persist_turn_trace(session_id, turn_number, turn_result)`; write to `turn_trace` SQLite table per spec schema
-- `src/rag/db/ops_session.py` — session + turn_trace CRUD; session_timeout cleanup; trace_retention_days pruning
-- Update `src/rag/query/understanding.py` — use SessionState for coreference resolution ("point 3" mapping via outline, pronoun resolution via topic_stack, alias expansion via entity_registry)
-- Update `src/rag/query/planner.py` — populate boost_doc_ids from session.last_cited_doc_ids for follow-up turns
+- `src/rag/query/session.py` — add `update_session(session: SessionState, turn_result: TurnResult, raw_text: str) -> None` (mutates in place): push topic_stack, update entity_registry, update last_turn_anchors, increment turn_count, update last_updated_at
+- `src/rag/query/trace.py` — new file; `persist_turn_trace(conn: sqlite3.Connection, session_id: str, turn_number: int, raw_text: str, turn_result: TurnResult) -> str` (returns trace_id); write to `turn_trace` SQLite table per DDL schema
+- `src/rag/db/ops_session.py` — new file; session + turn_trace CRUD + cleanup (see function signatures below)
+- Update `src/rag/query/understanding.py` — add "point k" mapping via `session.last_turn_anchors.last_outline` (see spec below); pronoun/ellipsis and alias expansion already implemented in CP-16
+- Update `src/rag/query/pipeline.py` — wire Step 9: call `update_session` + `persist_turn_trace` after Step 8 inside `answer_query()`; add `raw_text` to the existing first parameter (already present) and `conn` is already a parameter; no return-type change (TurnResult unchanged, session mutation is the side-effect)
+- `src/rag/query/planner.py` — no change needed (boost_doc_ids already wired in CP-16)
 
-**Interfaces impacted**: `update_session()`, `persist_turn_trace()`, session DB ops, enhanced `understand_query()` with session context.
+---
 
-**Acceptance check**: `pytest tests/test_cp19.py` — simulates 3-turn conversation:
-1. Turn 1: "What is X?" → answer with citations, session updated
-2. Turn 2: "Tell me more about point 2" → outline mapping resolves, boost_doc_ids populated, warm-start triggers
-3. Turn 3: "How does it compare to Y?" → intent=comparison, entity_registry has both X and Y
+### Function signatures
 
-Asserts: session.topic_stack has 3 entries, entity_registry populated, turn_trace rows exist for all 3 turns, last_cited_doc_ids carried forward.
+#### `session.update_session`
+
+```python
+def update_session(session: SessionState, turn_result: TurnResult, raw_text: str) -> None:
+```
+
+Behaviour (all mutations are in place on `session`):
+
+1. **topic_stack** — derive `topic_phrase = turn_result.qur.standalone_query`; `entity_mentions = [e.canonical for e in turn_result.qur.entities]`; create `TopicEntry(turn_number=session.turn_count + 1, topic_phrase=topic_phrase, entity_mentions=entity_mentions)`; append to `session.topic_stack`; if `len(session.topic_stack) > max_topic_stack` (5 per rag_config), pop index 0 (oldest).
+2. **entity_registry** — for each `EntityMatch` in `turn_result.qur.entities`: if `canonical` already in registry (case-insensitive match on `entry.canonical`), update `last_seen_turn = session.turn_count + 1` and extend `aliases` with any new spans not already present (append `em.span` if it is not already in `entry.aliases`); else if `len(session.entity_registry) < 200`, append new `EntityEntry(canonical=em.canonical, aliases=[], first_seen_turn=session.turn_count+1, last_seen_turn=session.turn_count+1)` — **the first-occurrence span is intentionally not added to aliases** (aliases only accumulates cross-turn alternative forms); else skip (eviction policy: skip new entries when at limit — no data loss).
+3. **last_turn_anchors.last_cited_chunk_ids** — `[e.chunk_id for e in turn_result.bundle.citation_index]` (citation_index is already unique per chunk_id).
+4. **last_turn_anchors.last_cited_doc_ids** — `list(dict.fromkeys(e.doc_id for e in turn_result.bundle.citation_index))` (insertion-order dedup).
+5. **last_turn_anchors.last_outline** — `turn_result.answer.outline_map` serialized as a plain dict via `dataclasses.asdict()` (stored as `Optional[Dict[str, Any]]` per existing `LastTurnAnchors` schema).
+6. **turn_count** — `session.turn_count += 1` (done last, after all reads of `session.turn_count + 1` above).
+7. **last_updated_at** — `session.last_updated_at = datetime.utcnow().isoformat()`.
+
+#### `trace.persist_turn_trace`
+
+```python
+def persist_turn_trace(
+    conn: sqlite3.Connection,
+    session_id: str,
+    turn_number: int,
+    raw_text: str,
+    turn_result: TurnResult,
+) -> str:
+    """Insert a turn_trace row. Returns the generated trace_id (uuid4)."""
+```
+
+Column mapping from `turn_result`:
+
+| Column | Source |
+|--------|--------|
+| `trace_id` | `str(uuid.uuid4())` |
+| `session_id` | parameter |
+| `turn_number` | parameter |
+| `created_at` | `datetime.utcnow().isoformat()` |
+| `raw_query` | `raw_text` parameter |
+| `standalone_query` | `turn_result.qur.standalone_query` |
+| `intent_label` | `turn_result.qur.intent_label` |
+| `plan_json` | `json.dumps(dataclasses.asdict(turn_result.plan))` |
+| `candidates_top_m_json` | top-20 candidates by `rrf_score` descending from `turn_result.candidates.candidates`; stored as `json.dumps([{"chunk_id": c.chunk_id, "rrf_score": c.rrf_score} for c in top20])` |
+| `reranked_top_k_json` | `json.dumps([{"chunk_id": e.chunk_id, "rerank_score": e.rerank_score, "rerank_rank": e.rerank_rank} for e in turn_result.evidence.evidence])` |
+| `context_included_ids_json` | `json.dumps([e.chunk_id for e in turn_result.bundle.citation_index])` |
+| `context_dropped_ids_json` | `json.dumps(turn_result.bundle.trace.dropped_chunk_ids)` |
+| `final_answer_text` | `turn_result.verified.final_text` |
+| `citations_used_json` | `json.dumps([{"citation_id": e.citation_id, "chunk_id": e.chunk_id, "doc_id": e.doc_id} for e in turn_result.bundle.citation_index])` |
+| `verification_status` | `turn_result.verified.status` |
+| `verification_issues_json` | `json.dumps([dataclasses.asdict(i) for i in turn_result.verified.issues])` |
+| `timings_json` | `json.dumps(turn_result.step_timings_ms)` |
+
+Uses `ops_session.save_turn_trace(conn, ...)` to execute the INSERT.
+
+#### `ops_session.py` — required functions
+
+```python
+def save_session(conn: sqlite3.Connection, session: SessionState) -> None:
+    """Upsert session row (INSERT OR REPLACE). Serializes full SessionState to state_json."""
+
+def load_session(conn: sqlite3.Connection, session_id: str) -> Optional[dict]:
+    """Load session row as raw dict (state_json unparsed). Returns None if not found."""
+
+def save_turn_trace(conn: sqlite3.Connection, row: dict) -> None:
+    """INSERT into turn_trace. row keys match all 17 DDL columns exactly."""
+
+def prune_old_traces(conn: sqlite3.Connection, retention_days: int) -> int:
+    """DELETE turn_trace rows where created_at < (now - retention_days). Returns deleted count."""
+
+def cleanup_expired_sessions(conn: sqlite3.Connection, timeout_minutes: int) -> int:
+    """DELETE session rows where updated_at < (now - timeout_minutes). Returns deleted count."""
+```
+
+`save_session` serializes `SessionState` as `json.dumps(dataclasses.asdict(session))` into `state_json`. Columns: `session_id`, `created_at=session.created_at`, `updated_at=session.last_updated_at`, `selected_ckb_ids_json=json.dumps(session.ckb_ids)`, `answer_mode=session.answer_mode`, `state_json`.
+
+---
+
+### "Point k" mapping spec (update to `understanding.py`)
+
+Extends `_detect_coref_token` / standalone query resolution with a new detection pass **run before** the existing pronoun/ellipsis check.
+
+**Detection regex**: `r'\bpoint\s+(\d+)\b'` (case-insensitive). Also match `r'\bitem\s+(\d+)\b'` for robustness.
+
+**Resolution logic** (add as step 2a inside `understand_query`, before existing coref step):
+
+```python
+# Step 2a: "point k" mapping via last_outline
+outline = session.last_turn_anchors.last_outline  # Optional[Dict[str, Any]]
+point_match = re.search(r'\b(?:point|item)\s+(\d+)\b', raw_text, re.IGNORECASE)
+if point_match and outline is not None:
+    k = int(point_match.group(1))  # 1-based from user
+    units = outline.get("units", [])
+    if 1 <= k <= len(units):
+        snippet = units[k - 1].get("text_snippet", "")  # outline stored as dict via asdict()
+        standalone_query = re.sub(
+            r'\b(?:point|item)\s+\d+\b', snippet, raw_text, count=1, flags=re.IGNORECASE
+        )
+        resolution_method = "probe"
+        needs_resolution = True
+        # Skip the existing pronoun/ellipsis check for this turn
+    else:
+        # k out of range — treat as no match, fall through to existing coref logic
+        pass
+elif point_match and outline is None:
+    # Outline not available (first turn or prior turn had no outline) — fall through to "clarify"
+    pass
+```
+
+If "point k" resolves successfully, skip the pronoun/ellipsis detection step. If it does not resolve (out of range or no outline), the existing pronoun/ellipsis logic runs as before.
+
+---
+
+### `pipeline.py` wiring (Step 9)
+
+Add to `answer_query()` after the Step 8 block and before `return TurnResult(...)`:
+
+```python
+# Step 9 — Session update + turn trace
+try:
+    update_session(session, turn_result, raw_text)       # mutates session in place
+    save_session(conn, session)                          # persist updated session to SQLite
+    persist_turn_trace(conn, session.session_id, session.turn_count, raw_text, turn_result)
+except Exception:
+    log.warning("Step 9 persistence failed; returning TurnResult anyway", exc_info=True)
+```
+
+Build `turn_result` first (the `return TurnResult(...)` value), then execute the Step 9 block above, then `return turn_result`. `raw_text` and `conn` are already parameters of `answer_query`. No signature change needed. `update_session`, `save_session`, and `persist_turn_trace` must be imported at the top of `pipeline.py` (from `..db.ops_session` and `.trace` respectively).
+
+Step 9 failures (DB write errors) must NOT crash the pipeline — the entire Step 9 block is wrapped in a single `try/except Exception`; `turn_result` is returned regardless.
+
+---
+
+**Acceptance check**: `pytest tests/test_cp19.py` — **fully offline** (no Ollama, no Qdrant required). Uses a synthetic `TurnResult` built from hardcoded dataclass instances (no mocking framework needed). Simulates a 3-turn conversation using an in-memory SQLite DB and a tmp-dir `SessionState`:
+
+1. **Turn 1** — build synthetic `TurnResult` with `qur.entities=[EntityMatch("alpha", ...)]`, `bundle.citation_index=[CitationEntry("D1.C1", "chk_001", "doc_001")]`, `answer.outline_map` with 3 units (unit 0: "Alpha is a framework", unit 1: "It has two components", unit 2: "The second component handles routing"), `verified.status="pass"`. Call `update_session(session, tr1, "What is Alpha?")`. Call `save_session(conn, session)`. Call `persist_turn_trace(conn, session.session_id, session.turn_count, "What is Alpha?", tr1)`.
+2. **Turn 2** — call `understand_query("Tell me more about point 2", session)`. Assert `standalone_query` contains "It has two components" (the text_snippet of unit index 1). Assert `resolution_method == "probe"`. Assert `qur.boost_doc_ids == ["doc_001"]` (carried from last_cited_doc_ids). Build second synthetic `TurnResult` with `qur.entities=[EntityMatch("beta", ...)]`. Call `update_session(session, tr2, "Tell me more about point 2")`. Call `save_session(conn, session)`. Call `persist_turn_trace(conn, session.session_id, session.turn_count, "Tell me more about point 2", tr2)`.
+3. **Turn 3** — call `understand_query("How does Alpha compare to Beta?", session)`. Assert `intent_label == "comparison"`. Assert entity_registry has entries for both "alpha" and "beta". Build third synthetic `TurnResult` with `bundle.citation_index=[CitationEntry("D3.C1", "chk_003", "doc_003")]`. Call `update_session(session, tr3, "How does Alpha compare to Beta?")`. Call `save_session(conn, session)`. Call `persist_turn_trace(conn, session.session_id, session.turn_count, "How does Alpha compare to Beta?", tr3)`.
+
+**Implementation note — "point k" control flow in `understand_query`**: The two pre-assignment lines that currently open step 2 in the existing code (`coref = _detect_coref_token(raw_text)` and `needs_resolution = coref is not None`) must be **removed**. Replace the entire step-2/step-3 block with a single `if`/`elif`/`else` structure that manages both `coref` detection and `needs_resolution` assignment internally, so that `_detect_coref_token` is not called at all when "point k" resolves. Pseudocode:
+```python
+if point_k resolved successfully:
+    standalone_query = snippet-substituted text
+    resolution_method = "probe"
+    needs_resolution = True
+elif _detect_coref_token(raw_text) matched:
+    # existing pronoun/ellipsis logic (coref detection and topic substitution)
+    needs_resolution = True
+else:
+    standalone_query = raw_text
+    resolution_method = "direct"
+    needs_resolution = False
+```
+
+**Implementation note — `AnswerUnit.entities`**: the `entities` field of `AnswerUnit` (marked "deferred to CP-19" in `schemas.py`) is NOT populated in this checkpoint. Entity registry updates use `turn_result.qur.entities` (from Step 2), not `AnswerUnit.entities`. The `schemas.py` comment is misleading; leave the field as `entities: List[str]` with empty list — no change to `schemas.py` required.
+
+**Asserts (all offline)**:
+- `session.topic_stack` has 3 entries with correct `turn_number` (1, 2, 3) and `topic_phrase`
+- `session.entity_registry` has at least 2 entries ("alpha", "beta")
+- `session.turn_count == 3`
+- `session.last_turn_anchors.last_cited_doc_ids == ["doc_003"]` (from turn 3 citation_index)
+- SQLite `turn_trace` table has exactly 3 rows for `session_id`; all 17 columns non-null for row 1; `raw_query="What is Alpha?"` for row 1; `timings_json` is valid JSON
+- `save_session` + `load_session` round-trip: load returns dict with `session_id` matching
+- `prune_old_traces(conn, retention_days=0)` deletes all 3 rows (created today, 0-day retention = delete all)
+- Topic stack LIFO eviction: if 6 turns are simulated, `len(session.topic_stack) == 5`
+- Entity registry skip-at-limit: if registry pre-filled to 200 entries, a new entity from turn_result is not added
+- "Point k" out-of-range: `understand_query("Tell me about point 99", session)` → `resolution_method != "probe"` (falls through to clarify)
+- "Point k" with no outline: fresh session (last_outline=None) → falls through to clarify
 
 **Commands**:
 ```
@@ -3119,18 +3282,492 @@ pytest tests/test_cp19.py -v
 
 ## CP-20 — Content versioning + add-later ingest + LexNLP/GROBID edge extractors
 
-**Goal**: Handle re-ingest (same URL, changed content) per §4.3, add-later ingest (§5.1), optional service edge extractors.
+**Goal**: Handle re-ingest (same URL, changed content) per §4.3, add-later ingest (§5.1), optional service edge extractors (§17.2).
 
 **Files / modules touched**:
-- `src/rag/ingest/versioning.py` — `handle_reingest(source_id, new_content_hash, config)`: detect change via content_hash, create new doc version, deactivate old doc/chunks/edges, update Qdrant (delete old points or filter active=true)
-- `src/rag/ingest/orchestrator.py` — add-later: new ingest_run processes only new/changed sources within existing CKB
-- `src/rag/ingest/edge_extractors/grobid_extractor.py` — GROBID citation edges (optional, graceful skip)
-- `src/rag/ingest/edge_extractors/lexnlp_extractor.py` — LexNLP legal citation edges (optional, graceful skip)
-- Update `src/rag/ingest/graph_builder.py` — integrate optional extractors; edge dedup rule (§17.2)
+- `src/rag/db/ops_source.py` — add `get_source_by_canonical_url()`, `update_source_ingest_run()`
+- `src/rag/db/ops_chunk.py` — add `deactivate_chunks_by_doc()`
+- `src/rag/db/ops_edge.py` — add `deactivate_edges_by_chunks()`
+- `src/rag/ingest/versioning.py` — `handle_reingest()`: deactivate old doc/chunks/edges, delete Qdrant points, return new version number
+- `src/rag/ingest/pipeline.py` — add `existing_content_hash` + `lexnlp_available` params; skip-if-unchanged + call `handle_reingest` on change; use `doc_version` var instead of hardcoded 1
+- `src/rag/ingest/orchestrator.py` — lookup-before-insert; `update_source_ingest_run` for re-ingested sources; `lexnlp_available` check; `sources_skipped` counter in `IngestResult`
+- `src/rag/ingest/edge_extractors/grobid_extractor.py` — new: `extract_grobid_edges()`
+- `src/rag/ingest/edge_extractors/lexnlp_extractor.py` — new: `check_lexnlp_available()`, `extract_lexnlp_edges()`
+- `src/rag/ingest/graph_builder.py` — add `grobid_available` + `lexnlp_available` params; call optional extractors when available
 
-**Interfaces impacted**: `handle_reingest()`, GROBID/LexNLP edge extractors, add-later ingest flow.
+**Interfaces impacted**: `handle_reingest()`, `process_source()`, `run_ingest()`, `IngestResult`, `build_graph()`, GROBID/LexNLP extractors, four new DB ops.
 
-**Acceptance check**: `pytest tests/test_cp20.py` — (a) ingest URL, change fixture content, re-ingest → new doc version created, old doc.active=false, old chunks inactive, Qdrant points updated; (b) add 2 new URLs to existing CKB → only new sources processed, existing data untouched; (c) GROBID extractor mock → cites edges created with provenance="grobid"; (d) LexNLP unavailable → graceful skip logged.
+---
+
+### New DB operations
+
+#### `ops_source.py`
+
+```python
+def get_source_by_canonical_url(
+    conn: sqlite3.Connection,
+    ckb_id: str,
+    canonical_url: str,
+) -> Optional[dict]:
+    """Return source row dict for (ckb_id, canonical_url), or None if not found.
+
+    Returned dict is keyed by column names. Always includes: source_id,
+    content_hash (may be None if prior fetch failed), ingest_run_id, status.
+    Uses parameterized query: SELECT * FROM source WHERE ckb_id=? AND canonical_url=? LIMIT 1
+    """
+
+def update_source_ingest_run(
+    conn: sqlite3.Connection,
+    source_id: str,
+    ingest_run_id: str,
+) -> None:
+    """Update source.ingest_run_id to the current run. Called when re-ingesting
+    an existing source (same canonical_url, new ingest_run).
+    UPDATE source SET ingest_run_id=? WHERE source_id=?
+    """
+```
+
+#### `ops_chunk.py`
+
+```python
+def deactivate_chunks_by_doc(
+    conn: sqlite3.Connection,
+    doc_id: str,
+) -> List[str]:
+    """Set active=0 for all chunks of doc_id. Returns the list of deactivated
+    chunk_ids (needed by caller to cascade to edges).
+    Two queries:
+      SELECT chunk_id FROM chunk WHERE doc_id=?
+      UPDATE chunk SET active=0 WHERE doc_id=?
+    """
+```
+
+#### `ops_edge.py`
+
+```python
+def deactivate_edges_by_chunks(
+    conn: sqlite3.Connection,
+    chunk_ids: List[str],
+) -> int:
+    """Set active=0 for all edges where from_chunk_id OR to_chunk_id is in chunk_ids.
+    Returns count of deactivated edges.
+    Uses: UPDATE edge SET active=0 WHERE from_chunk_id IN (?,?,...) OR to_chunk_id IN (?,?,...)
+    If chunk_ids is empty, returns 0 immediately (no query).
+    """
+```
+
+---
+
+### `versioning.py` — `handle_reingest()`
+
+```python
+from rag.db.ops_doc import update_doc_status
+from rag.db.ops_chunk import deactivate_chunks_by_doc
+from rag.db.ops_edge import deactivate_edges_by_chunks
+from rag.index.qdrant_store import QdrantStore
+from rag.models.ids import generate_qdrant_point_id
+
+def handle_reingest(
+    conn: sqlite3.Connection,
+    source_id: str,
+    ckb_id: str,
+    qdrant_store: QdrantStore,
+) -> int:
+    """Deactivate current active doc/chunks/edges for source_id; delete their
+    Qdrant points. Returns new doc_version = old_version + 1.
+
+    Called after a content_hash change is confirmed (by pipeline.py). Does NOT
+    create the replacement doc — that is pipeline.py's responsibility.
+
+    Steps:
+      1. SELECT doc_id, version, active FROM doc
+            WHERE source_id=? AND ckb_id=?
+            ORDER BY version DESC LIMIT 1
+
+         Three cases:
+           a) No row found → return 1 (truly first ingest; no prior doc at all)
+           b) Row found, active=0 → the prior ingest failed after inserting a doc row
+              (e.g. OCR-non-viable path). Skip deactivation (already inactive, no
+              active chunks/edges to clean up). Return found_version + 1.
+           c) Row found, active=1 → proceed with full deactivation (steps 2–5).
+              Return found_version + 1.
+
+      2. [case c only] chunk_ids = deactivate_chunks_by_doc(conn, doc_id)
+      3. [case c only] deactivate_edges_by_chunks(conn, chunk_ids)
+      4. [case c only] update_doc_status(conn, doc_id, active=False)
+      5. [case c only] point_ids = [str(generate_qdrant_point_id(cid)) for cid in chunk_ids]
+                       if point_ids: qdrant_store.delete(point_ids)
+      6. return found_version + 1
+
+    Does not raise on empty chunk_ids (prior source may have failed before chunking).
+    """
+```
+
+---
+
+### `pipeline.py` — re-ingest integration
+
+**Signature change** (two new optional params, both default to the first-time-ingest behaviour):
+
+```python
+def process_source(
+    conn,
+    source_id,
+    ckb_id,
+    ingest_run_id,
+    url,
+    config,
+    qdrant_store,
+    playwright_available,
+    grobid_available,
+    lexnlp_available: bool = False,          # NEW — passed from orchestrator
+    existing_content_hash: Optional[str] = None,  # NEW — None = first-time ingest
+) -> SourceResult:
+```
+
+**New logic after Stage 1 fetch** — insert this block **after the entire `if api_fetch_result is not None: ... else: ...` fetch block concludes**, just before `# --- Stage 1.5: Content type detection ---`. Both the API path and the basic fetch path populate `fetch_result` before this point:
+
+```python
+# --- Re-ingest / unchanged-content short-circuit ---
+if existing_content_hash is not None:
+    if fetch_result.content_hash == existing_content_hash:
+        # Content unchanged: skip entirely
+        logger.info("Source %s unchanged (content_hash match), skipping", source_id)
+        update_source_status(conn, source_id, "done")
+        return SourceResult(
+            source_id=source_id,
+            doc_id=None,
+            status="skipped",
+            quality_tier=None,
+            chunk_count=0,
+            error_reason=None,
+            timings={},
+        )
+    else:
+        # Content changed: deactivate old doc/chunks/edges + Qdrant points
+        doc_version = handle_reingest(conn, source_id, ckb_id, qdrant_store)
+else:
+    doc_version = 1
+```
+
+**Import**: `from .versioning import handle_reingest` added to pipeline.py imports.
+
+**`SourceResult.status` valid values** — update the docstring to include `"skipped"`: `status: Terminal status (done, degraded, failed, skipped)`. A `skipped` result has `doc_id=None`, `quality_tier=None`, `chunk_count=0`.
+
+**Source status on re-ingest**: When re-ingesting an existing source, `update_source_ingest_run` updates the FK but does **not** reset `source.status`. The pipeline immediately overwrites it with `"fetching"` at Stage 1 — no explicit reset is needed before calling `process_source`.
+
+**`doc_id` generation** — replace the existing `version=1` literal in **three** places:
+
+```python
+# Place 1: doc_id generation (early in pipeline, before Stage 2 parse block)
+doc_id = generate_doc_id(source_id, version=doc_version)   # was version=1
+
+# Place 2: insert_doc in the OCR-non-viable failure path (active=False row)
+insert_doc(conn=conn, doc_id=doc_id, ..., version=doc_version, active=False, ...)  # was version=1
+
+# Place 3: insert_doc in the happy path (Stage 6, active=True row)
+insert_doc(conn=conn, doc_id=doc_id, ..., version=doc_version, active=True, ...)   # was version=1
+```
+
+All three must use `doc_version` — leaving any one as `version=1` would cause a data integrity
+mismatch (the `doc_id` encodes the version, so the stored `version` field must agree) and, on a
+second re-ingest of a previously-failed source, a PRIMARY KEY collision.
+
+**`build_graph` call** in pipeline.py — add the two new params:
+
+```python
+edges = build_graph(
+    repaired_chunks,
+    config,
+    grobid_available=grobid_available,
+    lexnlp_available=lexnlp_available,
+)
+```
+
+No other changes to pipeline.py.
+
+---
+
+### `orchestrator.py` — lookup-before-insert
+
+**New imports**:
+
+```python
+from ..db.ops_source import get_source_by_canonical_url, update_source_ingest_run
+from .edge_extractors.lexnlp_extractor import check_lexnlp_available
+```
+
+**LexNLP availability check** (alongside existing playwright/grobid checks):
+
+```python
+lexnlp_available = check_lexnlp_available()
+logger.info("LexNLP available: %s", lexnlp_available)
+```
+
+**`IngestResult` dataclass** — add one field with a default of 0:
+
+```python
+@dataclass
+class IngestResult:
+    ...
+    sources_skipped: int = 0    # NEW — unchanged sources that were skipped
+```
+
+**Important**: `sources_skipped` must have a default of `0` so that the existing early-exit `IngestResult(...)` construction in the Qdrant init failure path (before any URLs are processed) does not need modification — it will naturally inherit `sources_skipped=0`.
+
+**Per-URL loop** — replace `insert_source(...)` with lookup-before-insert:
+
+```python
+existing_source = get_source_by_canonical_url(conn, ckb_id, canonical_url)
+
+if existing_source is None:
+    source_id = insert_source(
+        conn, ckb_id=ckb_id, ingest_run_id=ingest_run_id,
+        url_original=url, canonical_url=canonical_url,
+        domain=domain, status="pending"
+    )
+    existing_content_hash = None
+else:
+    source_id = existing_source["source_id"]
+    existing_content_hash = existing_source.get("content_hash")  # None if prior fetch failed
+    update_source_ingest_run(conn, source_id, ingest_run_id)
+    logger.info("Re-ingesting existing source %s (%s)", source_id, canonical_url)
+```
+
+**`process_source` call** — add two new params:
+
+```python
+result = process_source(
+    conn=conn,
+    source_id=source_id,
+    ...,
+    grobid_available=grobid_available,
+    lexnlp_available=lexnlp_available,          # NEW
+    existing_content_hash=existing_content_hash, # NEW
+)
+```
+
+**Stats aggregation** — add after existing `sources_failed` line:
+
+```python
+sources_skipped = sum(1 for r in source_results if r.status == "skipped")
+```
+
+Update `IngestResult(...)` construction, `stats_json`, and `manifest_stats` to include `sources_skipped`. Specifically:
+- In `stats_json`: add `"sources_skipped": sources_skipped`
+- In `manifest_stats`: add `"skipped_count": sources_skipped`
+- In `IngestResult(...)`: pass `sources_skipped=sources_skipped`
+
+**Note on metrics**: Skipped sources do not call `insert_metrics_source` — no timing data exists for a no-op skip. This is correct and intentional.
+
+**Note on counting skipped sources**: The existing `sources_ok` and `sources_degraded` expressions (`status != "failed" and quality_tier == "OK/DEGRADED"`) correctly exclude skipped sources by coincidence — skipped sources have `quality_tier=None`, which matches neither `"OK"` nor `"DEGRADED"`. No change to the counting expressions is required.
+
+---
+
+### `grobid_extractor.py`
+
+```python
+def extract_grobid_edges(
+    doc_chunks: List[ChunkRecord],
+    config: CKBConfig,
+) -> List[EdgeRecord]:
+    """Extract citation edges by submitting assembled chunk text to GROBID
+    processFulltextDocument endpoint and parsing TEI XML response.
+
+    Input: doc_chunks (all chunks of one document, any order).
+    Assembles: text_norm values joined with '\n\n', submitted as plain text.
+
+    ckb_id for all emitted EdgeRecords is taken from doc_chunks[0].ckb_id
+    (caller guarantees doc_chunks is non-empty when grobid_available=True).
+
+    For each <ref type="bibr"> element in TEI XML response:
+      - Determine from_chunk_id by tracking cumulative character offsets in the
+        assembled text (sum of len(chunk.text_norm) + 2 per '\n\n' separator,
+        in chunk_index order). The chunk whose cumulative span contains the
+        citation character offset is the from_chunk. If the offset is not
+        resolvable (e.g. TEI has no offset, or offset exceeds assembled length),
+        fall back to doc_chunks[0].chunk_id (chunk_index=0).
+      - Emit EdgeRecord:
+          edge_id       = generate_edge_id(from_chunk_id, ref_text, "cites", "grobid")
+          from_chunk_id = chunk containing the citation (resolved above)
+          to_chunk_id   = None  (chunk resolution deferred to CP-21)
+          to_external_ref = normalized ref text (e.g. "[12]" or "Smith2020")
+          edge_type     = "cites"
+          provenance    = "grobid"
+          confidence    = 0.9
+          suggested     = False
+          active        = True
+          ckb_id        = doc_chunks[0].ckb_id
+
+    Returns [] on any exception (network error, parse error, timeout). Logs
+    warning but does NOT raise. Timeout uses config.runtime["optional_services"]
+    ["grobid"]["timeout_s"] (default 30).
+
+    GROBID endpoint: config.runtime["optional_services"]["grobid"]["endpoint"]
+      + "/api/processFulltextDocument"
+    HTTP call: POST with multipart form, field name "input", content-type "text/plain":
+      httpx.post(
+          url=endpoint + "/api/processFulltextDocument",
+          files={"input": ("doc.txt", assembled_text.encode("utf-8"), "text/plain")},
+          timeout=timeout_s,
+      )
+    Standard GROBID processFulltextDocument output rarely includes character-level
+    offsets on <ref type="bibr"> elements; implementors should expect the fallback
+    path (doc_chunks[0]) to be taken in most cases — do not over-engineer offset
+    resolution.
+    evidence_json = None; created_at = datetime.now(timezone.utc).isoformat()
+    """
+```
+
+**Note**: availability (`grobid_available: bool`) is checked by the orchestrator before calling `build_graph`; `extract_grobid_edges` is only called when `grobid_available=True`. The function itself does not re-check availability but wraps the HTTP call in try/except.
+
+---
+
+### `lexnlp_extractor.py`
+
+```python
+def check_lexnlp_available() -> bool:
+    """Try importing lexnlp. Return True if available, False otherwise.
+    Logs 'lexnlp_available: false' on ImportError. Called once per ingest run
+    by the orchestrator (same pattern as check_playwright_available).
+    """
+    try:
+        import lexnlp  # noqa: F401
+        return True
+    except ImportError:
+        logger.warning("lexnlp_available: false — LexNLP not installed, skipping legal citation edges")
+        return False
+
+def extract_lexnlp_edges(
+    doc_chunks: List[ChunkRecord],
+    config: CKBConfig,
+) -> List[EdgeRecord]:
+    """Extract legal citation edges using LexNLP.
+
+    For each chunk, calls lexnlp.extract.en.citations.get_citations(chunk.text_norm).
+    Each returned citation becomes:
+      EdgeRecord(
+          edge_id       = generate_edge_id(chunk_id, citation_text, "references", "lexnlp")
+          from_chunk_id = chunk.chunk_id
+          to_chunk_id   = None  (chunk resolution deferred to CP-21)
+          to_external_ref = normalized citation string (strip excess whitespace)
+          edge_type     = "references"
+          provenance    = "lexnlp"
+          confidence    = 0.9
+          suggested     = False
+          active        = True
+          ckb_id        = doc_chunks[0].ckb_id
+          evidence_json = None
+          created_at    = datetime.now(timezone.utc).isoformat()
+      )
+
+    Returns [] on ImportError or any exception; does NOT raise.
+    If doc_chunks is empty, returns [] immediately.
+    """
+```
+
+---
+
+### `graph_builder.py` — integrate optional extractors
+
+**Signature change**:
+
+```python
+def build_graph(
+    doc_chunks: List[ChunkRecord],
+    config,
+    grobid_available: bool = False,
+    lexnlp_available: bool = False,
+) -> List[EdgeRecord]:
+```
+
+**Addition at end of the existing extractor-call block** (after `extract_spacy_edges` and `extract_pattern_edges`):
+
+```python
+if grobid_available:
+    from rag.ingest.edge_extractors.grobid_extractor import extract_grobid_edges
+    all_edges.extend(extract_grobid_edges(doc_chunks, config))
+
+if lexnlp_available:
+    from rag.ingest.edge_extractors.lexnlp_extractor import extract_lexnlp_edges
+    all_edges.extend(extract_lexnlp_edges(doc_chunks, config))
+```
+
+Imports are lazy (inside the `if` block) to avoid hard dependency errors when the optional libraries are absent.
+
+**Edge dedup**: unchanged. In-memory dedup by `edge_id` at end of `build_graph` already handles same-document duplicates. `bulk_insert_edges` already handles the `UNIQUE (from_chunk_id, to_chunk_id, edge_type)` constraint via `_pick_winner` (higher confidence wins; structure provenance wins on tie). GROBID/LexNLP edges participate in the same dedup path without any extra logic.
+
+---
+
+### Deferred items (explicitly out of scope)
+
+- **`to_chunk_id` resolution** for external-reference edges (currently `None` from CP-12, CP-20 GROBID/LexNLP) — deferred to CP-21.
+- **Model-swap collection versioning** (Qdrant collection `v1` → `v2` on embedding model change) — deferred to CP-21.
+
+---
+
+### Test structure (`tests/test_cp20.py`)
+
+**Mocking strategy**: All four tests mock `basic_fetch`, `embed_chunks`, `QdrantStore.upsert`, and `QdrantStore.delete` so no Ollama or Qdrant server is needed. Use `unittest.mock.patch`.
+
+**Fixture helper**:
+
+```python
+import hashlib
+from src.rag.models.fetch import FetchResult
+
+def _make_fetch_result(html: str, url: str = "http://example.com/page") -> FetchResult:
+    b = html.encode()
+    return FetchResult(
+        status_code=200, content_bytes=b, headers={"content-type": "text/html"},
+        url_final=url,
+        content_hash=hashlib.sha256(b).hexdigest(),
+        etag=None, last_modified=None,
+    )
+```
+
+**Test (a) — re-ingest with content change**:
+
+1. Patch `basic_fetch` → returns `_make_fetch_result("<html>v1</html>")`. Patch `embed_chunks` → `[(chunk, [0.0]*1024)]` for each chunk. Patch `QdrantStore.upsert` and `QdrantStore.delete` as no-ops.
+2. `run_ingest(ckb_id, [URL], config)` (first run).
+3. Assert: `doc` table has 1 row, `active=1`, `version=1`. `chunk` table has ≥1 row, all `active=1`.
+4. Patch `basic_fetch` → returns `_make_fetch_result("<html>v2 different content</html>")` (different bytes → different `content_hash`).
+5. `run_ingest(ckb_id, [URL], config)` (second run, same URL).
+6. Assert: old doc `active=0`. New doc `active=1`, `version=2`. Old chunks `active=0`. New chunks `active=1`. `QdrantStore.delete` was called with a non-empty list of point IDs. `SourceResult.status != "skipped"`.
+
+**Test (b) — unchanged content is skipped**:
+
+1. Run ingest with URL_A (v1 content). Assert: 1 doc, chunks active.
+2. Run ingest again with URL_A (same bytes → same `content_hash`).
+3. Assert: still only 1 doc row, all original chunks still active, `SourceResult.status == "skipped"`, `QdrantStore.delete` NOT called, `IngestResult.sources_skipped == 1`.
+
+**Test (c) — add-later ingest (new URLs)**:
+
+1. Run ingest with [URL_A].
+2. Run ingest with [URL_A (unchanged), URL_B (new)].
+3. Assert: URL_A result `status == "skipped"`, URL_B result `status` not "skipped", `doc` table has 1 row for URL_A (no duplicate), `doc` table has 1 row for URL_B, `IngestResult.sources_skipped == 1`.
+
+**Test (d) — GROBID extractor produces cites edges**:
+
+1. Build 2 minimal `ChunkRecord`s, second has `text_norm` containing `"as shown in [1]"`.
+2. Patch `httpx.post` at the module path `src.rag.ingest.edge_extractors.grobid_extractor.httpx.post` → returns a mock response object with `.raise_for_status()` as a no-op and `.text` returning the TEI XML string:
+   `<TEI><text><body><p>as shown in <ref type="bibr">[1]</ref></p></body></text></TEI>`
+3. Call `extract_grobid_edges(chunks, config)` directly.
+4. Assert: returns ≥1 `EdgeRecord` with `edge_type="cites"`, `provenance="grobid"`, `to_external_ref="[1]"`, `to_chunk_id=None`.
+
+**Test (e) — LexNLP unavailable: graceful skip**:
+
+1. Call `check_lexnlp_available()` in an environment where lexnlp is not installed. Assert returns `False` (no exception).
+2. Call `build_graph(doc_chunks, config, grobid_available=False, lexnlp_available=False)`. Assert returns without exception; no edges with `provenance="lexnlp"` in result.
+
+---
+
+**Acceptance check**: `pytest tests/test_cp20.py -v` — all five tests pass:
+(a) re-ingest with change: version 2 created, version 1 deactivated, Qdrant.delete called
+(b) re-ingest unchanged: status="skipped", no new doc, Qdrant.delete not called
+(c) add-later: new URL processed, existing unchanged URL skipped, no duplicate source rows
+(d) GROBID mock: EdgeRecord(s) with provenance="grobid"
+(e) LexNLP absent: graceful skip, no exception
 
 **Commands**:
 ```
