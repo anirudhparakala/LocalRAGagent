@@ -13,27 +13,36 @@ def upsert_ckb(
     conn: sqlite3.Connection,
     ckb_id: str,
     name: str,
-    build_status: str = "building",
     config_version: str = "phase1_v1"
 ) -> None:
     """Insert or update CKB row.
+
+    Idempotent — safe to call multiple times on the same ckb_id;
+    does not reset a ready CKB.
+
+    New rows are inserted with build_status='building'.
+    Existing rows: 'pending'/'building' → 'building'; 'ready'/'failed' → preserved.
 
     Args:
         conn: SQLite connection
         ckb_id: CKB identifier
         name: Human-readable CKB name
-        build_status: Status (building, ready, failed)
         config_version: Config version string
     """
-    created_at = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(timezone.utc).isoformat()
 
     conn.execute("""
-        INSERT INTO ckb (ckb_id, name, config_version, build_status, created_at)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO ckb (ckb_id, name, config_version, build_status, created_at, updated_at)
+        VALUES (?, ?, ?, 'building', ?, ?)
         ON CONFLICT(ckb_id) DO UPDATE SET
-            build_status = excluded.build_status,
-            updated_at = ?
-    """, (ckb_id, name, config_version, build_status, created_at, created_at))
+            name = excluded.name,
+            config_version = excluded.config_version,
+            updated_at = excluded.updated_at,
+            build_status = CASE
+                WHEN ckb.build_status IN ('pending', 'building') THEN 'building'
+                ELSE ckb.build_status
+            END
+    """, (ckb_id, name, config_version, now, now))
 
     conn.commit()
 

@@ -8,6 +8,18 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 
 
+# ===== Ingest summary (Phase 1) =====
+
+@dataclass
+class SourceSummary:
+    """Per-source outcome summary returned in IngestResult."""
+    url: str
+    status: str          # "completed" | "failed" | "degraded" | "skipped"
+    chunks_added: int
+    error_reason: Optional[str]   # None when status != "failed"
+    quality_tier: str             # "nominal" | "degraded" | "n/a"
+
+
 # ===== Session (Step 1) =====
 
 @dataclass
@@ -229,6 +241,7 @@ class RetrievalPlan:
     # Added for downstream steps (not in spec schema but needed)
     grounding_mode: str  # "normal" or "strict"
     intent_label: str  # copied from QUR
+    degraded_rrf_penalty: float = 0.0  # populated by planner.py from rag_config; MUST be last
 
 
 # ===== Candidates (Step 4) =====
@@ -244,6 +257,7 @@ class Candidate:
     dense_score: Optional[float]
     source_retrievers: List[str]  # ["bm25", "dense", "warm"]
     warm_start: bool
+    quality_tier: str = "nominal"  # "nominal" | "degraded"; populated in retriever.py
 
 
 @dataclass
@@ -279,6 +293,7 @@ class EvidenceChunk:
     rrf_score: float = 0.0  # from RRF fusion; propagated from Candidate
     source_retrievers: List[str] = field(default_factory=list)  # ["bm25","dense","warm"]
     graph_seed_chunk_id: Optional[str] = None  # set only when provenance="graph_expansion" (CP-17)
+    quality_tier: str = "nominal"  # "nominal" | "degraded"; copied from Candidate in reranker.py
 
 
 @dataclass
@@ -420,3 +435,5 @@ class VerifiedAnswerResult:
     status: str  # "pass", "revised", "downgraded", "not_found"
     issues: List[VerificationIssue]
     revision_count: int
+    has_degraded_evidence: bool = False
+    citation_density: float = 1.0  # fraction of factual sentences with ≥1 citation

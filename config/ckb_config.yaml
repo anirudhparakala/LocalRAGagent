@@ -184,7 +184,7 @@ ckb_config_yaml_defaults:
       lexnlp:
         enabled: true
     api_fetcher:
-      enabled: false                 # Disabled by default; enable per-CKB if Wikipedia/arXiv URLs present
+      enabled: true                  # Enabled: routes Wikipedia + arXiv URLs through their JSON APIs (avoids Cloudflare blocks)
       wikipedia_enabled: true        # Enables routing for en.wikipedia.org/wiki/* URLs
       arxiv_enabled: true            # Enables routing for arxiv.org/abs/* URLs
     chunk_storage:

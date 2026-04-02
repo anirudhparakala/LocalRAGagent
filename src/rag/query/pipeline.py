@@ -4,6 +4,7 @@ Per CP-18, docs/plan.md.
 Wires Steps 2→3→4→5→not_found→6→7→8 sequentially and returns TurnResult.
 """
 
+import dataclasses
 import sqlite3
 import time
 import logging
@@ -139,6 +140,9 @@ def answer_query(
         t0 = time.time()
         verified = verify_answer(answer, bundle, session, rag_config)
         step_timings["verify"] = int((time.time() - t0) * 1000)
+
+    has_degraded = any(e.quality_tier == "degraded" for e in evidence.evidence)
+    verified = dataclasses.replace(verified, has_degraded_evidence=has_degraded)
 
     turn_result = TurnResult(
         qur=qur,

@@ -150,6 +150,8 @@ def build_retrieval_plan(
         edge_allowlist=graph_expansion.get("edge_types", ["adjacent", "parent", "explicit"]),
     )
 
+    degraded_rrf_penalty = retrieval_fusion.get("degraded_rrf_penalty", 0.0)
+
     return RetrievalPlan(
         query_forms=query_forms,
         hard_filters=hard_filters,
@@ -162,4 +164,5 @@ def build_retrieval_plan(
         graph_policy=graph_policy,
         grounding_mode=qur.grounding_mode,
         intent_label=qur.intent_label,
+        degraded_rrf_penalty=degraded_rrf_penalty,
     )

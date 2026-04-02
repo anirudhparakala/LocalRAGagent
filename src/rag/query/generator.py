@@ -197,7 +197,11 @@ def generate_answer(
                         if not line:
                             continue
 
-                        chunk = json.loads(line)
+                        try:
+                            chunk = json.loads(line)
+                        except json.JSONDecodeError:
+                            logger.warning("Skipping malformed JSON line from Ollama stream: %r", line[:120])
+                            continue
                         token = chunk.get("response", "")
 
                         # Call token callback if provided

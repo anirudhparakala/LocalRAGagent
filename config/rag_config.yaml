@@ -28,10 +28,11 @@ retrieval_profiles_v1:
       keep_alive: "10m"  # Keep generation model warm between queries (VRAM sequencing)
       timeouts:
         connect_s: 10.0
-        read_s: 30.0  # Per-token timeout for streaming
+        read_s: 120.0  # Per-read timeout for streaming; must cover cold model load (~30-60s on 8GB GPU)
 
   retrieval_and_fusion:
     mode: "hybrid"
+    degraded_rrf_penalty: 0.25   # multiply degraded-chunk RRF score by (1 - penalty)
     hybrid_components:
       bm25:
         top_k_candidates: 50 # N_bm25
@@ -69,15 +70,18 @@ retrieval_profiles_v1:
 
   graph_expansion:
     edge_types:
-      - "adjacent" # same doc chunk i±1
-      - "parent"   # section/container chunk
-      - "explicit" # cross-links extracted in phase 1
+      - "adjacent"   # same doc chunk i±1
+      - "parent"     # section/container chunk
+      - "references" # cross-links extracted in phase 1 (DOI/arXiv/spacy/pattern)
     common:
       graph_enabled: true
       enabled_for_intents:
         - "explanation"
         - "timeline"
         - "continuity"
+        - "lookup"
+        - "comparison"
+        - "other"
       mini_rerank_expansions: true # merged into evidence pool
     profiles:
       normal:
@@ -198,3 +202,6 @@ retrieval_profiles_v1:
     method: "char_ratio"
     chars_per_token: 4
     fallback: "compute_on_fly"
+
+  query:
+    min_citation_density_warn: 0.7   # log WARNING if density falls below this

@@ -134,6 +134,7 @@ class HeuristicReranker:
                 rrf_score=candidate.rrf_score,
                 source_retrievers=list(candidate.source_retrievers),
                 graph_seed_chunk_id=None,
+                quality_tier=candidate.quality_tier,
             ))
 
         # Graph expansion (CP-17)
@@ -146,14 +147,9 @@ class HeuristicReranker:
             expansion_candidates = expand_graph(seeds, plan.graph_policy, conn)
 
             existing_chunk_ids = {e.chunk_id for e in evidence}
-            doc_counts_merged: dict = defaultdict(int)
-            for e in evidence:
-                doc_counts_merged[e.doc_id] += 1
 
             for ec in expansion_candidates:
                 if ec.chunk_id in existing_chunk_ids:
-                    continue
-                if doc_counts_merged[ec.doc_id] >= plan.rerank.max_per_doc_post_rerank:
                     continue
                 evidence.append(EvidenceChunk(
                     chunk_id=ec.chunk_id,
@@ -165,8 +161,8 @@ class HeuristicReranker:
                     rrf_score=0.0,
                     source_retrievers=[],
                     graph_seed_chunk_id=ec.graph_seed_chunk_id,
+                    quality_tier="nominal",  # graph-expansion chunks default to nominal
                 ))
-                doc_counts_merged[ec.doc_id] += 1
                 graph_expansions_added += 1
                 existing_chunk_ids.add(ec.chunk_id)
 
@@ -311,6 +307,7 @@ class CrossEncoderReranker:
                 rrf_score=candidate.rrf_score,
                 source_retrievers=list(candidate.source_retrievers),
                 graph_seed_chunk_id=None,
+                quality_tier=candidate.quality_tier,
             ))
 
         # Graph expansion (CP-17)
@@ -323,14 +320,9 @@ class CrossEncoderReranker:
             expansion_candidates = expand_graph(seeds, plan.graph_policy, conn)
 
             existing_chunk_ids = {e.chunk_id for e in evidence}
-            doc_counts_merged: dict = defaultdict(int)
-            for e in evidence:
-                doc_counts_merged[e.doc_id] += 1
 
             for ec in expansion_candidates:
                 if ec.chunk_id in existing_chunk_ids:
-                    continue
-                if doc_counts_merged[ec.doc_id] >= plan.rerank.max_per_doc_post_rerank:
                     continue
                 evidence.append(EvidenceChunk(
                     chunk_id=ec.chunk_id,
@@ -342,8 +334,8 @@ class CrossEncoderReranker:
                     rrf_score=0.0,
                     source_retrievers=[],
                     graph_seed_chunk_id=ec.graph_seed_chunk_id,
+                    quality_tier="nominal",  # graph-expansion chunks default to nominal
                 ))
-                doc_counts_merged[ec.doc_id] += 1
                 graph_expansions_added += 1
                 existing_chunk_ids.add(ec.chunk_id)
 

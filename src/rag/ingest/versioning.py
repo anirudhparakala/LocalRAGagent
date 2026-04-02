@@ -66,9 +66,14 @@ def handle_reingest(
         doc_id, found_version, source_id,
     )
 
-    chunk_ids = deactivate_chunks_by_doc(conn, doc_id)
-    deactivated_edges = deactivate_edges_by_chunks(conn, chunk_ids)
-    update_doc_status(conn, doc_id, active=False)
+    # Query chunk_ids BEFORE any deactivation so we can delete from Qdrant first.
+    # Qdrant delete must precede SQLite deactivation: if Qdrant delete fails, SQLite
+    # remains consistent (old chunks still active and retrievable). If we deactivated
+    # SQLite first and Qdrant delete failed, stale Qdrant points with active=True
+    # payload would be returned by dense retrieval despite being logically inactive.
+    chunk_id_cursor = conn.cursor()
+    chunk_id_cursor.execute("SELECT chunk_id FROM chunk WHERE doc_id=?", (doc_id,))
+    chunk_ids = [row[0] for row in chunk_id_cursor.fetchall()]
 
     if chunk_ids:
         point_ids = [str(generate_qdrant_point_id(cid)) for cid in chunk_ids]
@@ -83,6 +88,10 @@ def handle_reingest(
                 "handle_reingest: Qdrant delete failed for doc %s (non-fatal): %s",
                 doc_id, e,
             )
+
+    chunk_ids = deactivate_chunks_by_doc(conn, doc_id)
+    deactivated_edges = deactivate_edges_by_chunks(conn, chunk_ids)
+    update_doc_status(conn, doc_id, active=False)
 
     logger.info(
         "handle_reingest: deactivated %d chunks, %d edges for doc %s",

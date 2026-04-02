@@ -3,7 +3,7 @@
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import yaml
 
@@ -73,6 +73,7 @@ class RAGConfig:
     caching: Dict[str, Any]
     session: Dict[str, Any]
     token_estimation: Dict[str, Any]
+    query: Dict[str, Any] = field(default_factory=dict)  # MUST be last
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "RAGConfig":
@@ -90,6 +91,7 @@ class RAGConfig:
             caching=profiles.get("caching", {}),
             session=profiles.get("session", {}),
             token_estimation=profiles.get("token_estimation", {}),
+            query=profiles.get("query", {}),
         )
 
 

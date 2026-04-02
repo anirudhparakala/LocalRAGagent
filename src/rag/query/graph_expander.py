@@ -13,7 +13,7 @@ from ..db.ops_chunk import get_chunks_by_ids
 from ..models.schemas import ExpansionCandidate, EvidenceChunk, GraphPolicyConfig
 
 # Edge type preference order for cap enforcement and deterministic tie-breaking
-_EDGE_PRIORITY = {"adjacent": 0, "parent": 1, "explicit": 2}
+_EDGE_PRIORITY = {"adjacent": 0, "parent": 1, "references": 2}
 
 
 def expand_graph(
@@ -132,7 +132,7 @@ def expand_graph(
             seed_rank = seed_rank_map.get(ec.graph_seed_chunk_id, 1)
             chunk_row = fetched_map.get(ec.chunk_id, {})
             doc_quality_score = chunk_row.get("metadata", {}).get("doc_quality_score", 0.5) if chunk_row.get("metadata") else 0.5
-            edge_type_bonus = {"adjacent": 1.0, "parent": 0.5, "explicit": 0.25}.get(ec.edge_type, 0.0)
+            edge_type_bonus = {"adjacent": 1.0, "parent": 0.5, "references": 0.25}.get(ec.edge_type, 0.0)
             text_present = 1.0 if ec.text_norm else 0.0
 
             ec.mini_rerank_score = (

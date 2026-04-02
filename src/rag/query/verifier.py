@@ -3,9 +3,12 @@
 Per CP-07, PHASE2_RAG_BUILD_SPEC.md Step 8.
 """
 
+import logging
 import re
 from typing import List, Set
 from dataclasses import replace
+
+_log = logging.getLogger(__name__)
 
 from ..models.schemas import (
     GeneratedAnswer,
@@ -28,6 +31,29 @@ STOPWORDS = frozenset({
     "when", "where", "who", "how", "all", "each", "every", "some", "any", "no", "if",
     "so", "up", "out",
 })
+
+
+def _compute_citation_density(text: str) -> float:
+    """Fraction of factual sentences that carry at least one [D#.C#] citation.
+
+    Heuristic sentence split on '.', '?', '!'. Accepts abbreviation false
+    positives as an acceptable approximation for a diagnostic-only metric.
+    A sentence is 'factual' if it has >8 words and does not start with
+    'Note:', 'Warning:', or 'Not found'.
+    """
+    # Mask the dot inside [D#.C#] so the splitter does not fragment citations.
+    # [D1.C1] → [D1_C1]; we search for the masked form below.
+    masked = re.sub(r"\[D(\d+)\.C(\d+)\]", r"[D\1_C\2]", text)
+    sentences = re.split(r"[.?!]", masked)
+    factual = []
+    for s in sentences:
+        s = s.strip()
+        if len(s.split()) > 8 and not s.startswith(("Note:", "Warning:", "Not found")):
+            factual.append(s)
+    if not factual:
+        return 1.0
+    cited = sum(1 for s in factual if re.search(r"D\d+_C\d+", s))
+    return cited / len(factual)
 
 
 def verify_answer(
@@ -147,12 +173,18 @@ def verify_answer(
         status = "pass"
         final_text = answer.final_text
 
+    density = _compute_citation_density(final_text)
+    threshold = rag_config.query.get("min_citation_density_warn", 0.7)
+    if density < threshold:
+        _log.warning("citation density %.2f below threshold %.2f", density, threshold)
+
     return VerifiedAnswerResult(
         final_text=final_text,
         outline_map=answer.outline_map,
         status=status,
         issues=issues,
         revision_count=revision_count,
+        citation_density=density,
     )
 
 

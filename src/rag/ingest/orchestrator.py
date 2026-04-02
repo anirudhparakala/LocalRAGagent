@@ -6,12 +6,13 @@ Per CP-06 specification.
 import sqlite3
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional
 from pathlib import Path
 
 from ..config import CKBConfig
 from ..db.connection import get_db
+from ..models.schemas import SourceSummary
 from ..db.schema import create_all_tables
 from ..db.ops_ingest_run import upsert_ckb, update_ckb_status, insert_ingest_run, update_ingest_run
 from ..db.ops_source import insert_source, get_source_by_canonical_url, update_source_ingest_run
@@ -53,6 +54,7 @@ class IngestResult:
     total_chunks: int
     total_time_ms: int
     sources_skipped: int = 0
+    source_results: List[SourceSummary] = field(default_factory=list)
 
 
 def run_ingest(
@@ -116,7 +118,7 @@ def run_ingest(
         logger.info("LexNLP available: %s", lexnlp_available)
 
         # Step 1: Upsert CKB with building status
-        upsert_ckb(conn, ckb_id, ckb_name, build_status="building")
+        upsert_ckb(conn, ckb_id, ckb_name)
 
         # Step 2: Create ingest run
         insert_ingest_run(conn, ingest_run_id, ckb_id, status="running")
@@ -137,7 +139,17 @@ def run_ingest(
                 sources_degraded=0,
                 sources_failed=len(urls),
                 total_chunks=0,
-                total_time_ms=int((time.time() - start_time) * 1000)
+                total_time_ms=int((time.time() - start_time) * 1000),
+                source_results=[
+                    SourceSummary(
+                        url=u,
+                        status="failed",
+                        chunks_added=0,
+                        error_reason="qdrant_init_failed",
+                        quality_tier="n/a",
+                    )
+                    for u in urls
+                ],
             )
 
         # Step 4: Process each URL
@@ -215,6 +227,19 @@ def run_ingest(
                     error_reason=f"orchestrator_exception:{str(e)}",
                     timings={}
                 ))
+
+        # Build per-source summaries (one per URL, paired by index)
+        _status_map = {"done": "completed", "degraded": "degraded", "failed": "failed", "skipped": "skipped"}
+        _tier_map = {"OK": "nominal", "DEGRADED": "degraded"}
+        summaries: List[SourceSummary] = []
+        for url, sr in zip(urls, source_results):
+            summaries.append(SourceSummary(
+                url=url,
+                status=_status_map.get(sr.status, sr.status),
+                chunks_added=sr.chunk_count,
+                error_reason=sr.error_reason,
+                quality_tier=_tier_map.get(sr.quality_tier or "", "n/a"),
+            ))
 
         # Step 5: Build BM25 index (once, CKB-wide) — with explicit timer
         bm25_start = time.time()
@@ -300,6 +325,7 @@ def run_ingest(
             total_chunks=total_chunks,
             total_time_ms=total_time_ms,
             sources_skipped=sources_skipped,
+            source_results=summaries,
         )
 
     finally:

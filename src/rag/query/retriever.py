@@ -17,6 +17,13 @@ from ..index.embedder import embed_query
 from ..db.ops_chunk import get_chunks_by_ids
 
 
+def _normalize_tier(raw: str | None) -> str:
+    """Map stored uppercase tier to lowercase vocabulary used by quality_tier_map."""
+    if raw == "DEGRADED":
+        return "degraded"
+    return "nominal"  # "OK", None, or any unexpected value → nominal
+
+
 def retrieve_candidates(
     plan: RetrievalPlan,
     bm25_stores: Dict[str, BM25Store],
@@ -74,6 +81,7 @@ def retrieve_candidates(
                 "doc_id": meta["doc_id"],
                 "ckb_id": meta["ckb_id"],
                 "bm25_score": score,
+                "quality_tier": _normalize_tier((meta.get("metadata") or {}).get("doc_quality_tier")),
             }
 
     # 2. Dense retrieval
@@ -100,6 +108,7 @@ def retrieve_candidates(
             "doc_id": hit["payload"]["doc_id"],
             "ckb_id": hit["payload"]["ckb_id"],
             "dense_score": hit["score"],
+            "quality_tier": _normalize_tier(hit["payload"].get("quality_tier")),
         }
 
     # 3. Warm-start: inject chunks from last-cited docs if boost_doc_ids is non-empty
@@ -125,6 +134,25 @@ def retrieve_candidates(
                 "ckb_id": row["ckb_id"],
                 "warm_rank": i + 1,   # 1-based, used for RRF contribution
             }
+
+    # Fetch metadata for warm-only chunks (not already in chunk_id_to_meta from BM25 path)
+    missing_warm_ids = [
+        cid for cid in warm_candidates if cid not in chunk_id_to_meta
+    ]
+    if missing_warm_ids:
+        extra_chunks = get_chunks_by_ids(conn, missing_warm_ids)
+        chunk_id_to_meta.update({c["chunk_id"]: c for c in extra_chunks})
+
+    # Build quality_tier_map: warm → bm25 → dense (dense has final precedence)
+    quality_tier_map: Dict[str, str] = {}
+    for chunk_id in warm_candidates:
+        meta = chunk_id_to_meta.get(chunk_id)
+        tier = _normalize_tier((meta.get("metadata") or {}).get("doc_quality_tier")) if meta else "nominal"
+        quality_tier_map[chunk_id] = tier
+    for chunk_id, data in bm25_candidates.items():
+        quality_tier_map[chunk_id] = data["quality_tier"]
+    for chunk_id, data in dense_candidates.items():
+        quality_tier_map[chunk_id] = data["quality_tier"]
 
     # 4. Union
     all_chunk_ids = (
@@ -200,7 +228,8 @@ def retrieve_candidates(
     dense_rank = {cid: i + 1 for i, cid in enumerate(dense_ranked)}
     warm_rank = {cid: warm_candidates[cid]["warm_rank"] for cid in warm_ranked}
 
-    # Compute RRF scores
+    # Compute RRF scores with optional degraded-chunk penalty
+    penalty = plan.degraded_rrf_penalty
     rrf_scores: Dict[str, float] = {}
     for chunk_id in all_chunk_ids:
         rrf_score = 0.0
@@ -210,6 +239,8 @@ def retrieve_candidates(
             rrf_score += 1.0 / (k + dense_rank[chunk_id])
         if chunk_id in warm_rank:
             rrf_score += 1.0 / (k + warm_rank[chunk_id])
+        if penalty > 0.0 and quality_tier_map.get(chunk_id, "nominal") == "degraded":
+            rrf_score *= (1.0 - penalty)
         rrf_scores[chunk_id] = rrf_score
 
     # Sort by RRF score descending
@@ -247,6 +278,7 @@ def retrieve_candidates(
             dense_score=dense_data.get("dense_score"),
             source_retrievers=source_retrievers,
             warm_start=(chunk_id in warm_candidates),
+            quality_tier=quality_tier_map.get(chunk_id, "nominal"),
         ))
 
     # Trace

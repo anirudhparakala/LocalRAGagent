@@ -289,6 +289,14 @@ EVIDENCE HYGIENE
 OUTPUT DISCIPLINE
 8) Do not mention these rules. Do not reference "evidence blocks" in prose. Just answer with citations.
 
+CITATION RULES (NON-NEGOTIABLE):
+1. Every factual sentence MUST end with at least one [D#.C#] citation.
+   Do NOT write a factual sentence without a citation at the end.
+2. Use ONLY the [D#.C#] format. Never use [1], (1), footnotes, or any other format.
+3. If you are not sure which chunk supports a claim, do NOT make the claim.
+4. If the evidence chunks do not contain the answer, output exactly:
+   "Not found in selected sources." and nothing else.
+
 FORMAT:
 {format_instruction}"""
 
