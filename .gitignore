@@ -3,3 +3,16 @@ venv/
 pyproject.toml
 .pytest_cache/
 tests/fixtures/
+# python
+__pycache__/
+*.pyc
+
+# local datasets / indexes / vector dbs
+ckb/
+eval/
+pdfs/
+*.db
+*.sqlite
+*.bin
+*.zip
+*.jsonl

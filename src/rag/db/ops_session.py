@@ -123,6 +123,13 @@ def load_and_deserialize_session(
     return deserialize_session(load_session(conn, session_id))
 
 
+def delete_session(conn: sqlite3.Connection, session_id: str) -> bool:
+    """DELETE session row. Returns True if deleted, False if not found."""
+    cursor = conn.execute("DELETE FROM session WHERE session_id = ?", (session_id,))
+    conn.commit()
+    return cursor.rowcount > 0
+
+
 def prune_old_traces(conn: sqlite3.Connection, retention_days: int) -> int:
     """DELETE turn_trace rows where created_at < (now - retention_days). Returns deleted count."""
     cutoff = (datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=retention_days)).isoformat()

@@ -19,7 +19,7 @@ from ..models.ids import generate_doc_id
 from ..index.qdrant_store import QdrantStore
 from ..index.embedder import embed_chunks, EmbedError
 from ..index.metadata_denorm import denormalize_metadata
-from .fetcher import basic_fetch, check_playwright_available, FetchError, FetchTimeoutError, FetchHTTPError, FetchTooLargeError, FetchBlockedSchemeError
+from .fetcher import basic_fetch, local_file_fetch, check_playwright_available, FetchError, FetchTimeoutError, FetchHTTPError, FetchTooLargeError, FetchBlockedSchemeError
 from .cache import cache_fetch_result
 from .rescue_html import html_rescue_ladder, RescueResult
 from .api_fetcher import try_api_fetch, APIFetchResult
@@ -162,12 +162,33 @@ def process_source(
         update_source_status(conn, source_id, "fetching")
         fetch_start = time.time()
 
-        # API route check — short-circuit basic_fetch for known structured sources
-        api_fetch_result: Optional[APIFetchResult] = None
-        if config.runtime.get('api_fetcher', {}).get('enabled', False):
+        # Local file:// path — bypass HTTP fetch and canonicalization
+        if url.startswith("file://"):
+            file_path = Path(url[len("file://"):])
+            fetch_result = local_file_fetch(file_path)
+            fetch_method = "local"
+            canonical_url = url
+            domain = "local"
+            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers, base_dir=config.ckb_base_dir)
+            update_source_fetch_result(
+                conn, source_id, "fetching",
+                fetch_result.url_final,
+                fetch_result.content_hash,
+                fetch_result.etag,
+                fetch_result.last_modified,
+            )
+            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+            api_fetch_result = None
+        else:
+            # API route check — short-circuit basic_fetch for known structured sources
+            api_fetch_result = None
+
+        if not url.startswith("file://") and api_fetch_result is None and config.runtime.get('api_fetcher', {}).get('enabled', False):
             api_fetch_result = try_api_fetch(url, config)
 
-        if api_fetch_result is not None:
+        if url.startswith("file://"):
+            pass  # already handled above
+        elif api_fetch_result is not None:
             # API path: fetch_result and elements already built
             fetch_result = api_fetch_result.fetch_result
             fetch_method = "api"
@@ -275,6 +296,16 @@ def process_source(
                 parser_used="api",
                 elements=api_fetch_result.elements,
                 viable=True,
+                rendered_used=False,
+                time_budget_hit=False,
+            )
+        elif content_type == "docx":
+            elements = _parse_docx(fetch_result.content_bytes)
+            rescue_result = RescueResult(
+                step_succeeded=1,
+                parser_used="docx",
+                elements=elements,
+                viable=len(elements) > 0,
                 rendered_used=False,
                 time_budget_hit=False,
             )
@@ -664,6 +695,24 @@ def _detect_content_type(fetch_result, url: str) -> str:
         return "pdf"
     if url_lower.endswith('.html') or url_lower.endswith('.htm'):
         return "html"
+    if url_lower.endswith('.docx'):
+        return "docx"
 
     # 4. Default to HTML
     return "html"
+
+
+def _parse_docx(raw_bytes: bytes):
+    """Extract DocumentElements from DOCX bytes using python-docx."""
+    from io import BytesIO
+    from docx import Document as DocxDocument
+    doc = DocxDocument(BytesIO(raw_bytes))
+    elements = []
+    for i, para in enumerate(doc.paragraphs):
+        text = para.text.strip()
+        if not text:
+            continue
+        etype = "Title" if para.style.name.startswith("Heading") else "NarrativeText"
+        elements.append(DocumentElement(element_id=i, element_type=etype,
+                                        text=text, metadata={}))
+    return elements

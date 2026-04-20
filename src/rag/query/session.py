@@ -5,6 +5,8 @@ Per CP-19: update_session added.
 """
 
 import dataclasses
+import logging
+import time
 import uuid
 import httpx
 from pathlib import Path
@@ -13,6 +15,8 @@ from typing import List, TYPE_CHECKING
 
 from ..models.schemas import EntityEntry, LastTurnAnchors, SessionState, TopicEntry
 from ..config import _resolve_ckb_base
+
+log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from ..models.turn import TurnResult
@@ -188,6 +192,30 @@ def create_session(
                 )
     except httpx.HTTPError as e:
         raise SessionCreationError(f"Ollama unavailable: {e}") from e
+
+    # 2b. Warmup generation model (fire dummy request so first real query never hits cold load)
+    gen_cfg = rag_config.models.get("generation", {})
+    if gen_cfg.get("warmup_on_session_start", False):
+        host = gen_cfg.get("host", "http://localhost:11434")
+        timeouts = gen_cfg.get("timeouts", {})
+        connect_s = timeouts.get("connect_s", 10.0)
+        read_s = timeouts.get("read_s", 120.0)
+        payload = {
+            "model": gen_model_id,
+            "prompt": "hello",
+            "stream": False,
+            "options": {"num_predict": 1},
+        }
+        try:
+            t0 = time.time()
+            with httpx.Client(
+                timeout=httpx.Timeout(connect=connect_s, read=read_s, write=10.0, pool=5.0)
+            ) as client:
+                client.post(f"{host}/api/generate", json=payload)
+            elapsed_ms = int((time.time() - t0) * 1000)
+            log.info("Generation model warmed up in %dms", elapsed_ms)
+        except Exception as e:
+            log.warning("Warmup failed: %s; session created anyway", e)
 
     # 3. Check BM25 index files exist
     for ckb_id in ckb_ids:

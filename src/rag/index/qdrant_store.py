@@ -239,17 +239,44 @@ class QdrantStore:
             pass  # already closed or not applicable
 
     def delete(self, point_ids: List[str]) -> None:
-        """Delete points by ID.
+        """Delete Qdrant points by their Qdrant UUID point IDs (not chunk_ids).
 
-        Stub for Phase 2 usage (content versioning).
-
-        Args:
-            point_ids: List of Qdrant point IDs to delete
+        Use delete_chunks_by_ids() when you have chunk_id strings — it performs
+        the uuid5 conversion internally. This method accepts pre-converted UUID strings only.
         """
+        if not point_ids:
+            return
+        from qdrant_client.models import PointIdsList
         try:
             self.client.delete(
                 collection_name=self.collection_name,
-                points_selector=point_ids,
+                points_selector=PointIdsList(points=point_ids),
             )
         except Exception as e:
             raise QdrantUpsertError(f"Qdrant delete failed: {e}") from e
+
+    def delete_chunks_by_ids(self, chunk_ids: List[str]) -> None:
+        """Delete Qdrant points by chunk_id list.
+
+        Converts each chunk_id to its Qdrant point UUID via
+        generate_qdrant_point_id(chunk_id) before deletion.
+        No-op if list is empty.
+        """
+        if not chunk_ids:
+            return
+        from qdrant_client.models import PointIdsList
+        point_ids = [str(generate_qdrant_point_id(cid)) for cid in chunk_ids]
+        try:
+            self.client.delete(
+                collection_name=self.collection_name,
+                points_selector=PointIdsList(points=point_ids),
+            )
+        except Exception as e:
+            raise QdrantUpsertError(f"Qdrant delete_chunks_by_ids failed: {e}") from e
+
+    def delete_collection(self) -> None:
+        """Delete the entire Qdrant collection for this CKB. No-op if not found."""
+        try:
+            self.client.delete_collection(collection_name=self.collection_name)
+        except Exception:
+            pass  # collection not found or already deleted — no-op

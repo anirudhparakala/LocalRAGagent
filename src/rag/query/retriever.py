@@ -56,12 +56,17 @@ def retrieve_candidates(
     start_time = time.time()
 
     # 1. BM25 retrieval — union across all stores, dedup by chunk_id keeping highest score
+    # Append expanded_terms to BM25 query so synonym/alias expansion actually fires
+    bm25_query = plan.query_forms.bm25_query
+    if plan.query_forms.expanded_terms:
+        bm25_query = bm25_query + " " + " ".join(plan.query_forms.expanded_terms)
+
     bm25_best: Dict[str, float] = {}
     for ckb_id in plan.hard_filters.ckb_ids:
         store = bm25_stores.get(ckb_id)
         if store is not None:
             for chunk_id, score in store.query(
-                plan.query_forms.bm25_query, top_k=plan.budgets.n_bm25
+                bm25_query, top_k=plan.budgets.n_bm25
             ):
                 if chunk_id not in bm25_best or score > bm25_best[chunk_id]:
                     bm25_best[chunk_id] = score

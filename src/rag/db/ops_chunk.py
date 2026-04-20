@@ -218,6 +218,28 @@ def update_chunks_boilerplate(
     conn.commit()
 
 
+def get_chunk_ids_for_source(conn: sqlite3.Connection, source_id: str) -> List[str]:
+    """Return all chunk_ids for a source (via source → doc → chunk join)."""
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT c.chunk_id
+        FROM chunk c
+        JOIN doc d ON c.doc_id = d.doc_id
+        WHERE d.source_id = ?
+    """, (source_id,))
+    return [row[0] for row in cursor.fetchall()]
+
+
+def delete_chunks_for_source(conn: sqlite3.Connection, source_id: str) -> int:
+    """Hard DELETE all chunks for a source. Returns count deleted."""
+    cursor = conn.cursor()
+    cursor.execute("""
+        DELETE FROM chunk
+        WHERE doc_id IN (SELECT doc_id FROM doc WHERE source_id = ?)
+    """, (source_id,))
+    return cursor.rowcount
+
+
 def get_chunks_by_ids(
     conn: sqlite3.Connection,
     chunk_ids: List[str],

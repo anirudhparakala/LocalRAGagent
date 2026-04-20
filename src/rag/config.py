@@ -73,7 +73,8 @@ class RAGConfig:
     caching: Dict[str, Any]
     session: Dict[str, Any]
     token_estimation: Dict[str, Any]
-    query: Dict[str, Any] = field(default_factory=dict)  # MUST be last
+    api: Dict[str, Any] = field(default_factory=dict)
+    query: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "RAGConfig":
@@ -91,6 +92,7 @@ class RAGConfig:
             caching=profiles.get("caching", {}),
             session=profiles.get("session", {}),
             token_estimation=profiles.get("token_estimation", {}),
+            api=data.get("api", {}),
             query=profiles.get("query", {}),
         )
 

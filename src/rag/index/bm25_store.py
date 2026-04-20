@@ -251,6 +251,28 @@ class BM25Store:
         except Exception as e:
             raise BM25BuildError(f"BM25 load failed: {e}") from e
 
+    def rebuild_from_chunks(self, conn: sqlite3.Connection) -> int:
+        """Rebuild BM25 index over remaining active chunks, persist to disk.
+
+        Returns chunk count used for rebuild. Returns 0 if no chunks remain.
+        Handles the empty-corpus case gracefully (writes empty docmap, removes index bin).
+        """
+        try:
+            self.build(conn)
+            self.persist()
+            return len(self.docmap) if self.docmap else 0
+        except BM25BuildError as exc:
+            msg = str(exc)
+            if msg.startswith("No chunks") or msg.startswith("No valid chunks"):
+                # empty corpus — write empty state
+                import json as _json
+                with open(self.docmap_path, "w") as f:
+                    _json.dump([], f)
+                if self.index_path.exists():
+                    self.index_path.unlink()
+                return 0
+            raise
+
     def query(self, text: str, top_k: int = 50) -> List[Tuple[str, float]]:
         """Query BM25 index.
 

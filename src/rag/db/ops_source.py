@@ -141,6 +141,58 @@ def update_source_ingest_run(
     conn.commit()
 
 
+def delete_source_cascade(conn: sqlite3.Connection, source_id: str) -> dict:
+    """Orchestrate full SQLite cascade delete for one source.
+
+    Deletes edges, chunks, doc, metrics_source, source in a single transaction.
+    Returns {"chunks_deleted": N, "edges_deleted": M}.
+    Caller is responsible for Qdrant and BM25 cleanup after this returns.
+    """
+    conn.execute("BEGIN")
+    try:
+        # Collect chunk IDs for edge deletion
+        chunk_rows = conn.execute("""
+            SELECT c.chunk_id FROM chunk c
+            JOIN doc d ON c.doc_id = d.doc_id
+            WHERE d.source_id = ?
+        """, (source_id,)).fetchall()
+        chunk_ids = [r[0] for r in chunk_rows]
+
+        # Delete edges referencing these chunks
+        edges_deleted = 0
+        if chunk_ids:
+            placeholders = ",".join("?" for _ in chunk_ids)
+            params = list(chunk_ids) + list(chunk_ids)
+            cursor = conn.execute(
+                f"DELETE FROM edge WHERE from_chunk_id IN ({placeholders}) OR to_chunk_id IN ({placeholders})",
+                params,
+            )
+            edges_deleted = cursor.rowcount
+
+        # Delete chunks
+        cursor = conn.execute("""
+            DELETE FROM chunk
+            WHERE doc_id IN (SELECT doc_id FROM doc WHERE source_id = ?)
+        """, (source_id,))
+        chunks_deleted = cursor.rowcount
+
+        # Delete doc rows
+        conn.execute("DELETE FROM doc WHERE source_id = ?", (source_id,))
+
+        # Delete metrics_source
+        conn.execute("DELETE FROM metrics_source WHERE source_id = ?", (source_id,))
+
+        # Delete source
+        conn.execute("DELETE FROM source WHERE source_id = ?", (source_id,))
+
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+    return {"chunks_deleted": chunks_deleted, "edges_deleted": edges_deleted}
+
+
 def get_source(conn: sqlite3.Connection, source_id: str) -> Optional[dict]:
     """Retrieve a source row by ID.
 

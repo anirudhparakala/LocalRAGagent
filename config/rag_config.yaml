@@ -1,3 +1,12 @@
+api:
+  host: "127.0.0.1"
+  port: 8000
+  cors_origins:
+    - "http://localhost:3000"
+    - "http://localhost:5173"
+  upload_max_bytes: 52428800     # 50 MB
+  upload_tmp_dir: null
+
 retrieval_profiles_v1:
   intent: "low latency + strong accuracy"
   note: "Two profiles: normal and deep. Deep changes recall/coverage, not adjacency depth."
@@ -15,9 +24,10 @@ retrieval_profiles_v1:
         description: "Deterministic scoring from fusion rank + metadata boosts"
         formula: "0.40*(1/(rrf_rank+1)) + 0.20*quality_score + 0.15*bm25_hit + 0.15*dense_hit + 0.10*proximity_bonus"
     generation:
-      model_id: "qwen2.5:7b-instruct"
+      model_id: "gemma3:12b-it-qat"
       host: "http://localhost:11434"
       source: "ollama"
+      warmup_on_session_start: true
       decoding:
         temperature: 0.1
         top_p: 0.9
