@@ -159,12 +159,10 @@ ckb_config_yaml_defaults:
     readiness:
       min_chunks: 1
     embedding:
-      host: "http://localhost:11434"    # Ollama API base URL; override to use remote instance
-      model_id: "snowflake-arctic-embed2:568m"
-      dim: 1024
-      context_tokens: 8192
-      query_keep_alive: 0    # Unload embed model after query embedding (Phase 2 only)
-      ingest_keep_alive: 60  # Keep embed model alive 60s between batches (well above the <1s batch gap); expires after last batch so generation model has clear VRAM
+      model_id: "nomic-ai/nomic-embed-text-v1.5"
+      dim: 768
+      query_prefix: "search_query: "
+      passage_prefix: "search_document: "
     bm25:
       algorithm: "okapi_bm25"
       library: "rank_bm25"

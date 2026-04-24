@@ -19,6 +19,7 @@ def submit_ingest_job(
     urls: List[str],
     ckb_config,
     cleanup_paths: Optional[List[Path]] = None,
+    on_success=None,  # Optional[Callable[[str], None]] — called with ckb_id after successful ingest
 ) -> None:
     """Spawn a daemon thread that runs ingest and updates job status."""
 
@@ -42,6 +43,11 @@ def submit_ingest_job(
                 result_json=json.dumps(dataclasses.asdict(result)),
                 completed_at=datetime.utcnow().isoformat(),
             )
+            if on_success:
+                try:
+                    on_success(ckb_id)
+                except Exception:
+                    pass  # cache refresh failure must never fail the job
         except Exception as exc:
             job_store.update(
                 job_id,

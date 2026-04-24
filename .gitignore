@@ -16,3 +16,8 @@ pdfs/
 *.bin
 *.zip
 *.jsonl
+# frontend
+frontend/node_modules/
+**/node_modules/
+# python packaging artifacts
+*.egg-info/

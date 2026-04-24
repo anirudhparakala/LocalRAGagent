@@ -124,7 +124,7 @@ async def query_endpoint(session_id: str, body: QueryRequest, request: Request):
             session = load_and_deserialize_session(conn, session_id)
             if session is None:
                 raise HTTPException(status_code=404, detail=f"Session {session_id!r} not found")
-            turn = rag_main.query(text, session, ckb_config, rag_config)
+            turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
             save_session(conn, session)
         finally:
             conn.close()
@@ -157,7 +157,7 @@ async def query_endpoint(session_id: str, body: QueryRequest, request: Request):
         try:
             result = await loop.run_in_executor(
                 None,
-                lambda: rag_main.query(text, session, ckb_config, rag_config, token_callback=cb),
+                lambda: rag_main.query(text, session, ckb_config, rag_config, token_callback=cb, bm25_store=request.app.state.bm25_cache.get(ckb_id)),
             )
             turn_result.append(result)
         except Exception as exc:

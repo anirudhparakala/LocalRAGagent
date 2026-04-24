@@ -104,6 +104,7 @@ def query(
     ckb_config: CKBConfig,
     rag_config: RAGConfig,
     token_callback: Optional[Callable[[str], None]] = None,
+    bm25_store: Optional[BM25Store] = None,
 ) -> TurnResult:
     """Execute one query turn against the CKB.
 
@@ -146,12 +147,13 @@ def query(
     conn = get_db(db_path)
 
     try:
-        bm25_store = BM25Store(ckb_id, ckb_config.runtime, base_dir=ckb_config.ckb_base_dir)
-        try:
-            bm25_store.load()
-        except Exception:
-            log.warning("BM25 index load failed for %s — dense-only retrieval", ckb_id)
-            # soft degrade: continue without BM25; dense retrieval still runs
+        if bm25_store is None:
+            bm25_store = BM25Store(ckb_id, ckb_config.runtime, base_dir=ckb_config.ckb_base_dir)
+            try:
+                bm25_store.load()
+            except Exception:
+                log.warning("BM25 index load failed for %s — dense-only retrieval", ckb_id)
+                bm25_store = None
 
         qdrant_store = QdrantStore(ckb_id, ckb_config.runtime, base_dir=ckb_config.ckb_base_dir)
         qdrant_store.ensure_collection()

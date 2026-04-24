@@ -647,13 +647,14 @@ class TestFileUpload:
         assert r.status_code == 422
         assert "Unsupported file type" in r.json()["detail"]
 
-    def test_upload_docx_rejected(self, client, seeded_ckb):
-        """DOCX explicitly excluded per spec."""
-        r = client.post(
-            f"/api/ckbs/{seeded_ckb}/sources/upload",
-            files={"file": ("report.docx", BytesIO(b"PK"), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
-        )
-        assert r.status_code == 422
+    def test_upload_docx_accepted(self, client, seeded_ckb):
+        """DOCX is now a supported upload format."""
+        with patch("rag.api.jobs.runner.rag_main.ingest", return_value=_fake_ingest_result(seeded_ckb)):
+            r = client.post(
+                f"/api/ckbs/{seeded_ckb}/sources/upload",
+                files={"file": ("report.docx", BytesIO(b"PK\x03\x04"), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+            )
+        assert r.status_code == 202
 
     def test_upload_too_large_413(self, client, seeded_ckb, ckb_config):
         """Override upload_max_bytes to 10 to simulate oversized file."""

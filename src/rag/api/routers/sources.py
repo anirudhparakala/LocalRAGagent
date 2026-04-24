@@ -23,6 +23,19 @@ router = APIRouter()
 _ALLOWED_EXTENSIONS = {".pdf", ".txt", ".html", ".md", ".docx"}
 
 
+def _make_bm25_refresh(app, ckb_config):
+    """Return a callback that reloads the BM25 index for a CKB into app cache."""
+    def _refresh(ckb_id: str) -> None:
+        store = BM25Store(ckb_id, ckb_config.runtime, base_dir=ckb_config.ckb_base_dir)
+        try:
+            store.load()
+        except Exception:
+            store = None
+        with app.state.bm25_cache_lock:
+            app.state.bm25_cache[ckb_id] = store
+    return _refresh
+
+
 def _ckb_exists(base_dir: Path, ckb_id: str) -> bool:
     return (base_dir / ckb_id / "data.db").exists()
 
@@ -40,7 +53,10 @@ def ingest_urls(ckb_id: str, body: IngestURLRequest, request: Request):
         raise HTTPException(status_code=409, detail="Ingest already in progress for this CKB")
 
     record = job_store.create(ckb_id, sources_total=len(body.urls))
-    submit_ingest_job(job_store, record.job_id, ckb_id, body.urls, ckb_config)
+    submit_ingest_job(
+        job_store, record.job_id, ckb_id, body.urls, ckb_config,
+        on_success=_make_bm25_refresh(request.app, ckb_config),
+    )
     return JobAccepted(job_id=record.job_id)
 
 
@@ -85,6 +101,7 @@ async def upload_file(ckb_id: str, request: Request, file: UploadFile):
         [synthetic_url],
         ckb_cfg,
         cleanup_paths=[tmp_path],
+        on_success=_make_bm25_refresh(request.app, ckb_cfg),
     )
     return JobAccepted(job_id=record.job_id)
 

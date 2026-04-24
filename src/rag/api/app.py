@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from ..config import load_ckb_config, load_rag_config
 from ..db.connection import get_db
+from ..index.bm25_store import BM25Store
 from .routers import health, ckbs, sources, jobs, sessions
 from .jobs.store import JobStore
 
@@ -56,6 +57,22 @@ async def lifespan(app: FastAPI):
 
     app.state.session_index = session_index
     app.state.session_index_lock = threading.Lock()
+
+    # BM25 cache — keyed by ckb_id, loaded once at startup, refreshed after ingest
+    bm25_cache: dict = {}
+    if ckb_base_dir.exists():
+        for subdir in ckb_base_dir.iterdir():
+            if not subdir.is_dir():
+                continue
+            ckb_id = subdir.name
+            store = BM25Store(ckb_id, app.state.ckb_config.runtime, base_dir=ckb_base_dir)
+            try:
+                store.load()
+                bm25_cache[ckb_id] = store
+            except Exception:
+                bm25_cache[ckb_id] = None  # degraded: dense-only for this CKB
+    app.state.bm25_cache = bm25_cache
+    app.state.bm25_cache_lock = threading.Lock()
 
     yield
     # --- shutdown: no-op ---

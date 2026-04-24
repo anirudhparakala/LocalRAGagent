@@ -6,6 +6,7 @@ Per CP-19: update_session added.
 
 import dataclasses
 import logging
+import threading
 import time
 import uuid
 import httpx
@@ -193,29 +194,28 @@ def create_session(
     except httpx.HTTPError as e:
         raise SessionCreationError(f"Ollama unavailable: {e}") from e
 
-    # 2b. Warmup generation model (fire dummy request so first real query never hits cold load)
+    # 2b. Warmup generation model (fire-and-forget in background thread).
+    # Do NOT block session creation — warmup can take 30s+ on CPU-offloaded models.
     gen_cfg = rag_config.models.get("generation", {})
     if gen_cfg.get("warmup_on_session_start", False):
         host = gen_cfg.get("host", "http://localhost:11434")
-        timeouts = gen_cfg.get("timeouts", {})
-        connect_s = timeouts.get("connect_s", 10.0)
-        read_s = timeouts.get("read_s", 120.0)
         payload = {
             "model": gen_model_id,
             "prompt": "hello",
             "stream": False,
             "options": {"num_predict": 1},
         }
-        try:
-            t0 = time.time()
-            with httpx.Client(
-                timeout=httpx.Timeout(connect=connect_s, read=read_s, write=10.0, pool=5.0)
-            ) as client:
-                client.post(f"{host}/api/generate", json=payload)
-            elapsed_ms = int((time.time() - t0) * 1000)
-            log.info("Generation model warmed up in %dms", elapsed_ms)
-        except Exception as e:
-            log.warning("Warmup failed: %s; session created anyway", e)
+
+        def _warmup():
+            try:
+                t0 = time.time()
+                with httpx.Client(timeout=httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=5.0)) as client:
+                    client.post(f"{host}/api/generate", json=payload)
+                log.info("Generation model warmed up in %dms", int((time.time() - t0) * 1000))
+            except Exception as e:
+                log.warning("Warmup failed (background): %s", e)
+
+        threading.Thread(target=_warmup, daemon=True).start()
 
     # 3. Check BM25 index files exist
     for ckb_id in ckb_ids:

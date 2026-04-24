@@ -117,3 +117,6 @@ def delete_ckb(ckb_id: str, request: Request):
     except PermissionError:
         time.sleep(0.1)
         shutil.rmtree(base_dir / ckb_id)
+
+    with request.app.state.bm25_cache_lock:
+        request.app.state.bm25_cache.pop(ckb_id, None)

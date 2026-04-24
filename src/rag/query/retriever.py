@@ -3,10 +3,13 @@
 Per CP-07, PHASE2_RAG_BUILD_SPEC.md Step 4.
 """
 
+import logging
 import sqlite3
 import time
 from typing import Dict, List
 from collections import defaultdict
+
+logger = logging.getLogger(__name__)
 
 from qdrant_client.models import Filter, FieldCondition, MatchValue, MatchAny
 
@@ -105,6 +108,7 @@ def retrieve_candidates(
         limit=plan.budgets.n_dense,
         filters=qdrant_filter,
     )
+
 
     dense_candidates = {}
     for hit in dense_results:

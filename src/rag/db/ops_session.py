@@ -124,7 +124,8 @@ def load_and_deserialize_session(
 
 
 def delete_session(conn: sqlite3.Connection, session_id: str) -> bool:
-    """DELETE session row. Returns True if deleted, False if not found."""
+    """DELETE session and its turn_trace rows. Returns True if deleted, False if not found."""
+    conn.execute("DELETE FROM turn_trace WHERE session_id = ?", (session_id,))
     cursor = conn.execute("DELETE FROM session WHERE session_id = ?", (session_id,))
     conn.commit()
     return cursor.rowcount > 0
