@@ -22,6 +22,30 @@ from ..models import CreateSessionRequest, QueryRequest, QueryResponse, SessionI
 
 router = APIRouter()
 
+_NOT_FOUND_MARKER = "Not found in selected sources"
+_RETRY_SCORE_THRESHOLD = 4.0
+
+
+def _should_retry(turn) -> bool:
+    """Return True when the model stochastically emitted NOT_FOUND despite strong evidence.
+
+    Only fires when:
+    - The pre-generation gate did NOT flag not-found (evidence was deemed present)
+    - The model still output the exact not-found phrase
+    - The top rerank score is >= 4.0 (clear stochastic failure, not a genuine miss)
+    """
+    if turn.not_found_decision.is_not_found:
+        return False
+    final_text = turn.verified.final_text.strip()
+    if final_text not in {_NOT_FOUND_MARKER + ".", _NOT_FOUND_MARKER}:
+        return False
+    top_score = (
+        turn.evidence.evidence[0].rerank_score
+        if turn.evidence and turn.evidence.evidence
+        else -999.0
+    )
+    return top_score >= _RETRY_SCORE_THRESHOLD
+
 
 def _session_info(session) -> SessionInfo:
     return SessionInfo(
@@ -135,6 +159,7 @@ async def query_endpoint(session_id: str, body: QueryRequest, request: Request):
             not_found=turn.not_found_decision.is_not_found,
             turn_number=session.turn_count,
             timings_ms=turn.step_timings_ms,
+            retry=_should_retry(turn),
         )
 
     # --- SSE streaming path ---
@@ -191,6 +216,7 @@ async def query_endpoint(session_id: str, body: QueryRequest, request: Request):
             "not_found": t.not_found_decision.is_not_found,
             "turn_number": session.turn_count,
             "timings_ms": t.step_timings_ms,
+            "retry": _should_retry(t),
         }
         yield {"event": "done", "data": json.dumps(payload)}
 

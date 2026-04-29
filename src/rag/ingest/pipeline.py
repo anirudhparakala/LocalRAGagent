@@ -3,12 +3,16 @@
 Per CP-06 specification.
 """
 
+import html as _html_stdlib
+import re
 import sqlite3
 import logging
 import time
 from dataclasses import dataclass
 from typing import Optional, Dict
 from pathlib import Path
+
+import fitz
 
 from ..config import CKBConfig
 from ..db.ops_source import update_source_status, update_source_fetch_result
@@ -55,6 +59,66 @@ except ImportError:
     _langdetect_detect = None
     _LangDetectException = Exception
     _LANGDETECT_AVAILABLE = False
+
+
+def _extract_title_html(raw_bytes: bytes) -> Optional[str]:
+    """Extract title from HTML <title> tag. Searches only the first 4 KB."""
+    m = re.search(rb'<title[^>]*>(.*?)</title>', raw_bytes[:4096], re.I | re.S)
+    if not m:
+        return None
+    raw = m.group(1).decode('utf-8', errors='replace').strip()
+    title = _html_stdlib.unescape(raw)
+    title = ' '.join(title.split())
+    return title if len(title) >= 3 else None
+
+
+def _extract_title_pdf(raw_bytes: bytes) -> Optional[str]:
+    """Extract title from PDF: try metadata first, then largest-font cluster on page 1."""
+    try:
+        doc = fitz.open(stream=raw_bytes, filetype="pdf")
+
+        # 1. PDF metadata title (set by author/tool)
+        meta_title = (doc.metadata or {}).get('title', '').strip()
+        if len(meta_title) >= 3:
+            doc.close()
+            return meta_title
+
+        # 2. Fallback: largest-font text on first page (covers most academic PDFs and
+        #    print-to-PDF documents where metadata is empty but the visual title exists)
+        if len(doc) > 0:
+            blocks = doc[0].get_text("dict")["blocks"]
+            max_size = max(
+                (span["size"] for b in blocks if "lines" in b
+                 for line in b["lines"] for span in line["spans"] if span["text"].strip()),
+                default=0.0,
+            )
+            if max_size > 0:
+                threshold = max_size * 0.80
+                parts = []
+                for block in sorted(blocks, key=lambda b: b.get("bbox", (0, 0, 0, 0))[1]):
+                    if "lines" not in block:
+                        continue
+                    seg = " ".join(
+                        span["text"].strip()
+                        for line in block["lines"]
+                        for span in line["spans"]
+                        if span["size"] >= threshold and span["text"].strip()
+                    ).strip()
+                    if seg:
+                        parts.append(seg)
+                        # Stop once we have a plausible title — avoids picking up
+                        # section headings (e.g. "1 Introduction") that follow on page 1
+                        if len(" ".join(parts)) >= 15:
+                            break
+                candidate = " ".join(" ".join(parts).split())
+                if 5 <= len(candidate) <= 300:
+                    doc.close()
+                    return candidate
+
+        doc.close()
+    except Exception:
+        pass
+    return None
 
 
 def _detect_language(text_norm: str) -> str:
@@ -477,12 +541,22 @@ def process_source(
             logger.debug("Persisted %d tables to JSON", len(rescue_result.table_structures))
 
         # --- Stage 6: Insert doc ---
-        # Extract title from first Title element if available
-        title = None
-        for elem in elements:
-            if elem.element_type == "Title":
-                title = elem.text.strip()
-                break
+        # Extract title using content-type-specific strategy, then fall back to element scan.
+        # API path (arXiv/Wikipedia) already places the real title as a Title element.
+        # PDF: PyMuPDF metadata is more reliable than GROBID section-heading heuristics.
+        # HTML: element scan first (Unstructured occasionally gets it), then <title> tag.
+        _elem_title = next(
+            (e.text.strip() for e in elements if e.element_type == "Title"),
+            None,
+        )
+        if api_fetch_result is not None:
+            title = _elem_title
+        elif content_type == "pdf":
+            title = _extract_title_pdf(fetch_result.content_bytes) or _elem_title
+        elif content_type == "html":
+            title = _elem_title or _extract_title_html(fetch_result.content_bytes)
+        else:
+            title = _elem_title
 
         insert_doc(
             conn=conn,

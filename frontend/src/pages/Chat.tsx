@@ -94,45 +94,65 @@ export default function Chat() {
     setMessages((prev) => [...prev, userMsg, placeholder]);
     setIsStreaming(true);
 
-    await streamQuery(
-      sessionId,
-      text,
-      (token) => {
-        flushSync(() => {
+    const MAX_RETRIES = 2;
+
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      // On retry: clear accumulated tokens so the new stream starts fresh
+      if (attempt > 0) {
+        setMessages((prev) => [
+          ...prev.slice(0, -1),
+          { role: "assistant", text: "", citations: [], not_found: false, isStreaming: true, isError: false },
+        ]);
+      }
+
+      let shouldRetry = false;
+
+      await streamQuery(
+        sessionId,
+        text,
+        (token) => {
+          flushSync(() => {
+            setMessages((prev) => {
+              const last = prev[prev.length - 1];
+              return [
+                ...prev.slice(0, -1),
+                { ...last, text: last.text + token },
+              ];
+            });
+          });
+        },
+        (payload) => {
+          if (payload.retry && attempt < MAX_RETRIES) {
+            shouldRetry = true;
+            return;
+          }
+          setMessages((prev) => [
+            ...prev.slice(0, -1),
+            {
+              role: "assistant",
+              text: payload.answer,
+              citations: payload.citations,
+              not_found: payload.not_found,
+              isStreaming: false,
+              isError: false,
+            },
+          ]);
+          setIsStreaming(false);
+        },
+        (detail) => {
           setMessages((prev) => {
             const last = prev[prev.length - 1];
             return [
               ...prev.slice(0, -1),
-              { ...last, text: last.text + token },
+              { ...last, text: detail, isStreaming: false, isError: true },
             ];
           });
-        });
-      },
-      (payload) => {
-        setMessages((prev) => [
-          ...prev.slice(0, -1),
-          {
-            role: "assistant",
-            text: payload.answer,
-            citations: payload.citations,
-            not_found: payload.not_found,
-            isStreaming: false,
-            isError: false,
-          },
-        ]);
-        setIsStreaming(false);
-      },
-      (detail) => {
-        setMessages((prev) => {
-          const last = prev[prev.length - 1];
-          return [
-            ...prev.slice(0, -1),
-            { ...last, text: detail, isStreaming: false, isError: true },
-          ];
-        });
-        setIsStreaming(false);
-      }
-    );
+          setIsStreaming(false);
+        }
+      );
+
+      if (!shouldRetry) break;
+    }
   }
 
   if (initError) {

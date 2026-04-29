@@ -6,6 +6,7 @@ Per CP-19: update_session added.
 
 import dataclasses
 import logging
+import sqlite3
 import threading
 import time
 import uuid
@@ -13,6 +14,8 @@ import httpx
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import List, TYPE_CHECKING
+
+from ..db.connection import get_db
 
 from ..models.schemas import EntityEntry, LastTurnAnchors, SessionState, TopicEntry
 from ..config import _resolve_ckb_base
@@ -124,6 +127,27 @@ class SessionCreationError(Exception):
     pass
 
 
+def _sample_qdrant_chunk_ids(store, n: int) -> List[str]:
+    """Scroll up to n points from the Qdrant collection, return chunk_id from payload."""
+    try:
+        points, _ = store.client.scroll(store.collection_name, limit=n, with_payload=True)
+        return [p.payload.get("chunk_id", "") for p in points if p.payload.get("chunk_id")]
+    except Exception:
+        return []
+
+
+def _count_matching_chunk_ids(conn: sqlite3.Connection, chunk_ids: List[str]) -> int:
+    """Return count of chunk_ids that exist in SQLite chunk table."""
+    if not chunk_ids:
+        return 0
+    placeholders = ",".join("?" * len(chunk_ids))
+    row = conn.execute(
+        f"SELECT COUNT(*) FROM chunk WHERE chunk_id IN ({placeholders})",
+        chunk_ids,
+    ).fetchone()
+    return row[0] if row else 0
+
+
 def create_session(
     ckb_ids: List[str],
     answer_mode: str,
@@ -159,16 +183,34 @@ def create_session(
     for ckb_id in ckb_ids:
         try:
             store = QdrantStore(ckb_id, ckb_config, base_dir=ckb_base)
-            # Try to get collection info
             collection_info = store.client.get_collection(store.collection_name)
             if collection_info is None:
                 raise SessionCreationError(
                     f"Qdrant collection {store.collection_name} not found for CKB {ckb_id}"
                 )
+
+            # Spot-check: sample up to 20 chunk_ids from Qdrant, verify they exist in SQLite.
+            db_path = ckb_base / ckb_id / "data.db"
+            db_conn = get_db(db_path)
+            try:
+                sample = _sample_qdrant_chunk_ids(store, n=20)
+                if sample:
+                    found = _count_matching_chunk_ids(db_conn, sample)
+                    match_rate = found / len(sample)
+                    if match_rate < 0.80:
+                        raise SessionCreationError(
+                            f"CKB {ckb_id!r}: Qdrant index is stale "
+                            f"({match_rate:.0%} of sampled chunk IDs exist in SQLite). "
+                            f"Re-ingest this CKB to resync."
+                        )
+            finally:
+                db_conn.close()
+
+        except SessionCreationError:
+            raise
         except QdrantUpsertError as e:
             raise SessionCreationError(f"Qdrant unavailable for {ckb_id}: {e}") from e
         except Exception as e:
-            # If storage is already accessed, treat as healthy (collection exists and is in use)
             if "already accessed" in str(e).lower():
                 continue
             raise SessionCreationError(f"Qdrant check failed for {ckb_id}: {e}") from e

@@ -1,20 +1,27 @@
 """Multi-signal not-found gate.
 
-Per CP-15, PHASE2_RAG_BUILD_SPEC.md Step 5 (between Step 5 and Step 7).
+Per CP-15 + spec_patch_not_found_gate CP-GATE-3.
 """
 
+import re
 import sqlite3
 from typing import Dict, List, Optional
 
 from ..models.schemas import NotFoundDecision, QueryUnderstandingResult, RerankedEvidenceList
 
-# Mapping: short signal name → YAML key in signal_definitions
-_SIGNAL_YAML_KEYS = {
-    "low_doc_diversity": "low_doc_diversity_in_top_evidence",
-    "low_entity_overlap": "low_entity_overlap_query_vs_evidence",
-    "weak_bm25_anchoring": "weak_lexical_anchoring_bm25_low_contribution",
-    "flat_rerank_confidence": "flat_rerank_confidence_top_not_separable",
+_STOPWORDS = {
+    "the","a","an","is","are","was","were","be","been","being","have","has","had",
+    "do","does","did","will","would","could","should","may","might","shall","can",
+    "to","of","in","for","on","with","at","by","from","up","about","into","through",
+    "this","that","these","those","it","its","what","which","who","whom","how","when",
+    "where","why","and","or","but","not","no","nor","so","yet","both","either",
+    "than","then","just","also","as","if","any","each","all","some","such","more",
 }
+
+
+def _extract_bm25_terms(text: str) -> List[str]:
+    tokens = re.findall(r"[a-z0-9][a-z0-9\-\(\)\.]*", text.lower())
+    return [t for t in tokens if len(t) >= 3 and t not in _STOPWORDS]
 
 
 def prefetch_chunk_texts(conn: sqlite3.Connection, chunk_ids: List[str]) -> Dict[str, str]:
@@ -35,25 +42,13 @@ def prefetch_chunk_texts(conn: sqlite3.Connection, chunk_ids: List[str]) -> Dict
 def evaluate_not_found(
     evidence: RerankedEvidenceList,
     qur: QueryUnderstandingResult,
-    config: dict,  # rag_config.early_exits_and_not_found_policy
+    config: dict,
     chunk_texts: Optional[Dict[str, str]] = None,
+    candidate_count: int = 0,
 ) -> NotFoundDecision:
-    """Evaluate multi-signal AND gate to determine if answer is not found.
-
-    Args:
-        evidence: RerankedEvidenceList from Step 5
-        qur: QueryUnderstandingResult from Step 2
-        config: early_exits_and_not_found_policy section of rag_config
-        chunk_texts: Optional {chunk_id: text_norm} for entity overlap check.
-            When None, treated as empty dict — all chunk lookups miss → 0.0
-            overlap → signal fires if entities are present (conservative).
-
-    Returns:
-        NotFoundDecision
-    """
+    """Evaluate multi-signal AND gate to determine if answer is not found."""
     chunks = evidence.evidence
 
-    # Empty-evidence guard
     if not chunks:
         return NotFoundDecision(
             is_not_found=True,
@@ -69,35 +64,30 @@ def evaluate_not_found(
     signal_values: Dict[str, float] = {}
     applicable_count = 0
 
-    # --- Signal 1: low_doc_diversity ---
-    threshold_1 = signal_defs[_SIGNAL_YAML_KEYS["low_doc_diversity"]]["threshold"]
-    distinct_doc_count = len({c.doc_id for c in chunks})
-    value_1 = distinct_doc_count / n
-    signal_values["low_doc_diversity"] = value_1
+    # --- Signal 1: thin_retrieval ---
+    threshold_thin = signal_defs["thin_retrieval"]["threshold"]
     applicable_count += 1
-    if value_1 < threshold_1:
-        fired_signals.append("low_doc_diversity")
+    signal_values["thin_retrieval"] = float(candidate_count)
+    if candidate_count < threshold_thin:
+        fired_signals.append("thin_retrieval")
 
-    # --- Signal 2: low_entity_overlap (skip when qur.entities is empty) ---
-    if qur.entities:
-        threshold_2 = signal_defs[_SIGNAL_YAML_KEYS["low_entity_overlap"]]["threshold"]
-        total_query_entities = len(qur.entities)
-        entity_texts = {e.canonical.lower() for e in qur.entities}
-        resolved_texts = chunk_texts or {}
-        # For each entity, check if its text appears in any chunk's text_norm value
-        matched = sum(
-            1 for entity_text in entity_texts
-            if any(entity_text in text.lower() for text in resolved_texts.values())
-        )
-        value_2 = matched / total_query_entities if total_query_entities > 0 else 0.0
-        signal_values["low_entity_overlap"] = value_2
-        applicable_count += 1
-        if value_2 < threshold_2:
-            fired_signals.append("low_entity_overlap")
-    # else: entity overlap skipped — excluded from signal_values and applicable_count
+    # --- Signal 2: low_lexical_coverage ---
+    threshold_lex = signal_defs["low_lexical_coverage"]["threshold"]
+    bm25_terms = _extract_bm25_terms(qur.standalone_query)
+    applicable_count += 1
+    if not bm25_terms:
+        value_lex = 1.0
+    else:
+        resolved = chunk_texts or {}
+        all_text = " ".join(resolved.values()).lower()
+        matched = sum(1 for t in bm25_terms if t in all_text)
+        value_lex = matched / len(bm25_terms)
+    signal_values["low_lexical_coverage"] = value_lex
+    if value_lex < threshold_lex:
+        fired_signals.append("low_lexical_coverage")
 
     # --- Signal 3: weak_bm25_anchoring ---
-    threshold_3 = signal_defs[_SIGNAL_YAML_KEYS["weak_bm25_anchoring"]]["threshold"]
+    threshold_3 = signal_defs["weak_bm25_anchoring"]["threshold"]
     bm25_sourced = sum(1 for c in chunks if "bm25" in c.source_retrievers)
     value_3 = bm25_sourced / n
     signal_values["weak_bm25_anchoring"] = value_3
@@ -106,23 +96,23 @@ def evaluate_not_found(
         fired_signals.append("weak_bm25_anchoring")
 
     # --- Signal 4: flat_rerank_confidence ---
-    threshold_4 = signal_defs[_SIGNAL_YAML_KEYS["flat_rerank_confidence"]]["threshold"]
+    threshold_4 = signal_defs["flat_rerank_confidence"]["threshold"]
+    logit_floor = signal_defs["flat_rerank_confidence"].get("logit_floor", -1.0)
+    applicable_count += 1
     score_rank1 = chunks[0].rerank_score
     score_rank_k = chunks[-1].rerank_score
-    if score_rank1 <= 0.0:
-        # Division by zero / negative max: treat as fired, store 0.0
+    if score_rank1 < logit_floor:
         value_4 = 0.0
-        signal_values["flat_rerank_confidence"] = value_4
-        applicable_count += 1
+        fired_signals.append("flat_rerank_confidence")
+    elif abs(score_rank1) < 1e-9:
+        value_4 = 0.0
         fired_signals.append("flat_rerank_confidence")
     else:
-        value_4 = (score_rank1 - score_rank_k) / score_rank1
-        signal_values["flat_rerank_confidence"] = value_4
-        applicable_count += 1
+        value_4 = (score_rank1 - score_rank_k) / abs(score_rank1)
         if value_4 < threshold_4:
             fired_signals.append("flat_rerank_confidence")
+    signal_values["flat_rerank_confidence"] = value_4
 
-    # Zero-applicable-signals guard (defensive — not reachable in current config)
     if applicable_count == 0:
         return NotFoundDecision(
             is_not_found=False,

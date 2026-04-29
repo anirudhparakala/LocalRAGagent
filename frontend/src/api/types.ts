@@ -60,6 +60,8 @@ export interface CitationEntry {
   citation_id: string;
   chunk_id: string;
   doc_id: string;
+  doc_title: string | null;
+  doc_url: string | null;
 }
 
 export interface HealthResponse {

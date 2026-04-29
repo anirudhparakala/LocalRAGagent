@@ -58,8 +58,17 @@ retrieval_profiles_v1:
       rrf_k: 60
 
   dedup_and_diversity:
-    max_per_doc_pre_rerank: 3
-    max_per_doc_post_rerank: 2
+    min_rerank_score: 0.0              # drop chunks scoring below this before packaging; 0.0 drops negatives only
+    max_per_doc_pre_rerank: 6
+    max_per_doc_post_rerank: 2         # default fallback (used if intent not in map below)
+    max_per_doc_post_rerank_by_intent:
+      lookup: 5
+      verification: 4
+      evidence: 3
+      timeline: 3
+      explanation: 3
+      comparison: 2
+      other: 2
     within_doc_span_dedup:
       enabled: true
       mode: "span_overlap" # drop near-identical spans within doc
@@ -121,32 +130,32 @@ retrieval_profiles_v1:
     enforcement: "step_6_deterministic"
 
   early_exits_and_not_found_policy:
-    early_exit_stage: "post_rerank" # never pre-rerank by default
+    early_exit_stage: "post_rerank"
     not_found_policy:
       decision_rule: "multi_signal_gate_all_true"
-      signals_required:
-        - "low_doc_diversity_in_top_evidence"
-        - "low_entity_overlap_query_vs_evidence"
-        - "weak_lexical_anchoring_bm25_low_contribution"
-        - "flat_rerank_confidence_top_not_separable"
       response_text: "Not found in selected sources"
       signal_definitions:
-        low_doc_diversity_in_top_evidence:
-          description: "Top K evidence chunks come from too few distinct docs"
-          metric: "distinct_doc_count_in_top_k / k_evidence"
-          threshold: 0.15
-        low_entity_overlap_query_vs_evidence:
-          description: "Query entities not found in top evidence text"
-          metric: "matched_query_entities / total_query_entities"
+
+        thin_retrieval:
+          description: "Retrieval produced very few candidates — query likely off-topic for this CKB"
+          metric: "total_candidate_count_before_rerank"
+          threshold: 4
+
+        low_lexical_coverage:
+          description: "BM25 query terms are largely absent from top evidence text"
+          metric: "bm25_terms_found_in_evidence / total_bm25_terms"
           threshold: 0.20
-        weak_lexical_anchoring_bm25_low_contribution:
-          description: "BM25 contributed very few candidates to final pool"
-          metric: "bm25_sourced_in_top_k / k_evidence"
+
+        weak_bm25_anchoring:
+          description: "BM25 contributed very few candidates to final evidence pool"
+          metric: "bm25_sourced_in_evidence / evidence_count"
           threshold: 0.10
-        flat_rerank_confidence_top_not_separable:
-          description: "Top reranked score is not meaningfully above the rest"
-          metric: "(score_rank1 - score_rank_k) / score_rank1"
+
+        flat_rerank_confidence:
+          description: "Top reranked chunk not meaningfully above rest, or all chunks score below neutral"
+          metric: "(score_rank1 - score_rank_k) / |score_rank1|  AND  score_rank1 >= logit_floor"
           threshold: 0.05
+          logit_floor: -1.0
     partial_answer:
       partial_answer_allowed: true
       behavior: "answer supported part with citations; label remainder as not found"

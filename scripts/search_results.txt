@@ -1,0 +1,189 @@
+
+--- Q10 patch size (ascii x): searching for '72 x 72' ---
+  NOT FOUND in any chunk
+
+--- Q10 input patch: searching for 'input patch' ---
+  chunk=chk_f09f4cbb879b_001_0006  idx=4
+  .... Conv6 is in charge of returning the density map estimation D(P ) pred for the input patch P. Like we specify in Eq. (3), we want our deep network to learn a non-linear mapping from the appearance of an image patch to an object density map. Thus, our CCNN has to be trained to so...
+
+  chunk=chk_f09f4cbb879b_001_0007  idx=5
+  ...eed the CCNN with image patches scaled to a fixed size of 72 × 72 pixels. These input patches are passed through our CCNN model, which produces a density map estimation for each of them. Note that due to the two max-pooling layers, the size of the output object density map estima...
+
+  chunk=chk_f09f4cbb879b_001_0008  idx=6
+  ...-Rubio and R.J. L ́opez-Sastre Fig. 3. Hydra CNN. The network uses a pyramid of input patches (they are cropped and rescaled to a size of 72 × 72). Each level of the pyramid, representing a different scale, feeds a particular head of the Hydra. All the head outputs are concatenat...
+
+  chunk=chk_f09f4cbb879b_001_0009  idx=7
+  ...Fig. 3. Hydra CNN. The network uses a pyramid of input patches (they are cropped and rescaled to a size of 72 × 72). Each level of the pyramid, representing a different scale, feeds a particular head of the Hydra. All the head outputs are concatenat...
+
+  chunk=chk_f09f4cbb879b_001_0012  idx=9
+  ... CNN with two heads, the first level of the pyramid corresponds to the original input patch, and the second level contains a crop of size 50 % of the original size. When three heads are used, the second and third levels of the pyramid contain a crop of size 66 % and 33 % of the o...
+
+
+--- Q10 output density: searching for 'output density' ---
+  NOT FOUND in any chunk
+
+--- Q11 Fc6: searching for 'Fc6' ---
+  chunk=chk_f09f4cbb879b_001_0010  idx=8
+  ...use two fully-connected layers, with 512 neurons each one. These are the layers Fc6 and Fc7 in Fig. 3, which are followed by a ReLu and a dropout layer. We end the architecture with the fully-connected layer Fc8, with 324 neurons, whose output is the object density map. To train ...
+
+  chunk=chk_f09f4cbb879b_001_0012  idx=9
+  ... we perform a cross- validation to adjust the standard deviation for the layers Fc6 and Fc7. The test is performed by densely scanning the input image with a stride of 10 pixels, and assembling all the patches as it is described in Sect. 3.2. The TRANCOS benchmark comes with an e...
+
+  chunk=chk_d3c01c138dc1_001_0010  idx=8
+  ...use two fully-connected layers, with 512 neurons each one. These are the layers Fc6 and Fc7 in Fig. 3, which are followed by a ReLu and a dropout layer. We end the architecture with the fully-connected layer Fc8, with 324 neurons, whose output is the object density map. To train ...
+
+  chunk=chk_d3c01c138dc1_001_0012  idx=9
+  ... we perform a cross- validation to adjust the standard deviation for the layers Fc6 and Fc7. The test is performed by densely scanning the input image with a stride of 10 pixels, and assembling all the patches as it is described in Sect. 3.2. The TRANCOS benchmark comes with an e...
+
+
+--- Q11 Fc7: searching for 'Fc7' ---
+  chunk=chk_f09f4cbb879b_001_0010  idx=8
+  ...fully-connected layers, with 512 neurons each one. These are the layers Fc6 and Fc7 in Fig. 3, which are followed by a ReLu and a dropout layer. We end the architecture with the fully-connected layer Fc8, with 324 neurons, whose output is the object density map. To train this Hyd...
+
+  chunk=chk_f09f4cbb879b_001_0012  idx=9
+  ...orm a cross- validation to adjust the standard deviation for the layers Fc6 and Fc7. The test is performed by densely scanning the input image with a stride of 10 pixels, and assembling all the patches as it is described in Sect. 3.2. The TRANCOS benchmark comes with an evaluatio...
+
+  chunk=chk_d3c01c138dc1_001_0010  idx=8
+  ...fully-connected layers, with 512 neurons each one. These are the layers Fc6 and Fc7 in Fig. 3, which are followed by a ReLu and a dropout layer. We end the architecture with the fully-connected layer Fc8, with 324 neurons, whose output is the object density map. To train this Hyd...
+
+  chunk=chk_d3c01c138dc1_001_0012  idx=9
+  ...orm a cross- validation to adjust the standard deviation for the layers Fc6 and Fc7. The test is performed by densely scanning the input image with a stride of 10 pixels, and assembling all the patches as it is described in Sect. 3.2. The TRANCOS benchmark comes with an evaluatio...
+
+
+--- Q11 4096 neurons: searching for '4096' ---
+  chunk=chk_c3ab01e47e61_001_0030  idx=26
+  ....2 5.47 25.7 (E) positional embedding instead of sinusoids 4.92 25.7 big 6 1024 4096 16 0.3 300K 4.33 26.4 213...
+
+  chunk=chk_c3ab01e47e61_001_0032  idx=28
+  ....88 25.5 80 256 32 32 5.75 24.5 28 1024 128 128 4.66 26.0 168 1024 5.12 25.4 53 4096 4.75 26.2 90
+
+development set, newstest2013. We used beam search as described in the previous section, but no checkpoint averaging. We present these results in Table 3.
+
+In Table 3 rows (A), we v...
+
+  chunk=chk_c3ab01e47e61_001_0041  idx=37
+  ...n
+N d d h d d P ϵ
+model ff k v drop ls steps: 2
+4
+8
+256 32 32
+1024 128 128
+1024
+4096
+train
+N d d h d d P ϵ
+model ff k v drop ls steps: 0.0
+0.2
+0.0
+0.2
+train
+N d d h d d P ϵ
+model ff k v drop ls steps: positionalembeddinginsteadofsinusoids
+train
+N d d h d d P ϵ
+model ff k v drop l...
+
+
+--- Q11 fully-connected: searching for 'fully-connected' ---
+  chunk=chk_f09f4cbb879b_001_0002  idx=1
+  ...mid. Then, all these head features are concatenated and passed through a set of fully-connected layers, forming the body of the Hydra, which is in charge of learning the high-dimensional representation which performs the final density estimation. Third, in Sect. 4, we report a th...
+
+  chunk=chk_f09f4cbb879b_001_0006  idx=4
+  ...s with a depth of 1000 and 400, respectively. Note that we do not integrate any fully-connected layer in the model. With these Conv4 and Conv5 layers, we propose a fully convolutional architecture [22]. All the previous layers are followed by rectified linear units (ReLU). Finall...
+
+  chunk=chk_f09f4cbb879b_001_0008  idx=6
+  ...ences. First, the network designs are different. For instance, instead of using fully-connected layers, in our CCNN we have incorporated the fully convolutional 1 × 1 layers Conv4, Conv5 and Conv6. This speeds up both the training a forwards pass [22]. Second, their learning stra...
+
+  chunk=chk_f09f4cbb879b_001_0009  idx=7
+  ...icular head of the Hydra. All the head outputs are concatenated and passed to a fully-connected bank of layers, which form the body of the hydra.
+
+improves the results of the Crowd CNN in three of four subsets of the UCSD dataset [4].
+
+3.3 The Hydra CNN
+
+In a typical pipeline of ...
+
+  chunk=chk_f09f4cbb879b_001_0010  idx=8
+  ...f fully convolutional layers in the body may not be suitable. Therefore, we use fully-connected layer in order to provide to the net full access to all the head features for the different scales. Essentially, the body learns the high-dimensional representation that merges the mul...
+
+
+--- Q12 TRANCOS: searching for 'TRANCOS' ---
+  chunk=chk_f09f4cbb879b_001_0010  idx=8
+  ...m: the UCSD pedestrian [4] and the UCF CC 50 [9] datasets. The third one is the TRANCOS dataset [10], which has been designed for vehicle counting in traffic jam scenes.
+
+4.1 TRANCOS Dataset
+
+Experimental Setup. TRANCOS is a publicly available dataset, which pro- vides a collecti...
+
+  chunk=chk_f09f4cbb879b_001_0012  idx=9
+  ... 10 pixels, and assembling all the patches as it is described in Sect. 3.2. The TRANCOS benchmark comes with an evaluation metric to be used: the Grid Average Mean absolute Error (GAME) [10]. This GAME is computed as follows,
+
+N 
+
+GAME(L) = 1
+
+n=1 (
+
+N...
+
+  chunk=chk_f09f4cbb879b_001_0013  idx=10
+  ...ounting with Deep Learning 623
+
+Fig. 4. Comparison of CCNN and Hydra CNN in the TRANCOS dataset when the number of objects increases.
+
+Table 1. TRANCOS dataset. Comparison with the of state-of-the-art models.
+
+Method GAME 0 GAME 1 GAME 2 GAME 3
+
+[5] 17.77 20.14 23.65 25.99
+
+[6] 1...
+
+  chunk=chk_f09f4cbb879b_001_0014  idx=11
+  ... and R.J. L ́opez-Sastre
+
+Fig. 5. Qualitative results of our Hydra model in the TRANCOS dataset. The first row corresponds to the target image with the ground truth. The second row shows the predicted object density maps. We show the total object count above each image....
+
+  chunk=chk_f09f4cbb879b_001_0015  idx=12
+  ...rain the Hydra CNN models, we follow the same patch extraction detailed for the TRANCOS dataset. This time, 800 random patches of 72 × 72 pixels are Towards Perspective-Free Object Counting with Deep Learning 625
+
+extracted per training image. The pyramid of scaled versions of th...
+
+
+--- Q12 1244 images: searching for '1244' ---
+  chunk=chk_f09f4cbb879b_001_0010  idx=8
+  ...etup. TRANCOS is a publicly available dataset, which pro- vides a collection of 1244 images of different traffic scenes, obtained from real video surveillance cameras, with a total of 46796 annotated vehicles. The objects have been manually annotated using dots. It also provides ...
+
+  chunk=chk_d3c01c138dc1_001_0010  idx=8
+  ...etup. TRANCOS is a publicly available dataset, which pro- vides a collection of 1244 images of different traffic scenes, obtained from real video surveillance cameras, with a total of 46796 annotated vehicles. The objects have been manually annotated using dots. It also provides ...
+
+
+--- Q12 vehicles count: searching for 'vehicles' ---
+  chunk=chk_06aadb385a0a_001_0047  idx=44
+  ..., made official what the state allowed in practice since 2015: fully autonomous vehicles without anyone behind the wheel are permitted on public roads. This policy was put in place without any of the regulatory scaffolding that would be required to contend with the complex issues...
+
+  chunk=chk_06aadb385a0a_001_0099  idx=89
+  ...x New Times , November 9, 2017, https://www.phoenixnewtimes.com/news/autonomous-vehicles-continue-to-drive-without-rules-985 3743 .
+
+110. “Uber Autonomous-SUV Driver Streamed ‘The Voice’ Just before Deadly Arizona Crash, Report Says.”
+
+111. Ross and Swetlitz, “IBM’s Watson Recomm...
+
+  chunk=chk_06aadb385a0a_001_0170  idx=138
+  ..., made official what the state allowed in practice since 2015: fully autonomous vehicles
+without anyone behind the wheel are permitted on public roads. This policy was put in place
+without any of the regulatory scaffolding that would be required to contend with the complex
+issues...
+
+  chunk=chk_06aadb385a0a_001_0240  idx=180
+  ...ix New Times,
+November 9, 2017,
+https://www.phoenixnewtimes.com/news/autonomous-vehicles-continue-to-drive-without-rules-985
+3743.
+110. “Uber Autonomous-SUV Driver Streamed ‘The Voice’ Just before Deadly Arizona Crash, Report Says.”
+111. Ross and Swetlitz, “IBM’s Watson Recommend...
+
+  chunk=chk_f09f4cbb879b_001_0000  idx=0
+  ... instances in images. Our models are able to precisely estimate the num- ber of vehicles in a traffic congestion, or to count the humans in a very crowded scene. Our first contribution is the proposal of a novel convolu- tional neural network solution, named Counting CNN (CCNN). ...
+

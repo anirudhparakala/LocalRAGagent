@@ -627,9 +627,7 @@ def test_check_grobid_available_when_down(config):
 # ============================================================================
 
 def test_pdf_rescue_ladder_step1_success(simple_text_pdf, config):
-    """Test PDF rescue ladder succeeds at step 1 with mocked Unstructured."""
-    _make_mock_partition_module()
-
+    """Test PDF rescue ladder succeeds at step 1 (PyMuPDF)."""
     result = pdf_rescue_ladder(
         raw_bytes=simple_text_pdf,
         source_id="src_test01",
@@ -640,15 +638,15 @@ def test_pdf_rescue_ladder_step1_success(simple_text_pdf, config):
     )
 
     assert result.viable is True, "Should be viable"
-    assert result.step_succeeded == 1, "Should succeed at step 1 (unstructured)"
-    assert result.parser_used == "unstructured_pdf"
+    assert result.step_succeeded == 1, "Should succeed at step 1 (pymupdf)"
+    assert result.parser_used == "pymupdf"
     assert len(result.elements) > 0
     assert result.rendered_used is False, "PDF never uses rendered"
     assert result.time_budget_hit is False
 
 
 def test_pdf_rescue_ladder_with_tables(pdf_with_tables, config):
-    """Test PDF rescue ladder populates table_structures from pdfplumber."""
+    """Test PDF rescue ladder populates table_structures via table extractor."""
     result = pdf_rescue_ladder(
         raw_bytes=pdf_with_tables,
         source_id="src_test02",
@@ -1727,11 +1725,11 @@ def test_table_chunk_index_zero_start_unchanged(config):
 # Gap 8 — Table augmentation fires when step 2 or step 3 wins
 # ============================================================================
 
-def test_table_augmentation_when_step2_wins(pdf_with_tables, config):
-    """pdfplumber table augmentation runs even when step 2 (PyMuPDF) wins.
+def test_table_augmentation_when_step1_wins(pdf_with_tables, config):
+    """Table augmentation runs even when step 1 (PyMuPDF) wins.
 
-    Force step 1 to fail; let the real PyMuPDF parser run on the fixture PDF.
-    The table_structures list must be non-empty because pdfplumber is always
+    Patch Unstructured (step 3) to fail; PyMuPDF (step 1) wins normally.
+    The table_structures list must be non-empty because the extractor is always
     invoked after a viable step wins.
     """
     with patch('rag.ingest.rescue_pdf.parse_pdf_unstructured',
@@ -1747,24 +1745,24 @@ def test_table_augmentation_when_step2_wins(pdf_with_tables, config):
         )
 
     assert result.viable is True
-    assert result.step_succeeded == 2, (
-        f"Step 1 forced to fail — expected step 2 (PyMuPDF), got {result.step_succeeded}"
+    assert result.step_succeeded == 1, (
+        f"Unstructured (step 3) patched to fail — expected step 1 (PyMuPDF) to win, got {result.step_succeeded}"
     )
     assert result.parser_used == "pymupdf"
     assert len(result.table_structures) >= 1, (
-        "Table augmentation must populate table_structures when step 2 wins; "
+        "Table augmentation must populate table_structures when step 1 wins; "
         f"got {len(result.table_structures)} tables"
     )
     for ts in result.table_structures:
         assert isinstance(ts, TableStructure)
 
 
-def test_table_augmentation_when_step3_wins(pdf_with_tables, config):
-    """pdfplumber table augmentation runs even when step 3 (pdfplumber text) wins.
+def test_table_augmentation_when_step2_wins(pdf_with_tables, config):
+    """Table augmentation runs even when step 2 (pdfplumber text) wins.
 
-    Force both step 1 and step 2 to raise so the ladder reaches step 3.
-    The same PDF is used for step 3 text extraction and table augmentation,
-    so table_structures must be populated after step 3 succeeds.
+    Patch PyMuPDF (step 1) and Unstructured (step 3) to fail; pdfplumber text (step 2) wins.
+    The same PDF is used for step 2 text extraction and table augmentation,
+    so table_structures must be populated after step 2 succeeds.
     """
     with patch('rag.ingest.rescue_pdf.parse_pdf_unstructured',
                side_effect=Exception("unstructured unavailable")), \
@@ -1781,12 +1779,12 @@ def test_table_augmentation_when_step3_wins(pdf_with_tables, config):
         )
 
     assert result.viable is True
-    assert result.step_succeeded == 3, (
-        f"Steps 1+2 forced to fail — expected step 3 (pdfplumber), got {result.step_succeeded}"
+    assert result.step_succeeded == 2, (
+        f"Steps 1+3 patched to fail — expected step 2 (pdfplumber text) to win, got {result.step_succeeded}"
     )
     assert result.parser_used == "pdfplumber"
     assert len(result.table_structures) >= 1, (
-        "Table augmentation must populate table_structures when step 3 wins; "
+        "Table augmentation must populate table_structures when step 2 wins; "
         f"got {len(result.table_structures)} tables"
     )
     for ts in result.table_structures:

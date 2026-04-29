@@ -296,6 +296,112 @@ def extract_tables_pdfplumber(raw_bytes: bytes, config: CKBConfig, doc_id_suffix
     return tables
 
 
+def _md_parse_row(line: str) -> List[str]:
+    """Split a markdown table row on | and strip boundary empty tokens."""
+    parts = [p.strip() for p in line.split("|")]
+    while parts and parts[0] == "":
+        parts.pop(0)
+    while parts and parts[-1] == "":
+        parts.pop()
+    return parts
+
+
+def _md_is_separator(cells: List[str]) -> bool:
+    """Return True if all cells match the markdown table separator pattern (---|---)."""
+    return bool(cells) and all(re.match(r'^[-: ]+$', c) for c in cells)
+
+
+def extract_tables_pymupdf4llm(
+    raw_bytes: bytes,
+    config: CKBConfig,
+    doc_id_suffix: str,
+) -> List[TableStructure]:
+    """Extract tables from PDF using pymupdf4llm markdown output.
+
+    Drop-in replacement for extract_tables_pdfplumber with identical signature.
+    pymupdf4llm correctly captures all columns including the leftmost method-name
+    column that pdfplumber misses in academic comparison tables.
+
+    Args:
+        raw_bytes: Raw PDF bytes
+        config: CKB configuration (accepted for interface parity, not read)
+        doc_id_suffix: Last 6 chars of doc_id for table_id generation
+
+    Returns:
+        List of TableStructure objects
+
+    Raises:
+        Exception if extraction fails (non-fatal; caller logs warning and uses [])
+    """
+    import pymupdf4llm  # lazy import — surfaces ImportError to caller naturally
+
+    doc = fitz.open(stream=raw_bytes, filetype="pdf")
+    page_chunks = pymupdf4llm.to_markdown(doc, page_chunks=True)
+    doc.close()
+
+    tables: List[TableStructure] = []
+    table_index = 0
+
+    for chunk in page_chunks:
+        page_md: str = chunk.get("text", "")
+        page_num: int = chunk["metadata"]["page_number"]  # pymupdf4llm returns 1-indexed
+
+        lines = page_md.splitlines()
+        in_table = False
+        headers: List[str] = []
+        data_rows: List[List[str]] = []
+
+        def _flush(page: int, hdrs: List[str], rows: List[List[str]]) -> None:
+            nonlocal table_index
+            if not rows:
+                return
+            if all(all(c == "" for c in row) for row in rows):
+                return
+            if all(h == "" for h in hdrs):
+                col_count = len(rows[0]) if rows else len(hdrs)
+                final_headers = [f"Col_{i}" for i in range(col_count)]
+                confidence = 0.4
+            else:
+                final_headers = [h if h else f"Col_{i}" for i, h in enumerate(hdrs)]
+                confidence = 1.0 if all(h != "" for h in hdrs) else 0.4
+            tables.append(TableStructure(
+                table_index=table_index,
+                table_id=f"tbl_{doc_id_suffix}_{table_index:04d}",
+                page=page,
+                caption=None,
+                headers=final_headers,
+                rows=rows,
+                header_mapping_confidence=confidence,
+                raw_html=None,
+            ))
+            table_index += 1
+
+        for line in lines:
+            if "|" in line:
+                row_cells = _md_parse_row(line)
+                if not in_table:
+                    if not _md_is_separator(row_cells):
+                        in_table = True
+                        headers = row_cells
+                        data_rows = []
+                    # separator before header: unusual edge case, skip line
+                else:
+                    if not _md_is_separator(row_cells):
+                        data_rows.append(row_cells)
+            else:
+                if in_table:
+                    _flush(page_num, headers, data_rows)
+                    in_table = False
+                    headers = []
+                    data_rows = []
+
+        if in_table:
+            _flush(page_num, headers, data_rows)
+
+    logger.debug("pymupdf4llm extracted %d tables from PDF", len(tables))
+    return tables
+
+
 def parse_pdf_grobid(raw_bytes: bytes, config: CKBConfig) -> List[DocumentElement]:
     """Parse PDF using GROBID.
 

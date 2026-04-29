@@ -274,6 +274,11 @@ class QdrantStore:
         except Exception as e:
             raise QdrantUpsertError(f"Qdrant delete_chunks_by_ids failed: {e}") from e
 
+    def recreate_collection(self) -> None:
+        """Drop and recreate the collection. Call at the start of a full re-ingest."""
+        self.delete_collection()
+        self.ensure_collection()
+
     def delete_collection(self) -> None:
         """Delete the entire Qdrant collection for this CKB. No-op if not found."""
         try:

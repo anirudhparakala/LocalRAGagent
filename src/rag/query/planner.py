@@ -118,11 +118,15 @@ def build_retrieval_plan(
         if session.answer_mode == "short"
         else evidence_output.get("k_evidence_long", 14)
     )
+    intent = qur.intent_label
+    intent_map = dedup_diversity.get("max_per_doc_post_rerank_by_intent", {})
+    max_per_doc_post = intent_map.get(intent, dedup_diversity.get("max_per_doc_post_rerank", 2))
+
     rerank = RerankConfig(
         enabled=reranking.get("enabled", True),
         k_rerank_in=rerank_profile.get("k_rerank_in", 75),
         k_evidence=k_evidence,
-        max_per_doc_post_rerank=dedup_diversity.get("max_per_doc_post_rerank", 2),
+        max_per_doc_post_rerank=max_per_doc_post,
         max_per_doc_pre_rerank=dedup_diversity.get("max_per_doc_pre_rerank", 3),
     )
 

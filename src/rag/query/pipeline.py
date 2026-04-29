@@ -107,6 +107,7 @@ def answer_query(
         qur,
         rag_config.early_exits_and_not_found_policy,
         chunk_texts,
+        candidate_count=len(candidates.candidates),
     )
     step_timings["notfound"] = int((time.time() - t0) * 1000)
 

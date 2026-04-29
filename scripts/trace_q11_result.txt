@@ -1,0 +1,43 @@
+BM25 loaded OK
+
+QUR standalone: In the Hydra CNN, how many neurons do the fully-connected layers Fc6 and Fc7 each contain, and what does the final layer Fc8 output?
+  intent: lookup
+
+Plan: n_dense=80  n_bm25=50  k_rerank_in=75  k_evidence=14
+  dense_query: In the Hydra CNN, how many neurons do the fully-connected layers Fc6 and Fc7 each contain, and what does the final layer Fc8 output?
+
+Candidates: 36 total
+
+Reranked evidence (18 chunks after rerank):
+  [1] chunk=chk_d3c01c138dc1_001_0010  score=3.129  doc=doc_d3c01c13
+  [2] chunk=chk_f09f4cbb879b_001_0010  score=3.129  doc=doc_f09f4cbb
+  [3] chunk=chk_d3c01c138dc1_001_0013  score=0.616  doc=doc_d3c01c13
+  [4] chunk=chk_f09f4cbb879b_001_0013  score=0.596  doc=doc_f09f4cbb
+  [5] chunk=chk_d3c01c138dc1_001_0023  score=0.591  doc=doc_d3c01c13
+  [6] chunk=chk_f09f4cbb879b_001_0023  score=0.524  doc=doc_f09f4cbb
+  [7] chunk=chk_d3c01c138dc1_001_0012  score=0.194  doc=doc_d3c01c13
+  [8] chunk=chk_f09f4cbb879b_001_0012  score=0.194  doc=doc_f09f4cbb
+  [9] chunk=chk_d3c01c138dc1_001_0009  score=-0.983  doc=doc_d3c01c13
+  [10] chunk=chk_f09f4cbb879b_001_0009  score=-0.983  doc=doc_f09f4cbb
+
+Not-found gate: is_not_found=False  fired=[]  values={'thin_retrieval': 36.0, 'low_lexical_coverage': 1.0, 'weak_bm25_anchoring': 0.7777777777777778, 'flat_rerank_confidence': 4.092752680875937}
+
+Bundle trace:
+  evidence_tokens=2252
+  overhead_tokens=799
+  dropped=['chk_d3c01c138dc1_001_0023', 'chk_f09f4cbb879b_001_0023', 'chk_d3c01c138dc1_001_0012', 'chk_f09f4cbb879b_001_0012', 'chk_d3c01c138dc1_001_0009', 'chk_f09f4cbb879b_001_0009', 'chk_d3c01c138dc1_001_0006', 'chk_f09f4cbb879b_001_0006', 'chk_d3c01c138dc1_001_0008', 'chk_f09f4cbb879b_001_0008', 'chk_c3ab01e47e61_001_0014', 'chk_c3ab01e47e61_001_0005', 'chk_dcc1964c3e14_002_0025', 'chk_c3ab01e47e61_001_0019']
+  drop_reasons={'chk_d3c01c138dc1_001_0023': 'diversity_cap_exceeded', 'chk_f09f4cbb879b_001_0023': 'diversity_cap_exceeded', 'chk_d3c01c138dc1_001_0012': 'diversity_cap_exceeded', 'chk_f09f4cbb879b_001_0012': 'diversity_cap_exceeded', 'chk_d3c01c138dc1_001_0009': 'below_min_rerank_score', 'chk_f09f4cbb879b_001_0009': 'below_min_rerank_score', 'chk_d3c01c138dc1_001_0006': 'below_min_rerank_score', 'chk_f09f4cbb879b_001_0006': 'below_min_rerank_score', 'chk_d3c01c138dc1_001_0008': 'below_min_rerank_score', 'chk_f09f4cbb879b_001_0008': 'below_min_rerank_score', 'chk_c3ab01e47e61_001_0014': 'below_min_rerank_score', 'chk_c3ab01e47e61_001_0005': 'below_min_rerank_score', 'chk_dcc1964c3e14_002_0025': 'below_min_rerank_score', 'chk_c3ab01e47e61_001_0019': 'below_min_rerank_score'}
+
+Evidence blocks sent to model:
+
+  DOC D1: doc_id=doc_d3c01c138dc1  title=scientific
+    [D1.C1] chunk=chk_d3c01c138dc1_001_0010  truncated=False  len=3039  HAS_ANSWER=True
+    ANSWER SNIPPET: ..., with 512 neurons each one. These are the layers Fc6 and Fc7 in Fig. 3, which are followed by a ReLu and a dropout layer. We end the architecture with the fully-connected layer Fc8, with 324 neurons, whose output is the object density map. To train this Hydra CNN model we use the same loss function defined in Eq. (4). Again the Caffe [23] library ...
+    [D1.C2] chunk=chk_d3c01c138dc1_001_0013  truncated=False  len=1470  HAS_ANSWER=False
+    first 200 chars: 'where N is the total number of images, Dl In corresponds to the estimated object density map count for the image n and region l, and Dl Ig nt is the corresponding ground truth density map. For a speci'
+
+  DOC D2: doc_id=doc_f09f4cbb879b  title=
+    [D2.C1] chunk=chk_f09f4cbb879b_001_0010  truncated=False  len=3039  HAS_ANSWER=True
+    ANSWER SNIPPET: ..., with 512 neurons each one. These are the layers Fc6 and Fc7 in Fig. 3, which are followed by a ReLu and a dropout layer. We end the architecture with the fully-connected layer Fc8, with 324 neurons, whose output is the object density map. To train this Hydra CNN model we use the same loss function defined in Eq. (4). Again the Caffe [23] library ...
+    [D2.C2] chunk=chk_f09f4cbb879b_001_0013  truncated=False  len=1470  HAS_ANSWER=False
+    first 200 chars: 'where N is the total number of images, Dl In corresponds to the estimated object density map count for the image n and region l, and Dl Ig nt is the corresponding ground truth density map. For a speci'

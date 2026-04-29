@@ -101,3 +101,4 @@ class QueryResponse(BaseModel):
     not_found: bool
     turn_number: int
     timings_ms: dict
+    retry: bool = False

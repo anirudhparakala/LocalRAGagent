@@ -365,7 +365,7 @@ def test_h_out_of_corpus_query_graceful(e2e_env):
     - Return a valid (possibly degraded) answer rather than raising
 
     With a query about mitochondria against an IR/RAG corpus, at least 2 of 4
-    not-found signals should fire (entity mismatch + flat rerank confidence).
+    not-found signals should fire (low lexical coverage + flat rerank confidence).
     """
     session = _fresh_session(e2e_env)
     ckb_id, ckb_config, rag_config, _ = e2e_env
@@ -383,20 +383,22 @@ def test_h_out_of_corpus_query_graceful(e2e_env):
     assert turn.verified.final_text != ""
 
     # Not-found signal structure must be correct regardless of whether gate fired.
-    # The implementation uses short internal keys; low_entity_overlap is conditionally
-    # included only when qur.entities is non-empty (skipped otherwise).
     assert isinstance(turn.not_found_decision.fired_signals, list)
     assert isinstance(turn.not_found_decision.signal_values, dict)
-    # These 3 signals are always computed (never skipped)
-    always_present = {"low_doc_diversity", "weak_bm25_anchoring", "flat_rerank_confidence"}
+    # All 4 signals are always computed (none are skipped in the rebuilt gate)
+    always_present = {"thin_retrieval", "low_lexical_coverage", "weak_bm25_anchoring", "flat_rerank_confidence"}
     assert always_present <= set(turn.not_found_decision.signal_values.keys()), (
         f"Expected always-present signals {always_present}, "
         f"got: {set(turn.not_found_decision.signal_values.keys())}"
     )
-    # All signal values must be floats in [0, 1]
+    # All signal values must be floats and non-negative.
+    # thin_retrieval stores a raw candidate count (not a ratio), so no upper-bound check.
+    ratio_signals = {"low_lexical_coverage", "weak_bm25_anchoring", "flat_rerank_confidence"}
     for k, v in turn.not_found_decision.signal_values.items():
         assert isinstance(v, float), f"Signal {k} value must be float, got {type(v)}"
-        assert 0.0 <= v <= 1.0, f"Signal {k} value {v} out of [0, 1]"
+        assert v >= 0.0, f"Signal {k} value {v} is negative"
+        if k in ratio_signals:
+            assert v <= 1.0, f"Signal {k} ratio value {v} out of [0, 1]"
 
     # Core capability: an out-of-corpus query must be handled gracefully.
     # The system can surface "not found" via two paths:

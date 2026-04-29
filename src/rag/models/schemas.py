@@ -354,6 +354,8 @@ class CitationEntry:
     citation_id: str  # e.g., "D1.C1"
     chunk_id: str
     doc_id: str
+    doc_title: str = ""
+    doc_url: str = ""
 
 
 @dataclass

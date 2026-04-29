@@ -70,6 +70,7 @@ def package_context(
     ctx_output_reserve = rag_config.context_packaging_budgets["ratios"]["ctx_output_reserve_ratio"]
     ctx_safety_buffer = rag_config.context_packaging_budgets["ratios"]["ctx_safety_buffer_ratio"]
     max_per_doc_post_rerank = rag_config.dedup_and_diversity.get("max_per_doc_post_rerank", 2)
+    min_rerank_score = rag_config.dedup_and_diversity.get("min_rerank_score", 0.0)
 
     # Calculate evidence budget in tokens
     evidence_budget_tokens = int(context_window * ctx_evidence_ratio)
@@ -98,7 +99,15 @@ def package_context(
     doc_chunk_counts = defaultdict(int)
     current_evidence_tokens = 0
 
-    for ev in evidence.evidence:
+    for i, ev in enumerate(evidence.evidence):
+        # Score floor — evidence list is score-descending, so once a chunk is below
+        # the threshold all remaining chunks are too; mark and break early.
+        if ev.rerank_score < min_rerank_score:
+            for remaining_ev in evidence.evidence[i:]:
+                dropped_chunk_ids.append(remaining_ev.chunk_id)
+                drop_reasons[remaining_ev.chunk_id] = "below_min_rerank_score"
+            break
+
         chunk = chunk_map.get(ev.chunk_id)
         if not chunk:
             dropped_chunk_ids.append(ev.chunk_id)
@@ -111,7 +120,7 @@ def package_context(
             drop_reasons[ev.chunk_id] = "diversity_cap_exceeded"
             continue
 
-        text = chunk.get("text_raw", "")
+        text = chunk.get("text_norm") or chunk.get("text_raw", "")
         truncated = False
 
         # Prefer stored token_estimate from ingest; fall back to char-ratio (GAP-10)
@@ -142,8 +151,7 @@ def package_context(
         # If we've filled the budget, stop
         if current_evidence_tokens >= evidence_budget_tokens:
             # Drop remaining chunks
-            remaining_idx = evidence.evidence.index(ev) + 1
-            for remaining_ev in evidence.evidence[remaining_idx:]:
+            for remaining_ev in evidence.evidence[i + 1:]:
                 dropped_chunk_ids.append(remaining_ev.chunk_id)
                 drop_reasons[remaining_ev.chunk_id] = "budget_exhausted"
             break
@@ -186,6 +194,8 @@ def package_context(
                 citation_id=citation_id,
                 chunk_id=ev.chunk_id,
                 doc_id=doc_id,
+                doc_title=doc_title,
+                doc_url=doc_url,
             ))
 
             chunk_counter += 1

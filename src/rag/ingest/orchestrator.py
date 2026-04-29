@@ -123,10 +123,25 @@ def run_ingest(
         # Step 2: Create ingest run
         insert_ingest_run(conn, ingest_run_id, ckb_id, status="running")
 
-        # Step 3: Ensure Qdrant collection (once per run)
+        # Step 3: Initialize Qdrant collection — recreate if re-ingesting, ensure otherwise
+        canonical_urls = [canonicalize_url(u) for u in urls]
+        if not canonical_urls:
+            has_prior_ingest = False
+        else:
+            placeholders = ",".join("?" * len(canonical_urls))
+            has_prior_ingest = conn.execute(
+                "SELECT COUNT(*) FROM source "
+                "WHERE ckb_id = ? AND status IN ('done', 'degraded') "
+                f"AND canonical_url IN ({placeholders})",
+                [ckb_id, *canonical_urls],
+            ).fetchone()[0] > 0
+
         try:
             qdrant_store = QdrantStore(ckb_id, config.runtime, base_dir=config.ckb_base_dir)
-            qdrant_store.ensure_collection()
+            if has_prior_ingest:
+                qdrant_store.recreate_collection()
+            else:
+                qdrant_store.ensure_collection()
         except Exception as e:
             logger.error("Failed to initialize Qdrant collection: %s", e)
             update_ingest_run(conn, ingest_run_id, status="failed", stats_json={"error": str(e)})

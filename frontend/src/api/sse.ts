@@ -7,6 +7,7 @@ export interface DonePayload {
   not_found: boolean;
   turn_number: number;
   timings_ms: Record<string, number>;
+  retry?: boolean;
 }
 
 function parseBlock(block: string, onToken: (t: string) => void, onDone: (p: DonePayload) => void, onError: (d: string) => void): boolean {
