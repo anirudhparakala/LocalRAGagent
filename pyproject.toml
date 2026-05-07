@@ -21,7 +21,6 @@ dependencies = [
     "pi-heif>=0.16.0",  # Required by unstructured for HEIF image support
     "trafilatura>=1.8.0",
     "PyMuPDF>=1.23.0",
-    "pymupdf4llm>=1.27,<2.0",
     "pdfplumber>=0.11.0",
 
     # NLP and text processing
@@ -43,6 +42,15 @@ dependencies = [
     "beautifulsoup4>=4.12.0",  # HTML table extraction (CQ-03)
     "python-dateutil>=2.9.0",
     "langdetect>=1.0.9",  # P1Q-01: language detection
+
+    # PDF table extraction
+    "pymupdf4llm>=1.27,<2.0",
+
+    # Numeric / ML runtime — pinned due to binary compatibility constraints
+    # numba 0.65+ required for numpy 2.4.x (0.63.x caps at numpy <2.4)
+    "numba>=0.65.0",
+    # huggingface-hub <1.0 required: sentence-transformers 2.7.0 + nomic model trust_remote_code check
+    "huggingface-hub>=0.34.0,<1.0",
 
     # Optional services
     "pytesseract>=0.3.10",  # optional

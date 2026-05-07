@@ -43,7 +43,7 @@ def pdf_rescue_ladder(
     - Step 1: PyMuPDF → viability check
     - Step 2: pdfplumber text fallback → viability check
     - Step 3: Unstructured (with budget guard) → viability check
-    - Table augmentation: pdfplumber table extraction (runs after viable step found)
+    - Table augmentation: pymupdf4llm table extraction (runs after viable step found)
 
     Args:
         raw_bytes: Raw PDF bytes

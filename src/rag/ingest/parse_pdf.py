@@ -296,9 +296,22 @@ def extract_tables_pdfplumber(raw_bytes: bytes, config: CKBConfig, doc_id_suffix
     return tables
 
 
+_MD_CLEAN = re.compile(r'<br\s*/?>', re.IGNORECASE)
+_MD_STRIKE = re.compile(r'~~(.+?)~~')
+_MD_BOLD = re.compile(r'\*\*(.+?)\*\*')
+
+
+def _md_clean_cell(text: str) -> str:
+    """Strip pymupdf4llm rendering artifacts from a table cell value."""
+    text = _MD_CLEAN.sub(' ', text)       # <br> → space
+    text = _MD_STRIKE.sub(r'\1', text)    # ~~x~~ → x
+    text = _MD_BOLD.sub(r'\1', text)      # **x** → x
+    return ' '.join(text.split())         # collapse whitespace
+
+
 def _md_parse_row(line: str) -> List[str]:
     """Split a markdown table row on | and strip boundary empty tokens."""
-    parts = [p.strip() for p in line.split("|")]
+    parts = [_md_clean_cell(p) for p in line.split("|")]
     while parts and parts[0] == "":
         parts.pop(0)
     while parts and parts[-1] == "":
@@ -342,39 +355,39 @@ def extract_tables_pymupdf4llm(
     tables: List[TableStructure] = []
     table_index = 0
 
+    def _flush(page: int, hdrs: List[str], rows: List[List[str]]) -> None:
+        nonlocal table_index
+        if not rows:
+            return
+        if all(all(c == "" for c in row) for row in rows):
+            return
+        if all(h == "" for h in hdrs):
+            col_count = len(rows[0]) if rows else len(hdrs)
+            final_headers = [f"Col_{i}" for i in range(col_count)]
+            confidence = 0.4
+        else:
+            final_headers = [h if h else f"Col_{i}" for i, h in enumerate(hdrs)]
+            confidence = 1.0 if any(h != "" for h in hdrs) else 0.4
+        tables.append(TableStructure(
+            table_index=table_index,
+            table_id=f"tbl_{doc_id_suffix}_{table_index:04d}",
+            page=page,
+            caption=None,
+            headers=final_headers,
+            rows=rows,
+            header_mapping_confidence=confidence,
+            raw_html=None,
+        ))
+        table_index += 1
+
     for chunk in page_chunks:
         page_md: str = chunk.get("text", "")
-        page_num: int = chunk["metadata"]["page_number"]  # pymupdf4llm returns 1-indexed
+        page_num: int = chunk["metadata"]["page_number"]  # 1-indexed
 
         lines = page_md.splitlines()
         in_table = False
         headers: List[str] = []
         data_rows: List[List[str]] = []
-
-        def _flush(page: int, hdrs: List[str], rows: List[List[str]]) -> None:
-            nonlocal table_index
-            if not rows:
-                return
-            if all(all(c == "" for c in row) for row in rows):
-                return
-            if all(h == "" for h in hdrs):
-                col_count = len(rows[0]) if rows else len(hdrs)
-                final_headers = [f"Col_{i}" for i in range(col_count)]
-                confidence = 0.4
-            else:
-                final_headers = [h if h else f"Col_{i}" for i, h in enumerate(hdrs)]
-                confidence = 1.0 if all(h != "" for h in hdrs) else 0.4
-            tables.append(TableStructure(
-                table_index=table_index,
-                table_id=f"tbl_{doc_id_suffix}_{table_index:04d}",
-                page=page,
-                caption=None,
-                headers=final_headers,
-                rows=rows,
-                header_mapping_confidence=confidence,
-                raw_html=None,
-            ))
-            table_index += 1
 
         for line in lines:
             if "|" in line:
