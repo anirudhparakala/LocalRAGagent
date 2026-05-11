@@ -268,8 +268,8 @@ def test_cp07_06_hybrid_retrieval(test_ckb, shared_qdrant_store):
     candidates = retrieve_candidates(
         plan=plan,
         bm25_stores={ckb_id: bm25_store},
-        qdrant_store=qdrant_store,
-        conn=conn,
+        qdrant_stores=[qdrant_store],
+        conns={ckb_id: conn},
         ckb_config=ckb_config.runtime,
     )
 
@@ -331,13 +331,13 @@ def test_cp07_07_heuristic_reranking(test_ckb, shared_qdrant_store):
     bm25_store.load()
     qdrant_store = shared_qdrant_store
 
-    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, qdrant_store, conn, ckb_config.runtime)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [qdrant_store], {ckb_id: conn}, ckb_config.runtime)
 
     # Store top-3 RRF candidates before reranking
     top_rrf_chunk_ids = [c.chunk_id for c in candidates.candidates[:3]]
 
     # Rerank
-    evidence_list = rerank(plan, candidates, conn)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
 
     # Verify evidence list
     assert len(evidence_list.evidence) > 0, "No evidence after reranking"
@@ -396,11 +396,11 @@ def test_cp07_08_context_packaging(test_ckb, shared_qdrant_store):
     bm25_store.load()
     qdrant_store = shared_qdrant_store
 
-    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, qdrant_store, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [qdrant_store], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
 
     # Package context
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
 
     # Verify bundle structure
     assert len(bundle.evidence_blocks) > 0, "No evidence blocks"
@@ -447,9 +447,9 @@ def test_cp07_09_answer_generation(test_ckb, shared_qdrant_store):
     bm25_store.load()
     qdrant_store = shared_qdrant_store
 
-    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, qdrant_store, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [qdrant_store], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
 
     # Generate answer
     answer, outline_map = generate_answer(bundle, session, rag_config)
@@ -513,9 +513,9 @@ def test_cp07_10_answer_verification(test_ckb, shared_qdrant_store):
     bm25_store.load()
     qdrant_store = shared_qdrant_store
 
-    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, qdrant_store, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [qdrant_store], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, outline_map = generate_answer(bundle, session, rag_config)
 
     # Verify real answer
@@ -587,9 +587,9 @@ def test_cp07_11_full_vertical_slice(test_ckb, shared_qdrant_store):
     bm25_store.load()
     qdrant_store = shared_qdrant_store
 
-    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, qdrant_store, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [qdrant_store], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, outline_map = generate_answer(bundle, session, rag_config)
     verified = verify_answer(answer, bundle, session, rag_config)
 
@@ -649,9 +649,9 @@ def test_cp07_12_prompt_injection_end_to_end(test_ckb, shared_qdrant_store):
     bm25_store.load()
     qdrant_store = shared_qdrant_store
 
-    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, qdrant_store, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [qdrant_store], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
 
     # Verify strict grounding instructions (strict mode appends injection alert)
     assert "ALERT" in bundle.grounding_instructions
@@ -743,9 +743,9 @@ def test_cp07_16_anti_laundering_zero_overlap(test_ckb, shared_qdrant_store):
     bm25_store.load()
     qdrant_store = shared_qdrant_store
 
-    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, qdrant_store, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [qdrant_store], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
 
     # Create answer with zero keyword overlap with evidence
     # (completely made-up claim that shares NO keywords with cited chunks)

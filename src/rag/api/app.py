@@ -27,8 +27,8 @@ async def lifespan(app: FastAPI):
     app.state.rag_config = load_rag_config(rag_config_path)
     app.state.job_store = JobStore()
 
-    # Build session_index: session_id → primary ckb_id
-    session_index: dict[str, str] = {}
+    # Build session_index: session_id → list of ckb_ids
+    session_index: dict[str, list] = {}
     ckb_base_dir = app.state.ckb_config.ckb_base_dir
 
     if ckb_base_dir.exists():
@@ -49,7 +49,7 @@ async def lifespan(app: FastAPI):
                     try:
                         ckb_ids = json.loads(ckb_ids_json)
                         if ckb_ids:
-                            session_index[sid] = ckb_ids[0]
+                            session_index[sid] = ckb_ids
                     except (json.JSONDecodeError, IndexError):
                         continue
             except Exception:
@@ -65,6 +65,22 @@ async def lifespan(app: FastAPI):
             if not subdir.is_dir():
                 continue
             ckb_id = subdir.name
+            db_path = subdir / "data.db"
+
+            # Reset any source stuck at "indexing" from a prior crash.
+            # No ingest can be legitimately in-flight when the server just started.
+            if db_path.exists():
+                try:
+                    conn = get_db(db_path)
+                    conn.execute(
+                        "UPDATE source SET status=?, error_reason=? WHERE status=?",
+                        ("failed", "interrupted", "indexing"),
+                    )
+                    conn.commit()
+                    conn.close()
+                except Exception:
+                    pass
+
             store = BM25Store(ckb_id, app.state.ckb_config.runtime, base_dir=ckb_base_dir)
             try:
                 store.load()

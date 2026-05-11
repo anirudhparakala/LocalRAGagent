@@ -359,7 +359,7 @@ def test_a_ce_scores_propagated_and_ranked(monkeypatch):
         lambda self, pairs, **kwargs: fixed_scores,
     )
 
-    result = rerank(plan, candidate_set, conn)
+    result = rerank(plan, candidate_set, {"ckb_test": conn})
 
     # Score ordering
     assert result.evidence[0].chunk_id == candidates[0].chunk_id
@@ -411,7 +411,7 @@ def test_b_ce_load_failure_graceful_fallback(monkeypatch):
     plan = _make_plan(k_rerank_in=10, k_evidence=5, max_per_doc_post_rerank=5)
     candidate_set = _make_candidate_set(candidates)
 
-    result = rerank(plan, candidate_set, conn)
+    result = rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert result.trace.model_used == "heuristic_fallback"
     assert result.trace.batch_size == 0
@@ -445,8 +445,8 @@ def test_c_ce_already_loaded_singleton_no_reload(monkeypatch):
     plan = _make_plan(k_rerank_in=10, k_evidence=3, max_per_doc_post_rerank=5)
     candidate_set = _make_candidate_set(candidates)
 
-    rerank(plan, candidate_set, conn)
-    rerank(plan, candidate_set, conn)
+    rerank(plan, candidate_set, {"ckb_test": conn})
+    rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert init_count["n"] == 0, "CrossEncoder.__init__ must not be called when model already loaded"
 
@@ -471,8 +471,8 @@ def test_d_ce_already_failed_singleton_no_retry(monkeypatch):
     plan = _make_plan(k_rerank_in=10, k_evidence=3, max_per_doc_post_rerank=5)
     candidate_set = _make_candidate_set(candidates)
 
-    result1 = rerank(plan, candidate_set, conn)
-    result2 = rerank(plan, candidate_set, conn)
+    result1 = rerank(plan, candidate_set, {"ckb_test": conn})
+    result2 = rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert init_count["n"] == 0, "CrossEncoder.__init__ must not be retried after prior failure"
     assert result1.trace.model_used == "heuristic_fallback"
@@ -504,7 +504,7 @@ def test_e_ce_db_miss_some_input_count_unaffected(monkeypatch):
         lambda self, pairs, **kwargs: list(range(len(pairs), 0, -1)),
     )
 
-    result = rerank(plan, candidate_set, conn)
+    result = rerank(plan, candidate_set, {"ckb_test": conn})
 
     # input_count = min(8, 8) = 8, NOT reduced by DB misses
     assert result.trace.input_count == k_rerank_in
@@ -526,7 +526,7 @@ def test_f_ce_all_db_miss_returns_empty_evidence(monkeypatch):
     plan = _make_plan(k_rerank_in=10, k_evidence=4, max_per_doc_post_rerank=5)
     candidate_set = _make_candidate_set(candidates)
 
-    result = rerank(plan, candidate_set, conn)
+    result = rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert result.evidence == []
     assert result.trace.output_count == 0
@@ -556,7 +556,7 @@ def test_g_ce_negative_logit_scores_sorted_correctly(monkeypatch):
         lambda self, pairs, **kwargs: neg_scores,
     )
 
-    result = rerank(plan, candidate_set, conn)
+    result = rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert len(result.evidence) == 4
     # Sorted descending: -0.5 > -1.5 > -3.0 > -8.0
@@ -603,7 +603,7 @@ def test_h_ce_diversity_cap_enforced(monkeypatch):
         lambda self, pairs, **kwargs: list(range(len(pairs), 0, -1)),
     )
 
-    result = rerank(plan, candidate_set, conn)
+    result = rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert len(result.evidence) <= 2
     doc_ids = [e.doc_id for e in result.evidence]
@@ -643,7 +643,7 @@ def test_i_ce_k_rerank_in_truncation(monkeypatch):
 
     monkeypatch.setattr("sentence_transformers.CrossEncoder.predict", _mock_predict)
 
-    result = rerank(plan, candidate_set, conn)
+    result = rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert result.trace.input_count == k_rerank_in
     assert pairs_seen["count"] == k_rerank_in
@@ -671,7 +671,7 @@ def test_j_ce_k_evidence_cap_independent_of_k_rerank_in(monkeypatch):
         lambda self, pairs, **kwargs: list(range(len(pairs), 0, -1)),
     )
 
-    result = rerank(plan, candidate_set, conn)
+    result = rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert len(result.evidence) == k_evidence
     assert result.trace.output_count == k_evidence
@@ -698,7 +698,7 @@ def test_k_heuristic_formula_exact_score():
     plan = _make_plan(k_rerank_in=5, k_evidence=1, max_per_doc_post_rerank=5)
     candidate_set = _make_candidate_set([candidate])
 
-    result = HeuristicReranker().rerank(plan, candidate_set, conn)
+    result = HeuristicReranker().rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert len(result.evidence) == 1
     assert abs(result.evidence[0].rerank_score - expected) < 1e-9
@@ -731,7 +731,7 @@ def test_l_heuristic_proximity_bonus_fires_for_adjacent_chunks():
     plan = _make_plan(k_rerank_in=10, k_evidence=2, max_per_doc_post_rerank=5)
     candidate_set = _make_candidate_set(candidates)
 
-    result = HeuristicReranker().rerank(plan, candidate_set, conn)
+    result = HeuristicReranker().rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert len(result.evidence) == 2
     # Rank 1 should have the full proximity-bonus score
@@ -763,7 +763,7 @@ def test_m_heuristic_proximity_bonus_absent_when_far_apart():
     plan = _make_plan(k_rerank_in=10, k_evidence=2, max_per_doc_post_rerank=5)
     candidate_set = _make_candidate_set(candidates)
 
-    result = HeuristicReranker().rerank(plan, candidate_set, conn)
+    result = HeuristicReranker().rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert len(result.evidence) == 2
     assert abs(result.evidence[0].rerank_score - expected_rank1) < 1e-9
@@ -799,7 +799,7 @@ def test_n_heuristic_quality_score_from_metadata_json():
     plan = _make_plan(k_rerank_in=5, k_evidence=2, max_per_doc_post_rerank=5)
     candidate_set = _make_candidate_set(candidates)
 
-    result = HeuristicReranker().rerank(plan, candidate_set, conn)
+    result = HeuristicReranker().rerank(plan, candidate_set, {"ckb_test": conn})
 
     # High-quality chunk should score higher and sort first
     hq_chunk = next(e for e in result.evidence if e.chunk_id == "chk_hq_0000")
@@ -827,7 +827,7 @@ def test_o_heuristic_diversity_cap_enforced():
     plan = _make_plan(k_rerank_in=10, k_evidence=4, max_per_doc_post_rerank=1)
     candidate_set = _make_candidate_set(candidates)
 
-    result = HeuristicReranker().rerank(plan, candidate_set, conn)
+    result = HeuristicReranker().rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert len(result.evidence) == 1
     assert result.evidence[0].doc_id == "doc_same"
@@ -847,7 +847,7 @@ def test_p_heuristic_db_miss_some_input_count_unaffected():
     plan = _make_plan(k_rerank_in=n_total, k_evidence=n_total, max_per_doc_post_rerank=5)
     candidate_set = _make_candidate_set(candidates)
 
-    result = HeuristicReranker().rerank(plan, candidate_set, conn)
+    result = HeuristicReranker().rerank(plan, candidate_set, {"ckb_test": conn})
 
     # input_count = min(6, 6) = 6, output_count = 3 (DB hits only)
     assert result.trace.input_count == n_total
@@ -879,7 +879,7 @@ def test_q_empty_candidates_guard_no_model_instantiation(monkeypatch):
         ),
     )
 
-    result = rerank(plan=None, candidates=empty_set, conn=None)
+    result = rerank(plan=None, candidates=empty_set, conns=None)
 
     assert result.evidence == []
     assert result.trace.input_count == 0
@@ -911,7 +911,7 @@ def test_r_input_count_is_min_not_db_hits(monkeypatch):
         lambda self, pairs, **kwargs: list(range(len(pairs), 0, -1)),
     )
 
-    result = rerank(plan, candidate_set, conn)
+    result = rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert result.trace.input_count == min(n_candidates, k_rerank_in)  # 15
     assert result.trace.output_count == n_in_db  # 5
@@ -939,7 +939,7 @@ def test_s_evidence_chunk_all_fields_populated(monkeypatch):
         lambda self, pairs, **kwargs: [2.5],
     )
 
-    result = rerank(plan, candidate_set, conn)
+    result = rerank(plan, candidate_set, {"ckb_test": conn})
 
     assert len(result.evidence) == 1
     e = result.evidence[0]
@@ -1466,7 +1466,7 @@ def test_chain_not_found_true_ollama_never_called(monkeypatch):
     )
 
     # Step: rerank
-    evidence_list = rerank(plan, candidate_set, conn)
+    evidence_list = rerank(plan, candidate_set, {"ckb_test": conn})
 
     # Step: evaluate_not_found (entities=[], so 3-signal gate)
     qur = _make_qur(entities=[])
@@ -1533,7 +1533,7 @@ def test_chain_not_found_false_generator_proceeds(monkeypatch):
         lambda self, pairs, **kwargs: fixed_scores,
     )
 
-    evidence_list = rerank(plan, candidate_set, conn)
+    evidence_list = rerank(plan, candidate_set, {"ckb_test": conn})
     qur = _make_qur(entities=[])
     config = _make_not_found_config()
     decision = evaluate_not_found(evidence_list, qur, config)
@@ -1733,13 +1733,13 @@ def test_gap08_a_first_failure_retry_on_second_call(monkeypatch):
     candidate_set = _make_candidate_set(candidates)
 
     # First call — load fails (attempt 1)
-    result1 = rerank(plan, candidate_set, conn)
+    result1 = rerank(plan, candidate_set, {"ckb_test": conn})
     assert rm._CE_LOAD_ATTEMPTS == 1
     assert rm._CE_MODEL is rm._UNLOADED  # still retryable
     assert result1.trace.model_used == "heuristic_fallback"
 
     # Second call — must re-enter load block (retry confirmed by init being called again)
-    rerank(plan, candidate_set, conn)
+    rerank(plan, candidate_set, {"ckb_test": conn})
     assert init_calls["n"] == 2
 
 
@@ -1770,13 +1770,13 @@ def test_gap08_b_three_failures_permanent(monkeypatch):
 
     # Three failures
     for _ in range(3):
-        rerank(plan, candidate_set, conn)
+        rerank(plan, candidate_set, {"ckb_test": conn})
     assert rm._CE_LOAD_ATTEMPTS == 3
     assert rm._CE_MODEL is None  # permanent
 
     # Fourth call — does NOT re-enter load block
     calls_before = init_calls["n"]
-    result4 = rerank(plan, candidate_set, conn)
+    result4 = rerank(plan, candidate_set, {"ckb_test": conn})
     assert init_calls["n"] == calls_before  # init never called again
     assert result4.trace.model_used == "heuristic_fallback"
 
@@ -1811,12 +1811,12 @@ def test_gap08_c_successful_second_attempt(monkeypatch):
     candidate_set = _make_candidate_set(candidates)
 
     # First call: transient failure → heuristic
-    result1 = rerank(plan, candidate_set, conn)
+    result1 = rerank(plan, candidate_set, {"ckb_test": conn})
     assert result1.trace.model_used == "heuristic_fallback"
     assert rm._CE_MODEL is rm._UNLOADED
 
     # Second call: load succeeds → CE model used
-    result2 = rerank(plan, candidate_set, conn)
+    result2 = rerank(plan, candidate_set, {"ckb_test": conn})
     assert rm._CE_MODEL is not None
     assert rm._CE_MODEL is not rm._UNLOADED
     assert result2.trace.model_used != "heuristic_fallback"
@@ -1910,7 +1910,7 @@ def test_gap10_a_stored_estimate_used_over_char_ratio(monkeypatch):
     plan = _make_plan(k_rerank_in=5, k_evidence=5, max_per_doc_post_rerank=5)
     cfg = _make_packager_config()
 
-    result = package_context(evidence, plan, conn, cfg)
+    result = package_context(evidence, plan, {"ckb_test": conn}, cfg)
 
     # Stored value 80 used — NOT 100 (char-ratio)
     assert result.trace.evidence_token_count == 80
@@ -1933,7 +1933,7 @@ def test_gap10_b_none_estimate_falls_back_to_char_ratio(monkeypatch):
     plan = _make_plan(k_rerank_in=5, k_evidence=5, max_per_doc_post_rerank=5)
     cfg = _make_packager_config()
 
-    result = package_context(evidence, plan, conn, cfg)
+    result = package_context(evidence, plan, {"ckb_test": conn}, cfg)
 
     assert result.trace.evidence_token_count == 100  # char-ratio fallback
 
@@ -1955,7 +1955,7 @@ def test_gap10_c_zero_estimate_falls_back_to_char_ratio(monkeypatch):
     plan = _make_plan(k_rerank_in=5, k_evidence=5, max_per_doc_post_rerank=5)
     cfg = _make_packager_config()
 
-    result = package_context(evidence, plan, conn, cfg)
+    result = package_context(evidence, plan, {"ckb_test": conn}, cfg)
 
     assert result.trace.evidence_token_count == 100  # char-ratio fallback
 
@@ -1986,7 +1986,7 @@ def test_gap10_d_budget_cap_uses_stored_value(monkeypatch):
     plan = _make_plan(k_rerank_in=5, k_evidence=5, max_per_doc_post_rerank=5)
     cfg = _make_packager_config()
 
-    result = package_context(evidence, plan, conn, cfg)
+    result = package_context(evidence, plan, {"ckb_test": conn}, cfg)
 
     # Stored values (4000 + something) >> char-ratio would give (100 + 100 = 200)
     # If stored was ignored, total would be ~200; using stored gives ~4100

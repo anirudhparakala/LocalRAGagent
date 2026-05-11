@@ -5,7 +5,7 @@ Per CP-15 + spec_patch_not_found_gate CP-GATE-3.
 
 import re
 import sqlite3
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 
 from ..models.schemas import NotFoundDecision, QueryUnderstandingResult, RerankedEvidenceList
 
@@ -24,19 +24,26 @@ def _extract_bm25_terms(text: str) -> List[str]:
     return [t for t in tokens if len(t) >= 3 and t not in _STOPWORDS]
 
 
-def prefetch_chunk_texts(conn: sqlite3.Connection, chunk_ids: List[str]) -> Dict[str, str]:
-    """Fetch text_norm for the given chunk_ids from SQLite.
+def prefetch_chunk_texts(
+    conns: Dict[str, sqlite3.Connection], chunk_ids: List[str]
+) -> Dict[str, str]:
+    """Fetch text_norm for the given chunk_ids across multiple CKB databases.
 
     Returns {chunk_id: text_norm} for rows found; missing IDs are omitted.
     """
-    if not chunk_ids:
+    if not chunk_ids or not conns:
         return {}
+    result: Dict[str, str] = {}
     placeholders = ",".join("?" * len(chunk_ids))
-    cursor = conn.execute(
-        f"SELECT chunk_id, text_norm FROM chunk WHERE chunk_id IN ({placeholders})",
-        chunk_ids,
-    )
-    return {row[0]: row[1] for row in cursor.fetchall() if row[1] is not None}
+    for conn in conns.values():
+        cursor = conn.execute(
+            f"SELECT chunk_id, text_norm FROM chunk WHERE chunk_id IN ({placeholders})",
+            chunk_ids,
+        )
+        for row in cursor.fetchall():
+            if row[1] is not None and row[0] not in result:
+                result[row[0]] = row[1]
+    return result
 
 
 def evaluate_not_found(

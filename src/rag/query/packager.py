@@ -6,7 +6,7 @@ Per CP-07, PHASE2_RAG_BUILD_SPEC.md Step 6.
 import sqlite3
 import time
 from collections import defaultdict
-from typing import List
+from typing import Dict, List
 
 from ..models.schemas import (
     RetrievalPlan,
@@ -17,13 +17,13 @@ from ..models.schemas import (
     CitationEntry,
     BundleTrace,
 )
-from ..db.ops_chunk import get_chunks_by_ids
+from ..db.ops_chunk import get_chunks_by_ids_multi
 
 
 def package_context(
     evidence: RerankedEvidenceList,
     plan: RetrievalPlan,
-    conn: sqlite3.Connection,
+    conns: Dict[str, sqlite3.Connection],
     rag_config: dict,
 ) -> ContextBundle:
     """Package evidence into context bundle with citations.
@@ -35,7 +35,7 @@ def package_context(
     Args:
         evidence: RerankedEvidenceList
         plan: RetrievalPlan
-        conn: SQLite connection
+        conns: Dict keyed by ckb_id → sqlite3.Connection
         rag_config: RAGConfig dict (for context_packaging_budgets, token_estimation)
 
     Returns:
@@ -60,7 +60,7 @@ def package_context(
 
     # 1. Load chunk data
     chunk_ids = [e.chunk_id for e in evidence.evidence]
-    chunks = get_chunks_by_ids(conn, chunk_ids)
+    chunks = get_chunks_by_ids_multi(conns, chunk_ids)
     chunk_map = {c["chunk_id"]: c for c in chunks}
 
     # 2. Get budget parameters from config
@@ -69,7 +69,7 @@ def package_context(
     ctx_evidence_ratio = rag_config.context_packaging_budgets["ratios"]["ctx_evidence_ratio"]
     ctx_output_reserve = rag_config.context_packaging_budgets["ratios"]["ctx_output_reserve_ratio"]
     ctx_safety_buffer = rag_config.context_packaging_budgets["ratios"]["ctx_safety_buffer_ratio"]
-    max_per_doc_post_rerank = rag_config.dedup_and_diversity.get("max_per_doc_post_rerank", 2)
+    max_per_doc_post_rerank = plan.rerank.max_per_doc_post_rerank
     min_rerank_score = rag_config.dedup_and_diversity.get("min_rerank_score", 0.0)
 
     # Calculate evidence budget in tokens
@@ -305,8 +305,6 @@ CITATION RULES (NON-NEGOTIABLE):
    Do NOT write a factual sentence without a citation at the end.
 2. Use ONLY the [D#.C#] format. Never use [1], (1), footnotes, or any other format.
 3. If you are not sure which chunk supports a claim, do NOT make the claim.
-4. If the evidence chunks do not contain the answer, output exactly:
-   "Not found in selected sources." and nothing else.
 
 FORMAT:
 {format_instruction}"""

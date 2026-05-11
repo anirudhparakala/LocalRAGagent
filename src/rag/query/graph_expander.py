@@ -7,9 +7,9 @@ scores via heuristic mini-rerank, enforces per-seed and total caps.
 """
 
 import sqlite3
-from typing import List
+from typing import Dict, List
 
-from ..db.ops_chunk import get_chunks_by_ids
+from ..db.ops_chunk import get_chunks_by_ids_multi
 from ..models.schemas import ExpansionCandidate, EvidenceChunk, GraphPolicyConfig
 
 # Edge type preference order for cap enforcement and deterministic tie-breaking
@@ -19,14 +19,14 @@ _EDGE_PRIORITY = {"adjacent": 0, "parent": 1, "references": 2}
 def expand_graph(
     seeds: List[EvidenceChunk],
     graph_policy: GraphPolicyConfig,
-    conn: sqlite3.Connection,
+    conns: Dict[str, sqlite3.Connection],
 ) -> List[ExpansionCandidate]:
     """Expand reranked evidence via graph edges.
 
     Args:
         seeds: Top plan.graph_policy.seed_k chunks from rerank output.
         graph_policy: GraphPolicyConfig from RetrievalPlan.
-        conn: SQLite connection (same one the reranker already holds).
+        conns: Dict keyed by ckb_id → sqlite3.Connection.
 
     Returns:
         Sorted list of ExpansionCandidates (capped at expansion_cap_total).
@@ -57,7 +57,8 @@ def expand_graph(
             continue
 
         placeholders = ",".join("?" * len(edge_allowlist))
-        cursor = conn.cursor()
+        _seed_conn = conns.get(seed.ckb_id) or next(iter(conns.values()))
+        cursor = _seed_conn.cursor()
 
         # Bidirectional edge query (both from and to)
         cursor.execute(
@@ -113,7 +114,7 @@ def expand_graph(
         return []
 
     # --- Step 4: Batch fetch text and metadata from SQLite ---
-    fetched = get_chunks_by_ids(conn, [ec.chunk_id for ec in expansion_candidates])
+    fetched = get_chunks_by_ids_multi(conns, [ec.chunk_id for ec in expansion_candidates])
     fetched_map = {c["chunk_id"]: c for c in fetched}
 
     enriched = []

@@ -202,8 +202,8 @@ class TestGap02MultiCKBRetrieval:
             retrieve_candidates(
                 plan,
                 bm25_stores={},
-                qdrant_store=_FakeQdrantStore(),
-                conn=conn,
+                qdrant_stores=[_FakeQdrantStore()],
+                conns={"_": conn},
                 ckb_config={"embedding": {"model_id": "test", "host": "http://localhost:11434",
                                            "query_keep_alive": "0"}},
             )
@@ -222,7 +222,7 @@ class TestGap02MultiCKBRetrieval:
         }
         qdrant_store = _FakeQdrantStore()
         plan = _make_plan(ckb_ids=["ckb_1"])
-        result = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, {})
+        result = retrieve_candidates(plan, bm25_stores, [qdrant_store], {"ckb_1": conn, "ckb_2": conn}, {})
         chunk_ids = [c.chunk_id for c in result.candidates]
         assert "chk_a_0000" in chunk_ids
 
@@ -242,7 +242,7 @@ class TestGap02MultiCKBRetrieval:
         }
         qdrant_store = _FakeQdrantStore()
         plan = _make_plan(ckb_ids=["ckb_1", "ckb_2"])
-        result = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, {})
+        result = retrieve_candidates(plan, bm25_stores, [qdrant_store], {"ckb_1": conn, "ckb_2": conn}, {})
         chunk_ids = [c.chunk_id for c in result.candidates]
         assert "chk_ckb1_0000" in chunk_ids, "ckb_1 chunk must appear in union"
         assert "chk_ckb2_0000" in chunk_ids, "ckb_2 chunk must appear in union"
@@ -267,7 +267,7 @@ class TestGap02MultiCKBRetrieval:
         }
         qdrant_store = _FakeQdrantStore()
         plan = _make_plan(ckb_ids=["ckb_1", "ckb_2"])
-        result = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, {})
+        result = retrieve_candidates(plan, bm25_stores, [qdrant_store], {"ckb_1": conn, "ckb_2": conn}, {})
         # Chunk must appear exactly once
         matching = [c for c in result.candidates if c.chunk_id == "chk_shared_0000"]
         assert len(matching) == 1, "Deduped chunk must appear exactly once"
@@ -290,7 +290,7 @@ class TestGap02MultiCKBRetrieval:
         qdrant_store = _FakeQdrantStore()
         plan = _make_plan(ckb_ids=["ckb_1", "ckb_2"])
         # Must not raise; ckb_2 BM25 contributions are just zero
-        result = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, {})
+        result = retrieve_candidates(plan, bm25_stores, [qdrant_store], {"ckb_1": conn, "ckb_2": conn}, {})
         assert result is not None
 
 
@@ -568,7 +568,7 @@ class TestGap04PreRerankDiversityCap:
             max_per_doc_pre_rerank=1,  # ← strict cap
             k_evidence=10,
         )
-        result = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, {})
+        result = retrieve_candidates(plan, bm25_stores, [qdrant_store], {"ckb_1": conn, "ckb_2": conn}, {})
         doc_a_chunks = [c for c in result.candidates if c.doc_id == "doc_A"]
         assert len(doc_a_chunks) <= 1, (
             f"max_per_doc_pre_rerank=1 must allow at most 1 chunk from doc_A; "
@@ -597,7 +597,7 @@ class TestGap04PreRerankDiversityCap:
             max_per_doc_pre_rerank=3,  # default
             k_evidence=10,
         )
-        result = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, {})
+        result = retrieve_candidates(plan, bm25_stores, [qdrant_store], {"ckb_1": conn, "ckb_2": conn}, {})
         doc_a_chunks = [c for c in result.candidates if c.doc_id == "doc_A"]
         assert len(doc_a_chunks) <= 3
         assert len(doc_a_chunks) >= 1, "Some chunks from doc_A must be present"
@@ -631,7 +631,7 @@ class TestGap05RRFScoreCorrectness:
             _qdrant_hit(chunk_id, "doc_0", "ckb_1", score=1.0)  # rank 1
         ])
         plan = _make_plan(ckb_ids=["ckb_1"], rrf_k=k)
-        result = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, {})
+        result = retrieve_candidates(plan, bm25_stores, [qdrant_store], {"ckb_1": conn, "ckb_2": conn}, {})
         matches = [c for c in result.candidates if c.chunk_id == chunk_id]
         assert len(matches) == 1
         assert abs(matches[0].rrf_score - expected_rrf) < 1e-9, (
@@ -662,7 +662,7 @@ class TestGap05RRFScoreCorrectness:
             _qdrant_hit(chunk_a, "doc_0", "ckb_1", score=0.8)
         ])
         plan = _make_plan(ckb_ids=["ckb_1"], rrf_k=k)
-        result = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, {})
+        result = retrieve_candidates(plan, bm25_stores, [qdrant_store], {"ckb_1": conn, "ckb_2": conn}, {})
         b_candidates = [c for c in result.candidates if c.chunk_id == chunk_b]
         assert len(b_candidates) == 1
         assert abs(b_candidates[0].rrf_score - expected_rrf) < 1e-9, (
@@ -693,7 +693,7 @@ class TestGap05RRFScoreCorrectness:
             _qdrant_hit("chk_c", "doc_2", "ckb_1", score=0.8),  # rank 2
         ])
         plan = _make_plan(ckb_ids=["ckb_1"])
-        result = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, {})
+        result = retrieve_candidates(plan, bm25_stores, [qdrant_store], {"ckb_1": conn, "ckb_2": conn}, {})
         rrf_scores = [c.rrf_score for c in result.candidates]
         assert rrf_scores == sorted(rrf_scores, reverse=True), (
             "Candidates must be sorted by RRF score descending"
@@ -724,7 +724,7 @@ class TestGap05RRFScoreCorrectness:
         qdrant_store = _FakeQdrantStore(qdrant_hits)
         plan = _make_plan(ckb_ids=["ckb_1"])
         start = time.time()
-        result = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, {})
+        result = retrieve_candidates(plan, bm25_stores, [qdrant_store], {"ckb_1": conn, "ckb_2": conn}, {})
         elapsed_ms = (time.time() - start) * 1000
         assert len(result.candidates) > 0
         assert elapsed_ms < 50, (
@@ -928,7 +928,7 @@ class TestGap07bChainNotFoundFalseWithMockOllama:
                 fusion_method="rrf", time_ms=0,
             ),
         )
-        evidence_list = rerank(plan, candidate_set, conn)
+        evidence_list = rerank(plan, candidate_set, {"ckb_test": conn})
 
         not_found_config = {
             "not_found_policy": {

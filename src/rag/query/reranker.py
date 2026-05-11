@@ -7,9 +7,9 @@ import logging
 import sqlite3
 import time
 from collections import defaultdict
-from typing import List, Optional, Protocol, runtime_checkable
+from typing import Dict, List, Optional, Protocol, runtime_checkable
 
-from ..db.ops_chunk import get_chunks_by_ids
+from ..db.ops_chunk import get_chunks_by_ids_multi
 from ..models.schemas import (
     CandidateSet,
     EvidenceChunk,
@@ -38,7 +38,7 @@ class Reranker(Protocol):
         self,
         plan: RetrievalPlan,
         candidates: CandidateSet,
-        conn: sqlite3.Connection,
+        conns: Dict[str, sqlite3.Connection],
     ) -> RerankedEvidenceList: ...
 
 
@@ -53,7 +53,7 @@ class HeuristicReranker:
         self,
         plan: RetrievalPlan,
         candidates: CandidateSet,
-        conn: sqlite3.Connection,
+        conns: Dict[str, sqlite3.Connection],
     ) -> RerankedEvidenceList:
         start_time = time.time()
 
@@ -63,7 +63,7 @@ class HeuristicReranker:
 
         # Load chunk metadata from DB
         chunk_ids = [c.chunk_id for c in truncated]
-        chunks = get_chunks_by_ids(conn, chunk_ids)
+        chunks = get_chunks_by_ids_multi(conns, chunk_ids)
         chunk_map = {c["chunk_id"]: c for c in chunks}
 
         # Proximity bonus: anchor set is truncated[:10]
@@ -141,27 +141,31 @@ class HeuristicReranker:
         graph_expansions_added = 0
         graph_expansion_time_ms = 0
 
-        if plan.graph_policy.enabled and evidence and conn is not None:
+        if plan.graph_policy.enabled and evidence and conns:
             graph_start = time.time()
             seeds = evidence[:plan.graph_policy.seed_k]
-            expansion_candidates = expand_graph(seeds, plan.graph_policy, conn)
+            expansion_candidates = expand_graph(seeds, plan.graph_policy, conns)
 
             existing_chunk_ids = {e.chunk_id for e in evidence}
+            seed_score_map = {s.chunk_id: s.rerank_score for s in seeds}
+            _type_factor = {"adjacent": 0.95, "parent": 0.85, "references": 0.70}
 
             for ec in expansion_candidates:
                 if ec.chunk_id in existing_chunk_ids:
                     continue
+                seed_score = seed_score_map.get(ec.graph_seed_chunk_id, 0.0)
+                graph_score = seed_score * _type_factor.get(ec.edge_type, 0.80)
                 evidence.append(EvidenceChunk(
                     chunk_id=ec.chunk_id,
                     doc_id=ec.doc_id,
                     ckb_id=ec.ckb_id,
-                    rerank_score=ec.mini_rerank_score,
+                    rerank_score=graph_score,
                     rerank_rank=0,           # reassigned below
                     provenance="graph_expansion",
                     rrf_score=0.0,
                     source_retrievers=[],
                     graph_seed_chunk_id=ec.graph_seed_chunk_id,
-                    quality_tier="nominal",  # graph-expansion chunks default to nominal
+                    quality_tier="nominal",
                 ))
                 graph_expansions_added += 1
                 existing_chunk_ids.add(ec.chunk_id)
@@ -172,6 +176,10 @@ class HeuristicReranker:
                 e.rerank_rank = i
 
             graph_expansion_time_ms = int((time.time() - graph_start) * 1000)
+            logger.info(
+                "graph_expansion: added=%d candidates=%d time_ms=%d",
+                graph_expansions_added, len(expansion_candidates), graph_expansion_time_ms,
+            )
 
         elapsed_ms = int((time.time() - start_time) * 1000)
         trace = RerankTrace(
@@ -194,7 +202,7 @@ class CrossEncoderReranker:
         self,
         plan: RetrievalPlan,
         candidates: CandidateSet,
-        conn: sqlite3.Connection,
+        conns: Dict[str, sqlite3.Connection],
     ) -> RerankedEvidenceList:
         global _CE_MODEL, _CE_LOAD_ATTEMPTS
 
@@ -227,7 +235,7 @@ class CrossEncoderReranker:
                 "CrossEncoder unavailable (%s); using heuristic fallback",
                 "permanent" if _CE_MODEL is None else "transient, will retry",
             )
-            return HeuristicReranker().rerank(plan, candidates, conn)
+            return HeuristicReranker().rerank(plan, candidates, conns)
 
         start_time = time.time()
 
@@ -237,7 +245,7 @@ class CrossEncoderReranker:
 
         # Load chunk texts from DB
         chunk_ids = [c.chunk_id for c in truncated]
-        chunks = get_chunks_by_ids(conn, chunk_ids)
+        chunks = get_chunks_by_ids_multi(conns, chunk_ids)
         chunk_map = {c["chunk_id"]: c for c in chunks}
 
         # Build pairs for scoring — skip candidates not in DB
@@ -314,27 +322,31 @@ class CrossEncoderReranker:
         graph_expansions_added = 0
         graph_expansion_time_ms = 0
 
-        if plan.graph_policy.enabled and evidence and conn is not None:
+        if plan.graph_policy.enabled and evidence and conns:
             graph_start = time.time()
             seeds = evidence[:plan.graph_policy.seed_k]
-            expansion_candidates = expand_graph(seeds, plan.graph_policy, conn)
+            expansion_candidates = expand_graph(seeds, plan.graph_policy, conns)
 
             existing_chunk_ids = {e.chunk_id for e in evidence}
+            seed_score_map = {s.chunk_id: s.rerank_score for s in seeds}
+            _type_factor = {"adjacent": 0.95, "parent": 0.85, "references": 0.70}
 
             for ec in expansion_candidates:
                 if ec.chunk_id in existing_chunk_ids:
                     continue
+                seed_score = seed_score_map.get(ec.graph_seed_chunk_id, 0.0)
+                graph_score = seed_score * _type_factor.get(ec.edge_type, 0.80)
                 evidence.append(EvidenceChunk(
                     chunk_id=ec.chunk_id,
                     doc_id=ec.doc_id,
                     ckb_id=ec.ckb_id,
-                    rerank_score=ec.mini_rerank_score,
+                    rerank_score=graph_score,
                     rerank_rank=0,           # reassigned below
                     provenance="graph_expansion",
                     rrf_score=0.0,
                     source_retrievers=[],
                     graph_seed_chunk_id=ec.graph_seed_chunk_id,
-                    quality_tier="nominal",  # graph-expansion chunks default to nominal
+                    quality_tier="nominal",
                 ))
                 graph_expansions_added += 1
                 existing_chunk_ids.add(ec.chunk_id)
@@ -345,6 +357,10 @@ class CrossEncoderReranker:
                 e.rerank_rank = i
 
             graph_expansion_time_ms = int((time.time() - graph_start) * 1000)
+            logger.info(
+                "graph_expansion: added=%d candidates=%d time_ms=%d",
+                graph_expansions_added, len(expansion_candidates), graph_expansion_time_ms,
+            )
 
         elapsed_ms = int((time.time() - start_time) * 1000)
         trace = RerankTrace(
@@ -363,9 +379,9 @@ class CrossEncoderReranker:
 def rerank(
     plan: Optional[RetrievalPlan],
     candidates: CandidateSet,
-    conn: Optional[sqlite3.Connection],
+    conns: Optional[Dict[str, sqlite3.Connection]],
 ) -> RerankedEvidenceList:
-    """Module-level rerank function. Preserves existing call-site interface.
+    """Module-level rerank function.
 
     Uses CrossEncoderReranker (with automatic heuristic fallback on load failure).
 
@@ -386,4 +402,4 @@ def rerank(
             ),
         )
 
-    return CrossEncoderReranker().rerank(plan, candidates, conn)
+    return CrossEncoderReranker().rerank(plan, candidates, conns)

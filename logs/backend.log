@@ -356,3 +356,1412 @@ INFO:     127.0.0.1:54821 - "GET /api/ckbs/stress_science/jobs/aa8a8f54-9d59-4e2
 INFO:     127.0.0.1:54823 - "GET /api/ckbs/stress_science/jobs/aa8a8f54-9d59-4e28-b309-105a98a83724 HTTP/1.1" 404 Not Found
 INFO:     127.0.0.1:54309 - "GET /api/ckbs/stress_science/jobs/aa8a8f54-9d59-4e28-b309-105a98a83724 HTTP/1.1" 404 Not Found
 INFO:     127.0.0.1:54312 - "GET /api/ckbs/stress_science/jobs/aa8a8f54-9d59-4e28-b309-105a98a83724 HTTP/1.1" 404 Not Found
+spaCy / en_core_web_sm unavailable — spaCy edge extraction disabled: numpy.dtype size changed, may indicate binary incompatibility. Expected 96 from C header, got 88 from PyObject
+INFO:     Started server process [61288]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:62214 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62221 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+spaCy model en_core_web_sm not available; NER disabled
+<All keys matched successfully>
+citation density 0.62 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/d2faf03d-5e2b-46bd-9f80-84d0e51400c7/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/d2faf03d-5e2b-46bd-9f80-84d0e51400c7 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.44 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/19e947e2-1db0-44c3-861a-c85575dbf1db/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/19e947e2-1db0-44c3-861a-c85575dbf1db HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.33 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/6fc79312-7975-412a-9158-f2a3f74e5647/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/6fc79312-7975-412a-9158-f2a3f74e5647 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.67 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/88e4f8c5-8b87-40f7-8af3-e5ee8d352e47/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/88e4f8c5-8b87-40f7-8af3-e5ee8d352e47 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.60 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/c771ecf7-70a3-4280-b92a-56a71b57c820/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/c771ecf7-70a3-4280-b92a-56a71b57c820 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.62 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/f521bfc8-8edc-461d-8439-20486e66672e/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/f521bfc8-8edc-461d-8439-20486e66672e HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.50 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/108a42b8-80f4-4a3c-9c89-0335e4df9d2a/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/108a42b8-80f4-4a3c-9c89-0335e4df9d2a HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.33 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/2667d1ab-d45c-4002-9997-e339ade8575a/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/2667d1ab-d45c-4002-9997-e339ade8575a HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+INFO:     127.0.0.1:49381 - "POST /api/sessions/0e551582-8408-4e8b-9ad5-5b74efdae30d/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/0e551582-8408-4e8b-9ad5-5b74efdae30d HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.50 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/bdc15b7e-6e39-43d7-b48f-adcc7a0538a9/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/bdc15b7e-6e39-43d7-b48f-adcc7a0538a9 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.25 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/91616b34-f67a-45d4-825b-84c96dea643b/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/91616b34-f67a-45d4-825b-84c96dea643b HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.00 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/73016ef5-ab1b-4a23-8a8a-e113b16a0a4c/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/73016ef5-ab1b-4a23-8a8a-e113b16a0a4c HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.25 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/239486bd-dfed-46e8-8038-b777ac0e5b59/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/239486bd-dfed-46e8-8038-b777ac0e5b59 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+INFO:     127.0.0.1:49381 - "POST /api/sessions/2573e7ab-f2d9-41d4-8540-0f3369c98a62/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/2573e7ab-f2d9-41d4-8540-0f3369c98a62 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.00 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/9b9df7a3-f9d0-44b6-bb7b-a9da74c3eee1/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/9b9df7a3-f9d0-44b6-bb7b-a9da74c3eee1 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.57 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/4d11aff1-5485-46c4-9097-ae68175faa41/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/4d11aff1-5485-46c4-9097-ae68175faa41 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.50 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/21747338-cb0e-4596-bb9a-0e6835412b69/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/21747338-cb0e-4596-bb9a-0e6835412b69 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.50 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/8d21440f-72ef-450f-8603-f6aab3414a2e/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/8d21440f-72ef-450f-8603-f6aab3414a2e HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.67 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/5fff78b4-8bef-4d11-8e69-e90412af40fc/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/5fff78b4-8bef-4d11-8e69-e90412af40fc HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49381 - "POST /api/sessions HTTP/1.1" 201 Created
+citation density 0.00 below threshold 0.70
+INFO:     127.0.0.1:49381 - "POST /api/sessions/6909f3da-216d-44e4-a0fa-9965cca887e5/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49381 - "DELETE /api/sessions/6909f3da-216d-44e4-a0fa-9965cca887e5 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:62195 - "DELETE /api/ckbs/stress_legal/sources/src_3deae53869b2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61879 - "DELETE /api/ckbs/stress_legal/sources/src_46ff8eab6e49 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52751 - "POST /api/ckbs/stress_legal/sources/upload HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:52755 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52757 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52759 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52762 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52766 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52768 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52772 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52775 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63572 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63576 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63585 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63588 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63590 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63593 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63596 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63599 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63602 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63604 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63609 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58355 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58358 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58362 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58368 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+=== Document parser messages ===
+Using Tesseract for OCR processing.
+OCR on page.number=0/1.
+
+INFO:     127.0.0.1:58804 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58808 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58810 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58812 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58815 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58818 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58820 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58822 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58824 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58827 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58829 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58831 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58834 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58836 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55885 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55887 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55889 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55891 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55897 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55900 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55904 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+extract_spacy_edges: spaCy unavailable, returning empty edge list.
+INFO:     127.0.0.1:55907 - "GET /api/ckbs/stress_legal/jobs/9d49b506-e43d-436b-a588-b7bc7c1a57fa HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52330 - "POST /api/ckbs/stress_legal/sources/upload HTTP/1.1" 202 Accepted
+=== Document parser messages ===
+                                                            Using Tesseract for OCR processing.
+OCR on page.number=0/1.
+
+extract_spacy_edges: spaCy unavailable, returning empty edge list.
+INFO:     127.0.0.1:59385 - "GET /api/ckbs/stress_legal/jobs/11a1fbdd-5cf0-4a78-b7f9-66e7601bb295 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53317 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53317 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:53317 - "POST /api/sessions/f857a8f4-c075-4563-a102-b9325560757d/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:64597 - "DELETE /api/sessions/f857a8f4-c075-4563-a102-b9325560757d HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:64597 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:64597 - "POST /api/sessions/2565c7ee-6e35-4fcd-863f-ee8efaf99ca1/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:64630 - "DELETE /api/sessions/2565c7ee-6e35-4fcd-863f-ee8efaf99ca1 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:64630 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:64630 - "POST /api/sessions/63e4dc85-a4d3-4745-9d7f-67fb2eca2872/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:49986 - "DELETE /api/sessions/63e4dc85-a4d3-4745-9d7f-67fb2eca2872 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49986 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:49986 - "POST /api/sessions/5269fc4c-dfcb-451a-9ef7-a9297f52a1de/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:55484 - "DELETE /api/sessions/5269fc4c-dfcb-451a-9ef7-a9297f52a1de HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:55484 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:55484 - "POST /api/sessions/7a3f69b3-2de8-4272-93a2-a0904b52e3e9/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:64146 - "DELETE /api/sessions/7a3f69b3-2de8-4272-93a2-a0904b52e3e9 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:64146 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:64146 - "POST /api/sessions/2571d489-a05d-4fb9-9365-6e34ac0b1680/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:64182 - "DELETE /api/sessions/2571d489-a05d-4fb9-9365-6e34ac0b1680 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:64182 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:64182 - "POST /api/sessions/b9194e28-9efa-47bb-b004-2963bfd34195/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:64215 - "DELETE /api/sessions/b9194e28-9efa-47bb-b004-2963bfd34195 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:64215 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:64215 - "POST /api/sessions/8e8869fe-4d10-4612-a4fe-1d9df9590de8/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:64259 - "DELETE /api/sessions/8e8869fe-4d10-4612-a4fe-1d9df9590de8 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:64259 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:64259 - "POST /api/sessions/4e71830f-8ecb-4c8e-bd6d-9dd1ae0b9bbe/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:59727 - "DELETE /api/sessions/4e71830f-8ecb-4c8e-bd6d-9dd1ae0b9bbe HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:59727 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:59727 - "POST /api/sessions/f6561dc9-cd53-45f4-9f6b-ae6b86a76d60/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:54107 - "DELETE /api/sessions/f6561dc9-cd53-45f4-9f6b-ae6b86a76d60 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:54107 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:54107 - "POST /api/sessions/d960f658-036b-4c20-bd1f-b374f8ace3c3/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:54138 - "DELETE /api/sessions/d960f658-036b-4c20-bd1f-b374f8ace3c3 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:54138 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:54138 - "POST /api/sessions/5144a592-885b-424b-b3bf-b62e25a7c917/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:54171 - "DELETE /api/sessions/5144a592-885b-424b-b3bf-b62e25a7c917 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:54171 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:54171 - "POST /api/sessions/0af27850-f8ad-41b9-82ae-1d58aedc9271/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:54203 - "DELETE /api/sessions/0af27850-f8ad-41b9-82ae-1d58aedc9271 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:54203 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:54203 - "POST /api/sessions/5ce11bde-dde2-40ea-b62d-89f866e441be/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:64362 - "DELETE /api/sessions/5ce11bde-dde2-40ea-b62d-89f866e441be HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:64362 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:64362 - "POST /api/sessions/4f70dd32-11ad-465d-81f5-6f2eb87f9b56/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:51763 - "DELETE /api/sessions/4f70dd32-11ad-465d-81f5-6f2eb87f9b56 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51763 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:51763 - "POST /api/sessions/c118e1c9-4a5e-424c-951f-02460c94b11f/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:51803 - "DELETE /api/sessions/c118e1c9-4a5e-424c-951f-02460c94b11f HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51803 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:51803 - "POST /api/sessions/4967368e-e407-4cbf-9558-fb11132f5fee/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:51835 - "DELETE /api/sessions/4967368e-e407-4cbf-9558-fb11132f5fee HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51835 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:51835 - "POST /api/sessions/4bbf60dd-f52f-46ad-96db-916c9947f354/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:51871 - "DELETE /api/sessions/4bbf60dd-f52f-46ad-96db-916c9947f354 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51871 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:51871 - "POST /api/sessions/eccdde44-14f5-48bc-b90b-48d00b8068ef/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:49354 - "DELETE /api/sessions/eccdde44-14f5-48bc-b90b-48d00b8068ef HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:49354 - "POST /api/sessions HTTP/1.1" 201 Created
+Ollama /api/generate returned 500 (attempt 1); retrying in 1.0s
+INFO:     127.0.0.1:49354 - "POST /api/sessions/d86ec767-1441-447d-ae86-5c31abb04341/query HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\miniconda3\envs\rag_py312\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\api\routers\sessions.py", line 151, in query_endpoint
+    turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\main.py", line 163, in query
+    result = answer_query(
+             ^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\pipeline.py", line 125, in answer_query
+    answer, _ = generate_answer(bundle, session, rag_config, not_found_decision, token_callback)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\aniru\RAG\src\rag\query\generator.py", line 186, in generate_answer
+    raise GenerationError(
+rag.query.generator.GenerationError: Ollama /api/generate returned 500 after 2 attempt(s)
+INFO:     127.0.0.1:58946 - "DELETE /api/sessions/d86ec767-1441-447d-ae86-5c31abb04341 HTTP/1.1" 204 No Content

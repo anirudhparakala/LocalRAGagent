@@ -293,7 +293,7 @@ def test_a_provenance_and_seed_link():
     seed = _make_evidence("chk_d1_1", "doc_1", rerank_rank=1)
     policy = _make_graph_policy(seed_k=1, per_seed_cap=2, expansion_cap_total=10)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     chunk_ids = [ec.chunk_id for ec in results]
     # chk_d1_0 and chk_d1_2 are adjacent; chk_d2_0 is explicit
@@ -312,7 +312,7 @@ def test_b_text_norm_populated():
     seed = _make_evidence("chk_d1_1", "doc_1", rerank_rank=1)
     policy = _make_graph_policy(seed_k=1, per_seed_cap=3, expansion_cap_total=10)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     assert len(results) > 0
     for ec in results:
@@ -346,7 +346,7 @@ def test_c_per_seed_cap_enforced():
     per_seed_cap = 1
     policy = _make_graph_policy(seed_k=3, per_seed_cap=per_seed_cap, expansion_cap_total=20)
 
-    results = expand_graph(seeds, policy, conn)
+    results = expand_graph(seeds, policy, {"ckb_1": conn})
 
     # Count how many results trace back to each seed
     seed_chunk_ids = {s.chunk_id for s in seeds}
@@ -372,7 +372,7 @@ def test_d_expansion_cap_total_enforced():
     cap = 2
     policy = _make_graph_policy(seed_k=6, per_seed_cap=5, expansion_cap_total=cap)
 
-    results = expand_graph(seeds, policy, conn)
+    results = expand_graph(seeds, policy, {"ckb_1": conn})
 
     assert len(results) <= cap
 
@@ -387,7 +387,7 @@ def test_e_explicit_edge_included():
     seed = _make_evidence("chk_d1_1", "doc_1", rerank_rank=1)
     policy = _make_graph_policy(seed_k=1, per_seed_cap=3, expansion_cap_total=10)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     explicit_results = [ec for ec in results if ec.edge_type == "explicit"]
     assert len(explicit_results) >= 1
@@ -409,7 +409,7 @@ def test_f_seed_not_in_expansion():
     seed_ids = {s.chunk_id for s in seeds}
     policy = _make_graph_policy(seed_k=3, per_seed_cap=3, expansion_cap_total=20)
 
-    results = expand_graph(seeds, policy, conn)
+    results = expand_graph(seeds, policy, {"ckb_1": conn})
 
     for ec in results:
         assert ec.chunk_id not in seed_ids, f"{ec.chunk_id} is a seed but appeared in expansion"
@@ -425,7 +425,7 @@ def test_g_mini_rerank_true_sorted():
     seed = _make_evidence("chk_d1_1", "doc_1", rerank_rank=1)
     policy = _make_graph_policy(seed_k=1, per_seed_cap=5, expansion_cap_total=20, mini_rerank=True)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     assert len(results) > 0
     for ec in results:
@@ -444,7 +444,7 @@ def test_h_mini_rerank_false():
     seed = _make_evidence("chk_d1_1", "doc_1", rerank_rank=1)
     policy = _make_graph_policy(seed_k=1, per_seed_cap=5, expansion_cap_total=20, mini_rerank=False)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     assert len(results) > 0
     for ec in results:
@@ -477,7 +477,7 @@ def test_i_db_miss_neighbor_removed():
     seed = _make_evidence("chk_real", "doc_1", rerank_rank=1)
     policy = _make_graph_policy(seed_k=1, per_seed_cap=2, expansion_cap_total=10)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     for ec in results:
         assert ec.chunk_id != "chk_ghost_xxx"
@@ -491,7 +491,7 @@ def test_j_empty_seeds():
     """expand_graph with empty seeds returns []."""
     conn = _make_db(CHUNK_SPECS, EDGE_SPECS)
     policy = _make_graph_policy()
-    results = expand_graph([], policy, conn)
+    results = expand_graph([], policy, {"ckb_1": conn})
     assert results == []
 
 
@@ -505,7 +505,7 @@ def test_k_no_edges():
     seed = _make_evidence("chk_d1_1", "doc_1", rerank_rank=1)
     policy = _make_graph_policy()
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     assert results == []
 
@@ -526,7 +526,7 @@ def test_l_duplicate_neighbor_deduplicated():
     ]
     policy = _make_graph_policy(seed_k=2, per_seed_cap=5, expansion_cap_total=20)
 
-    results = expand_graph(seeds, policy, conn)
+    results = expand_graph(seeds, policy, {"ckb_1": conn})
 
     chunk_ids = [ec.chunk_id for ec in results]
     # No duplicates
@@ -564,7 +564,7 @@ def test_m_reranker_graph_expansions_added():
         ),
     )
 
-    result = HeuristicReranker().rerank(plan, candidates, conn)
+    result = HeuristicReranker().rerank(plan, candidates, {"ckb_1": conn})
 
     assert result.trace.graph_expansions_added >= 1
     assert result.trace.graph_expansion_time_ms >= 0
@@ -596,7 +596,7 @@ def test_n_expansion_chunk_provenance():
         ),
     )
 
-    result = HeuristicReranker().rerank(plan, candidates, conn)
+    result = HeuristicReranker().rerank(plan, candidates, {"ckb_1": conn})
 
     expansion_chunks = [e for e in result.evidence if e.provenance == "graph_expansion"]
     assert len(expansion_chunks) >= 1
@@ -635,7 +635,7 @@ def test_o_merged_list_sorted_and_ranked():
         ),
     )
 
-    result = HeuristicReranker().rerank(plan, candidates, conn)
+    result = HeuristicReranker().rerank(plan, candidates, {"ckb_1": conn})
 
     scores = [e.rerank_score for e in result.evidence]
     assert scores == sorted(scores, reverse=True), "Evidence not sorted by rerank_score desc"
@@ -670,7 +670,7 @@ def test_p_graph_disabled_no_expansions():
         ),
     )
 
-    result = HeuristicReranker().rerank(plan, candidates, conn)
+    result = HeuristicReranker().rerank(plan, candidates, {"ckb_1": conn})
 
     assert result.trace.graph_expansions_added == 0
     assert result.trace.graph_expansion_time_ms == 0
@@ -708,7 +708,7 @@ def test_q_per_doc_cap_in_merge():
         ),
     )
 
-    result = HeuristicReranker().rerank(plan, candidates, conn)
+    result = HeuristicReranker().rerank(plan, candidates, {"ckb_1": conn})
 
     from collections import Counter
     doc_counts = Counter(e.doc_id for e in result.evidence)
@@ -746,7 +746,7 @@ def test_r_no_duplicate_evidence():
         ),
     )
 
-    result = HeuristicReranker().rerank(plan, candidates, conn)
+    result = HeuristicReranker().rerank(plan, candidates, {"ckb_1": conn})
 
     chunk_ids = [e.chunk_id for e in result.evidence]
     assert len(chunk_ids) == len(set(chunk_ids)), "Duplicate chunk_id in final evidence list"
@@ -802,8 +802,8 @@ def test_s_warm_count_non_zero(monkeypatch):
     result = retriever.retrieve_candidates(
         plan=plan,
         bm25_stores={},
-        qdrant_store=_make_mock_qdrant_store(),
-        conn=conn,
+        qdrant_stores=[_make_mock_qdrant_store()],
+        conns={"ckb_1": conn},
         ckb_config=_make_mock_ckb_config(),
     )
 
@@ -826,8 +826,8 @@ def test_t_warm_only_chunk_flags(monkeypatch):
     result = retriever.retrieve_candidates(
         plan=plan,
         bm25_stores={},
-        qdrant_store=_make_mock_qdrant_store(),
-        conn=conn,
+        qdrant_stores=[_make_mock_qdrant_store()],
+        conns={"ckb_1": conn},
         ckb_config=_make_mock_ckb_config(),
     )
 
@@ -853,8 +853,8 @@ def test_u_warm_only_rrf_score(monkeypatch):
     result = retriever.retrieve_candidates(
         plan=plan,
         bm25_stores={},
-        qdrant_store=_make_mock_qdrant_store(),
-        conn=conn,
+        qdrant_stores=[_make_mock_qdrant_store()],
+        conns={"ckb_1": conn},
         ckb_config=_make_mock_ckb_config(),
     )
 
@@ -880,8 +880,8 @@ def test_v_no_boost_doc_ids_no_warm(monkeypatch):
     result = retriever.retrieve_candidates(
         plan=plan,
         bm25_stores={},
-        qdrant_store=_make_mock_qdrant_store(),
-        conn=conn,
+        qdrant_stores=[_make_mock_qdrant_store()],
+        conns={"ckb_1": conn},
         ckb_config=_make_mock_ckb_config(),
     )
 
@@ -908,8 +908,8 @@ def test_w_bm25_and_warm_accumulate(monkeypatch):
     result = retriever.retrieve_candidates(
         plan=plan,
         bm25_stores={"ckb_1": bm25_store},
-        qdrant_store=_make_mock_qdrant_store(),
-        conn=conn,
+        qdrant_stores=[_make_mock_qdrant_store()],
+        conns={"ckb_1": conn},
         ckb_config=_make_mock_ckb_config(),
     )
 
@@ -1098,7 +1098,7 @@ def test_cc_inactive_edge_not_traversed():
     seed = _make_evidence("chk_a", "doc_1", rerank_rank=1)
     policy = _make_graph_policy(seed_k=1, per_seed_cap=2, expansion_cap_total=10)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     assert results == [], "Inactive edge must not produce any expansion candidates"
 
@@ -1126,7 +1126,7 @@ def test_dd_edge_type_preference_adjacent_beats_explicit():
     seed = _make_evidence("chk_seed", "doc_1", rerank_rank=1)
     policy = _make_graph_policy(seed_k=1, per_seed_cap=1, expansion_cap_total=10)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     assert len(results) == 1, f"Expected exactly 1 result (per_seed_cap=1), got {len(results)}"
     assert results[0].chunk_id == "chk_adj", (
@@ -1163,7 +1163,7 @@ def test_ee_mini_rerank_formula_exact():
     policy = _make_graph_policy(seed_k=1, per_seed_cap=2, expansion_cap_total=10,
                                 mini_rerank=True)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     assert len(results) == 1
     expected = 0.40 * (1.0 / (1 + 1)) + 0.20 * 0.7 + 0.25 * 1.0 + 0.15 * 1.0
@@ -1185,8 +1185,8 @@ def test_ff_deterministic_output():
     ]
     policy = _make_graph_policy(seed_k=2, per_seed_cap=2, expansion_cap_total=10)
 
-    results_1 = expand_graph(seeds, policy, conn)
-    results_2 = expand_graph(seeds, policy, conn)
+    results_1 = expand_graph(seeds, policy, {"ckb_1": conn})
+    results_2 = expand_graph(seeds, policy, {"ckb_1": conn})
 
     assert len(results_1) == len(results_2), "Output length changed across calls"
     for ec1, ec2 in zip(results_1, results_2):
@@ -1251,7 +1251,7 @@ def test_gg_text_norm_path_fallback(tmp_path):
     policy = _make_graph_policy(seed_k=1, per_seed_cap=2, expansion_cap_total=10,
                                 mini_rerank=True)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     assert len(results) == 1
     assert results[0].chunk_id == "chk_filebacked"
@@ -1306,8 +1306,8 @@ def test_hh_warm_start_n_warm_cap(monkeypatch):
     result = retriever.retrieve_candidates(
         plan=plan,
         bm25_stores={},
-        qdrant_store=_make_mock_qdrant_store(),
-        conn=conn,
+        qdrant_stores=[_make_mock_qdrant_store()],
+        conns={"ckb_1": conn},
         ckb_config=_make_mock_ckb_config(),
     )
 
@@ -1343,8 +1343,8 @@ def test_ii_warm_start_excludes_boilerplate_and_duplicates(monkeypatch):
     result = retriever.retrieve_candidates(
         plan=plan,
         bm25_stores={},
-        qdrant_store=_make_mock_qdrant_store(),
-        conn=conn,
+        qdrant_stores=[_make_mock_qdrant_store()],
+        conns={"ckb_1": conn},
         ckb_config=_make_mock_ckb_config(),
     )
 
@@ -1376,8 +1376,8 @@ def test_jj_warm_start_excludes_inactive_chunks(monkeypatch):
     result = retriever.retrieve_candidates(
         plan=plan,
         bm25_stores={},
-        qdrant_store=_make_mock_qdrant_store(),
-        conn=conn,
+        qdrant_stores=[_make_mock_qdrant_store()],
+        conns={"ckb_1": conn},
         ckb_config=_make_mock_ckb_config(),
     )
 
@@ -1422,7 +1422,7 @@ def test_kk_cross_encoder_graph_expansion_ce_path(monkeypatch):
         ),
     )
 
-    result = CrossEncoderReranker().rerank(plan, candidates, conn)
+    result = CrossEncoderReranker().rerank(plan, candidates, {"ckb_1": conn})
 
     assert result.trace.graph_expansions_added >= 1, (
         "CrossEncoderReranker must run graph expansion in its own code path"
@@ -1494,7 +1494,7 @@ def test_ll_reranker_seed_k_limits_seeds():
         ),
     )
 
-    result = HeuristicReranker().rerank(plan, candidates, conn)
+    result = HeuristicReranker().rerank(plan, candidates, {"ckb_1": conn})
 
     seed_chunk_ids = {e.graph_seed_chunk_id for e in result.evidence if e.graph_seed_chunk_id}
     assert "chk_low3" not in seed_chunk_ids, (
@@ -1528,7 +1528,7 @@ def test_mm_edge_allowlist_excludes_explicit():
         edge_allowlist=["adjacent", "parent"],
     )
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     result_ids = {ec.chunk_id for ec in results}
     assert "chk_d2_0" not in result_ids, (
@@ -1574,7 +1574,7 @@ def test_nn_reranker_db_miss_dropped():
         ),
     )
 
-    result = HeuristicReranker().rerank(plan, candidates, conn)
+    result = HeuristicReranker().rerank(plan, candidates, {"ckb_1": conn})
 
     chunk_ids = [e.chunk_id for e in result.evidence]
     assert "chk_ghost_zzz" not in chunk_ids, (
@@ -1636,7 +1636,7 @@ def test_oo_null_text_norm_without_path_penalty():
     seed = _make_evidence("chk_seed_oo", "doc_1", rerank_rank=1)
     policy = _make_graph_policy(seed_k=1, per_seed_cap=2, expansion_cap_total=10, mini_rerank=True)
 
-    results = expand_graph([seed], policy, conn)
+    results = expand_graph([seed], policy, {"ckb_1": conn})
 
     # Chunk IS included (not silently removed) despite missing text
     assert len(results) == 1

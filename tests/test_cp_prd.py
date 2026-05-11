@@ -460,8 +460,8 @@ class TestPRD1RRFPenalty:
             result = retrieve_candidates(
                 plan,
                 bm25_stores={ckb_id: mock_bm25},
-                qdrant_store=mock_qdrant,
-                conn=conn,
+                qdrant_stores=[mock_qdrant],
+                conns={ckb_id: conn},
                 ckb_config={"embedding": {"model_id": "test", "dim": 1024}},
             )
 
@@ -548,7 +548,7 @@ class TestPRD1RerankerPropagation:
 
         plan = _make_plan(ckb_id=ckb_id)
         candidates = self._make_candidate_set("nominal")
-        result = HeuristicReranker().rerank(plan, candidates, conn)
+        result = HeuristicReranker().rerank(plan, candidates, {ckb_id: conn})
 
         assert len(result.evidence) == 1
         assert result.evidence[0].quality_tier == "nominal"
@@ -568,7 +568,7 @@ class TestPRD1RerankerPropagation:
 
         plan = _make_plan(ckb_id=ckb_id)
         candidates = self._make_candidate_set("degraded")
-        result = HeuristicReranker().rerank(plan, candidates, conn)
+        result = HeuristicReranker().rerank(plan, candidates, {ckb_id: conn})
 
         assert len(result.evidence) == 1
         assert result.evidence[0].quality_tier == "degraded"

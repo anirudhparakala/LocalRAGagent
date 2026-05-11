@@ -26,13 +26,18 @@ function renderWithCitations(
       nodes.push(text.slice(last, match.index));
     }
     const label = match[0].slice(1, -1); // "D1.C1"
+    const entry = citations.find(c => c.citation_id === label);
+    const displayLabel =
+      entry?.doc_title && entry.doc_title !== "Untitled" && entry.doc_title !== "scientific"
+        ? `[${entry.doc_title}]`
+        : `[${label}]`;
     nodes.push(
       <sup key={match.index}>
         <button
           className="text-zinc-400 hover:text-white text-xs transition-colors"
           onClick={() => onCitationClick(label)}
         >
-          {label}
+          {displayLabel}
         </button>
       </sup>
     );

@@ -17,7 +17,7 @@ from ..models.schemas import RetrievalPlan, Candidate, CandidateSet, RetrievalTr
 from ..index.bm25_store import BM25Store
 from ..index.qdrant_store import QdrantStore
 from ..index.embedder import embed_query
-from ..db.ops_chunk import get_chunks_by_ids
+from ..db.ops_chunk import get_chunks_by_ids, get_chunks_by_ids_multi
 
 
 def _normalize_tier(raw: str | None) -> str:
@@ -30,21 +30,21 @@ def _normalize_tier(raw: str | None) -> str:
 def retrieve_candidates(
     plan: RetrievalPlan,
     bm25_stores: Dict[str, BM25Store],
-    qdrant_store: QdrantStore,
-    conn: sqlite3.Connection,
+    qdrant_stores: List[QdrantStore],
+    conns: Dict[str, sqlite3.Connection],
     ckb_config: dict,
 ) -> CandidateSet:
-    """Retrieve candidates via BM25 + dense + RRF fusion.
+    """Retrieve candidates via BM25 + dense + RRF fusion across all CKBs.
 
-    Per CP-07: includes BM25 enrichment with get_chunks_by_ids,
+    Per CP-07: includes BM25 enrichment with get_chunks_by_ids_multi,
     within_doc_span_dedup stub (no-op for CP-07, chunks have no overlap),
     and warm-start stub (no-op for first turn).
 
     Args:
         plan: RetrievalPlan
         bm25_stores: dict keyed by ckb_id → BM25Store (supports multi-CKB)
-        qdrant_store: QdrantStore instance
-        conn: SQLite connection
+        qdrant_stores: list of QdrantStore instances, one per CKB
+        conns: dict keyed by ckb_id → sqlite3.Connection
         ckb_config: CKBConfig.runtime dict (for embed_query)
 
     Returns:
@@ -78,7 +78,7 @@ def retrieve_candidates(
 
     # BM25 enrichment: populate doc_id and ckb_id from SQLite
     bm25_chunk_ids = [chunk_id for chunk_id, _ in bm25_results]
-    bm25_chunks = get_chunks_by_ids(conn, bm25_chunk_ids)
+    bm25_chunks = get_chunks_by_ids_multi(conns, bm25_chunk_ids)
     chunk_id_to_meta = {c["chunk_id"]: c for c in bm25_chunks}
 
     bm25_candidates = {}
@@ -103,11 +103,20 @@ def retrieve_candidates(
         ]
     )
 
-    dense_results = qdrant_store.search(
-        query_vector=query_vector,
-        limit=plan.budgets.n_dense,
-        filters=qdrant_filter,
-    )
+    raw_dense: list = []
+    for qs in qdrant_stores:
+        raw_dense.extend(qs.search(
+            query_vector=query_vector,
+            limit=plan.budgets.n_dense,
+            filters=qdrant_filter,
+        ))
+    # Dedup by chunk_id keeping highest score
+    _seen_dense: Dict[str, dict] = {}
+    for hit in raw_dense:
+        cid = hit["chunk_id"]
+        if cid not in _seen_dense or hit["score"] > _seen_dense[cid]["score"]:
+            _seen_dense[cid] = hit
+    dense_results = list(_seen_dense.values())
 
 
     dense_candidates = {}
@@ -124,24 +133,32 @@ def retrieve_candidates(
     warm_candidates = {}
     if plan.soft_boosts.boost_doc_ids:
         placeholders = ",".join("?" * len(plan.soft_boosts.boost_doc_ids))
-        cursor = conn.cursor()
-        cursor.execute(
-            f"""
-            SELECT chunk_id, doc_id, ckb_id FROM chunk
-            WHERE doc_id IN ({placeholders})
-              AND active = 1
-              AND boilerplate_flag = 0
-              AND duplicate_of_chunk_id IS NULL
-            ORDER BY chunk_index ASC
-            LIMIT ?
-            """,
-            (*plan.soft_boosts.boost_doc_ids, plan.budgets.n_warm),
-        )
-        for i, row in enumerate(cursor.fetchall()):
-            warm_candidates[row["chunk_id"]] = {
+        _warm_rows: list = []
+        for _conn in conns.values():
+            _cursor = _conn.cursor()
+            _cursor.execute(
+                f"""
+                SELECT chunk_id, doc_id, ckb_id, chunk_index FROM chunk
+                WHERE doc_id IN ({placeholders}) AND active = 1
+                AND boilerplate_flag = 0 AND duplicate_of_chunk_id IS NULL
+                ORDER BY chunk_index ASC
+                """,
+                tuple(plan.soft_boosts.boost_doc_ids),
+            )
+            _warm_rows.extend(_cursor.fetchall())
+        # Sort by chunk_index across all CKBs, dedup, take top n_warm
+        _warm_seen: set = set()
+        for row in sorted(_warm_rows, key=lambda r: r["chunk_index"]):
+            if len(warm_candidates) >= plan.budgets.n_warm:
+                break
+            cid = row["chunk_id"]
+            if cid in _warm_seen:
+                continue
+            _warm_seen.add(cid)
+            warm_candidates[cid] = {
                 "doc_id": row["doc_id"],
                 "ckb_id": row["ckb_id"],
-                "warm_rank": i + 1,   # 1-based, used for RRF contribution
+                "warm_rank": len(warm_candidates) + 1,
             }
 
     # Fetch metadata for warm-only chunks (not already in chunk_id_to_meta from BM25 path)
@@ -149,7 +166,7 @@ def retrieve_candidates(
         cid for cid in warm_candidates if cid not in chunk_id_to_meta
     ]
     if missing_warm_ids:
-        extra_chunks = get_chunks_by_ids(conn, missing_warm_ids)
+        extra_chunks = get_chunks_by_ids_multi(conns, missing_warm_ids)
         chunk_id_to_meta.update({c["chunk_id"]: c for c in extra_chunks})
 
     # Build quality_tier_map: warm → bm25 → dense (dense has final precedence)
@@ -172,9 +189,8 @@ def retrieve_candidates(
     union_count_pre_cap = len(all_chunk_ids)
 
     # 5. Exclusions (boilerplate, duplicates)
-    excluded_chunk_ids = set()
+    excluded_chunk_ids: set = set()
     if plan.exclusions.exclude_boilerplate or plan.exclusions.exclude_duplicates:
-        cursor = conn.cursor()
         conditions = []
         if plan.exclusions.exclude_boilerplate:
             conditions.append("boilerplate_flag = 1")
@@ -183,8 +199,10 @@ def retrieve_candidates(
 
         if conditions:
             where_clause = " OR ".join(conditions)
-            cursor.execute(f"SELECT chunk_id FROM chunk WHERE {where_clause}")
-            excluded_chunk_ids = {row["chunk_id"] for row in cursor.fetchall()}
+            for _conn in conns.values():
+                _cursor = _conn.cursor()
+                _cursor.execute(f"SELECT chunk_id FROM chunk WHERE {where_clause}")
+                excluded_chunk_ids.update(row["chunk_id"] for row in _cursor.fetchall())
 
     # Apply exclusions
     all_chunk_ids -= excluded_chunk_ids

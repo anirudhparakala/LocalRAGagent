@@ -553,6 +553,12 @@ def process_source(
             title = _elem_title
         elif content_type == "pdf":
             title = _extract_title_pdf(fetch_result.content_bytes) or _elem_title
+            if title is None and elements:
+                # Last resort: first non-empty short text block from the parsed elements
+                title = next(
+                    (e.text.strip()[:80] for e in elements[:5] if 5 <= len(e.text.strip()) <= 80),
+                    None,
+                )
         elif content_type == "html":
             title = _elem_title or _extract_title_html(fetch_result.content_bytes)
         else:
@@ -617,6 +623,19 @@ def process_source(
             "Dedup: %d duplicates, %d clusters in %d ms",
             dedup_result.duplicate_count, dedup_result.cluster_count, timings["dedup_time_ms"],
         )
+
+        # --- Stage 8.7: Title prefix injection into text_norm for BM25 discrimination ---
+        # Prepends the doc title to the first 3 non-duplicate chunks before SQLite write,
+        # giving BM25 a document identity signal when multiple high-overlap docs coexist.
+        if title:
+            _injected = 0
+            for _chunk in repaired_chunks:
+                if _injected >= 3:
+                    break
+                if _chunk.duplicate_of_chunk_id is not None:
+                    continue
+                _chunk.text_norm = f"[{title}] {_chunk.text_norm}"
+                _injected += 1
 
         # --- Stage 9: Insert chunks ---
         storage_base = config.ckb_base_dir / ckb_id / "chunks"

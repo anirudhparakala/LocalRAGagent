@@ -240,6 +240,28 @@ def delete_chunks_for_source(conn: sqlite3.Connection, source_id: str) -> int:
     return cursor.rowcount
 
 
+def get_chunks_by_ids_multi(
+    conns: Dict[str, "sqlite3.Connection"],
+    chunk_ids: List[str],
+) -> List[Dict[str, Any]]:
+    """Retrieve chunks across multiple CKB databases.
+
+    Queries each DB in conns, unions results, deduplicates by chunk_id.
+    Missing IDs are silently skipped (same contract as get_chunks_by_ids).
+    """
+    if not chunk_ids or not conns:
+        return []
+    seen: set = set()
+    results: List[Dict[str, Any]] = []
+    for conn in conns.values():
+        for chunk in get_chunks_by_ids(conn, chunk_ids):
+            cid = chunk["chunk_id"]
+            if cid not in seen:
+                seen.add(cid)
+                results.append(chunk)
+    return results
+
+
 def get_chunks_by_ids(
     conn: sqlite3.Connection,
     chunk_ids: List[str],

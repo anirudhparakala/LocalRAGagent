@@ -58,8 +58,8 @@ retrieval_profiles_v1:
       rrf_k: 60
 
   dedup_and_diversity:
-    min_rerank_score: 0.0              # drop chunks scoring below this before packaging; 0.0 drops negatives only
-    max_per_doc_pre_rerank: 6
+    min_rerank_score: -3.0             # cross-encoder logit floor; blocks clearly off-topic chunks while allowing borderline cross-CKB evidence
+    max_per_doc_pre_rerank: 8
     max_per_doc_post_rerank: 2         # default fallback (used if intent not in map below)
     max_per_doc_post_rerank_by_intent:
       lookup: 5

@@ -82,7 +82,7 @@ def create_session_endpoint(body: CreateSessionRequest, request: Request):
         conn.close()
 
     with request.app.state.session_index_lock:
-        request.app.state.session_index[session.session_id] = body.ckb_ids[0]
+        request.app.state.session_index[session.session_id] = body.ckb_ids
 
     return _session_info(session)
 
@@ -92,11 +92,11 @@ def get_session_endpoint(session_id: str, request: Request):
     ckb_config = request.app.state.ckb_config
 
     with request.app.state.session_index_lock:
-        ckb_id = request.app.state.session_index.get(session_id)
-    if ckb_id is None:
+        ckb_ids = request.app.state.session_index.get(session_id)
+    if ckb_ids is None:
         raise HTTPException(status_code=404, detail=f"Session {session_id!r} not found")
 
-    db_path = ckb_config.ckb_base_dir / ckb_id / "data.db"
+    db_path = ckb_config.ckb_base_dir / ckb_ids[0] / "data.db"
     conn = get_db(db_path)
     try:
         session = load_and_deserialize_session(conn, session_id)
@@ -113,11 +113,11 @@ def delete_session_endpoint(session_id: str, request: Request):
     ckb_config = request.app.state.ckb_config
 
     with request.app.state.session_index_lock:
-        ckb_id = request.app.state.session_index.get(session_id)
-    if ckb_id is None:
+        ckb_ids = request.app.state.session_index.get(session_id)
+    if ckb_ids is None:
         raise HTTPException(status_code=404, detail=f"Session {session_id!r} not found")
 
-    db_path = ckb_config.ckb_base_dir / ckb_id / "data.db"
+    db_path = ckb_config.ckb_base_dir / ckb_ids[0] / "data.db"
     conn = get_db(db_path)
     try:
         delete_session(conn, session_id)
@@ -134,11 +134,11 @@ async def query_endpoint(session_id: str, body: QueryRequest, request: Request):
     rag_config = request.app.state.rag_config
 
     with request.app.state.session_index_lock:
-        ckb_id = request.app.state.session_index.get(session_id)
-    if ckb_id is None:
+        ckb_ids = request.app.state.session_index.get(session_id)
+    if ckb_ids is None:
         raise HTTPException(status_code=404, detail=f"Session {session_id!r} not found")
 
-    db_path = ckb_config.ckb_base_dir / ckb_id / "data.db"
+    db_path = ckb_config.ckb_base_dir / ckb_ids[0] / "data.db"
     text = body.text
 
     if not body.stream:
@@ -148,7 +148,8 @@ async def query_endpoint(session_id: str, body: QueryRequest, request: Request):
             session = load_and_deserialize_session(conn, session_id)
             if session is None:
                 raise HTTPException(status_code=404, detail=f"Session {session_id!r} not found")
-            turn = rag_main.query(text, session, ckb_config, rag_config, bm25_store=request.app.state.bm25_cache.get(ckb_id))
+            bm25_stores = {cid: request.app.state.bm25_cache.get(cid) for cid in ckb_ids}
+            turn = rag_main.query(text, session, ckb_config, rag_config, bm25_stores=bm25_stores)
             save_session(conn, session)
         finally:
             conn.close()
@@ -182,7 +183,7 @@ async def query_endpoint(session_id: str, body: QueryRequest, request: Request):
         try:
             result = await loop.run_in_executor(
                 None,
-                lambda: rag_main.query(text, session, ckb_config, rag_config, token_callback=cb, bm25_store=request.app.state.bm25_cache.get(ckb_id)),
+                lambda: rag_main.query(text, session, ckb_config, rag_config, token_callback=cb, bm25_stores={cid: request.app.state.bm25_cache.get(cid) for cid in ckb_ids}),
             )
             turn_result.append(result)
         except Exception as exc:
@@ -228,11 +229,11 @@ def list_turns(session_id: str, request: Request):
     ckb_config = request.app.state.ckb_config
 
     with request.app.state.session_index_lock:
-        ckb_id = request.app.state.session_index.get(session_id)
-    if ckb_id is None:
+        ckb_ids = request.app.state.session_index.get(session_id)
+    if ckb_ids is None:
         raise HTTPException(status_code=404, detail=f"Session {session_id!r} not found")
 
-    db_path = ckb_config.ckb_base_dir / ckb_id / "data.db"
+    db_path = ckb_config.ckb_base_dir / ckb_ids[0] / "data.db"
     conn = get_db(db_path)
     try:
         rows = conn.execute("""

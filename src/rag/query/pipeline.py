@@ -8,7 +8,7 @@ import dataclasses
 import sqlite3
 import time
 import logging
-from typing import Callable, Dict, Optional
+from typing import Callable, Dict, List, Optional
 
 from ..config import CKBConfig, RAGConfig
 from ..index.bm25_store import BM25Store
@@ -41,14 +41,14 @@ def answer_query(
     ckb_config: CKBConfig,
     rag_config: RAGConfig,
     bm25_stores: Dict[str, BM25Store],
-    qdrant_store: QdrantStore,
-    conn: sqlite3.Connection,
+    qdrant_stores: List[QdrantStore],
+    conns: Dict[str, sqlite3.Connection],
     token_callback: Optional[Callable[[str], None]] = None,
 ) -> TurnResult:
     """Execute the full single-turn Phase 2 pipeline.
 
     Steps 2→3→4→5→not_found→6→7→8 sequentially.
-    Callers own initialisation of bm25_stores, qdrant_store, and conn.
+    Callers own initialisation of bm25_stores, qdrant_stores, and conns.
 
     Args:
         raw_text: Raw user query string.
@@ -56,8 +56,8 @@ def answer_query(
         ckb_config: CKBConfig dataclass.
         rag_config: RAGConfig dataclass.
         bm25_stores: Dict keyed by ckb_id → BM25Store.
-        qdrant_store: QdrantStore instance.
-        conn: SQLite connection.
+        qdrant_stores: List of QdrantStore instances, one per CKB.
+        conns: Dict keyed by ckb_id → sqlite3.Connection.
         token_callback: Optional streaming token callback for generator.
 
     Returns:
@@ -85,7 +85,7 @@ def answer_query(
     # ------------------------------------------------------------------
     t0 = time.time()
     candidates = retrieve_candidates(
-        plan, bm25_stores, qdrant_store, conn, ckb_config.runtime
+        plan, bm25_stores, qdrant_stores, conns, ckb_config.runtime
     )
     step_timings["retrieve"] = int((time.time() - t0) * 1000)
 
@@ -93,7 +93,7 @@ def answer_query(
     # Step 5 — Reranking (graph expansion called internally when enabled)
     # ------------------------------------------------------------------
     t0 = time.time()
-    evidence = rerank(plan, candidates, conn)
+    evidence = rerank(plan, candidates, conns)
     step_timings["rerank"] = int((time.time() - t0) * 1000)
 
     # ------------------------------------------------------------------
@@ -101,7 +101,7 @@ def answer_query(
     # ------------------------------------------------------------------
     t0 = time.time()
     chunk_ids = [e.chunk_id for e in evidence.evidence]
-    chunk_texts = prefetch_chunk_texts(conn, chunk_ids)
+    chunk_texts = prefetch_chunk_texts(conns, chunk_ids)
     not_found_decision = evaluate_not_found(
         evidence,
         qur,
@@ -115,7 +115,7 @@ def answer_query(
     # Step 6 — Context Packaging
     # ------------------------------------------------------------------
     t0 = time.time()
-    bundle = package_context(evidence, plan, conn, rag_config)
+    bundle = package_context(evidence, plan, conns, rag_config)
     step_timings["package"] = int((time.time() - t0) * 1000)
 
     # ------------------------------------------------------------------
@@ -163,8 +163,9 @@ def answer_query(
     # ------------------------------------------------------------------
     try:
         update_session(session, turn_result, raw_text)        # mutates session in place
-        save_session(conn, session)                           # persist updated session
-        persist_turn_trace(conn, session.session_id, session.turn_count, raw_text, turn_result)
+        primary_conn = conns[session.ckb_ids[0]]
+        save_session(primary_conn, session)
+        persist_turn_trace(primary_conn, session.session_id, session.turn_count, raw_text, turn_result)
     except Exception:
         log.warning("Step 9 persistence failed; returning TurnResult anyway", exc_info=True)
 

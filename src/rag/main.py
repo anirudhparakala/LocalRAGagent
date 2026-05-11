@@ -13,8 +13,9 @@ multi-turn conversations.
 """
 
 import logging
+import sqlite3
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from .config import CKBConfig, RAGConfig
 from .db.connection import get_db
@@ -104,29 +105,12 @@ def query(
     ckb_config: CKBConfig,
     rag_config: RAGConfig,
     token_callback: Optional[Callable[[str], None]] = None,
-    bm25_store: Optional[BM25Store] = None,
+    bm25_stores: Optional[Dict[str, BM25Store]] = None,
 ) -> TurnResult:
-    """Execute one query turn against the CKB.
+    """Execute one query turn against all CKBs in the session.
 
-    Session lifecycle (multi-turn): the caller creates a SessionState once
-    via `create_session()` (from `rag.query.session`) and passes the same
-    object on every turn. The session is mutated in place inside
-    answer_query() Step 9 (updates topic_stack, entity_registry,
-    last_turn_anchors, turn_count). Pass the same session object to the
-    next call for the next turn.
-
-    Per-call resource management: a fresh SQLite connection, BM25Store, and
-    QdrantStore are opened on every call and closed before returning. This
-    is safe for single-threaded use and avoids stale handles across turns.
-
-    Steps:
-      1. ckb_id = session.ckb_ids[0]
-      2. db_path = ckb_config.ckb_base_dir / ckb_id / "data.db"
-      3. conn = get_db(db_path)
-      4. bm25_store.load() — soft degrade to dense-only on failure
-      5. qdrant_store.ensure_collection() — hard failure if Qdrant unavailable
-      6. answer_query() — always close qdrant_store + conn in finally block
-      7. return TurnResult
+    Opens one SQLite connection, one BM25Store, and one QdrantStore per CKB
+    in session.ckb_ids. All resources are closed before returning.
 
     Args:
         raw_text:        Raw user query string.
@@ -134,6 +118,7 @@ def query(
         ckb_config:      CKBConfig (controls DB path, BM25 path, Qdrant path).
         rag_config:      RAGConfig (retrieval + generation parameters).
         token_callback:  Optional streaming token callback forwarded to generator.
+        bm25_stores:     Optional pre-loaded BM25 stores keyed by ckb_id.
 
     Returns:
         TurnResult with all step outputs and step_timings_ms.
@@ -142,22 +127,28 @@ def query(
         Any exception from QdrantStore.ensure_collection() (hard failure per §7.2).
         All other exceptions from answer_query() propagate unchanged.
     """
-    ckb_id = session.ckb_ids[0]
-    db_path = ckb_config.ckb_base_dir / ckb_id / "data.db"
-    conn = get_db(db_path)
+    conns: Dict[str, sqlite3.Connection] = {}
+    for ckb_id in session.ckb_ids:
+        db_path = ckb_config.ckb_base_dir / ckb_id / "data.db"
+        conns[ckb_id] = get_db(db_path)
 
     try:
-        if bm25_store is None:
-            bm25_store = BM25Store(ckb_id, ckb_config.runtime, base_dir=ckb_config.ckb_base_dir)
-            try:
-                bm25_store.load()
-            except Exception:
-                log.warning("BM25 index load failed for %s — dense-only retrieval", ckb_id)
-                bm25_store = None
+        if bm25_stores is None:
+            bm25_stores = {}
+            for ckb_id in session.ckb_ids:
+                store = BM25Store(ckb_id, ckb_config.runtime, base_dir=ckb_config.ckb_base_dir)
+                try:
+                    store.load()
+                    bm25_stores[ckb_id] = store
+                except Exception:
+                    log.warning("BM25 index load failed for %s — dense-only retrieval", ckb_id)
+                    bm25_stores[ckb_id] = None
 
-        qdrant_store = QdrantStore(ckb_id, ckb_config.runtime, base_dir=ckb_config.ckb_base_dir)
-        qdrant_store.ensure_collection()
-        # Hard failure if Qdrant unavailable — exception propagates to caller.
+        qdrant_stores: List[QdrantStore] = []
+        for ckb_id in session.ckb_ids:
+            qs = QdrantStore(ckb_id, ckb_config.runtime, base_dir=ckb_config.ckb_base_dir)
+            qs.ensure_collection()
+            qdrant_stores.append(qs)
 
         try:
             result = answer_query(
@@ -165,14 +156,16 @@ def query(
                 session,
                 ckb_config,
                 rag_config,
-                {ckb_id: bm25_store},
-                qdrant_store,
-                conn,
+                bm25_stores,
+                qdrant_stores,
+                conns,
                 token_callback,
             )
         finally:
-            qdrant_store.close()
+            for qs in qdrant_stores:
+                qs.close()
     finally:
-        conn.close()
+        for conn in conns.values():
+            conn.close()
 
     return result

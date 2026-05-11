@@ -24,7 +24,7 @@ dependencies = [
     "pdfplumber>=0.11.0",
 
     # NLP and text processing
-    "spacy>=3.7.0,<3.8.0",
+    "spacy>=3.8.0,<4.0.0",
     "lexnlp>=2.3.0",
     "reporters-db==3.2.32",  # Required by lexnlp citation extractor
 

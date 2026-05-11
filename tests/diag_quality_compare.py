@@ -81,13 +81,13 @@ def main():
         plan = build_retrieval_plan(qur, session, rag_config)
 
         print("[pipeline] Retrieving candidates...", flush=True)
-        candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, qdrant_store, conn, ckb_config.runtime)
+        candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [qdrant_store], {ckb_id: conn}, ckb_config.runtime)
         print(f"[pipeline] {len(candidates.candidates)} candidates", flush=True)
 
-        evidence_list = rerank(plan, candidates, conn)
+        evidence_list = rerank(plan, candidates, {ckb_id: conn})
         print(f"[pipeline] {len(evidence_list.evidence)} evidence chunks after rerank", flush=True)
 
-        bundle = package_context(evidence_list, plan, conn, rag_config)
+        bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
 
         print("[pipeline] Generating answer...\n", flush=True)
         print(f"{'-'*70}")
