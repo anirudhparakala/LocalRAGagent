@@ -111,11 +111,13 @@ def verify_answer(
     # Build valid citation ID set
     valid_citation_ids = {entry.citation_id for entry in bundle.citation_index}
 
-    # Build citation_id -> chunk text mapping
+    # Build citation_id -> chunk text and chunk_type mappings
     citation_to_text = {}
+    citation_to_chunk_type = {}
     for block in bundle.evidence_blocks:
         for chunk in block.chunks:
             citation_to_text[chunk.citation_id] = chunk.text
+            citation_to_chunk_type[chunk.citation_id] = chunk.chunk_type
 
     # 1. Citation validity check
     # Extract all citation IDs from final_text
@@ -142,8 +144,17 @@ def verify_answer(
             ))
 
     # 3. Anti-laundering overlap check (CP-07 minimal: zero-overlap only)
+    _TABLE_CHUNK_TYPES = frozenset({"table", "table_row", "table_header", "table_caption"})
+
     for unit in answer.outline_map.units:
         if not unit.citation_ids:
+            continue
+
+        # Skip lexical overlap check when all cited chunks are table-structured types.
+        # Table chunks contain numbers and headers, not prose — comparing claim tokens
+        # against them always produces zero overlap even for correct citations.
+        cited_types = {citation_to_chunk_type.get(cid, "") for cid in unit.citation_ids}
+        if cited_types and cited_types.issubset(_TABLE_CHUNK_TYPES):
             continue
 
         # Extract non-stopword tokens from the unit's own text_snippet (first 200 chars).
@@ -155,22 +166,22 @@ def verify_answer(
             continue
         claim_tokens = _extract_tokens(unit_text)
 
-        # For each cited chunk, extract tokens and check overlap
+        # Anti-laundering: union all cited chunks for this unit, one check
+        combined_evidence_tokens: Set[str] = set()
         for citation_id in unit.citation_ids:
-            evidence_text = citation_to_text.get(citation_id, "")
-            evidence_tokens = _extract_tokens(evidence_text)
+            combined_evidence_tokens |= _extract_tokens(
+                citation_to_text.get(citation_id, "")
+            )
 
-            if claim_tokens and evidence_tokens:
-                overlap = claim_tokens & evidence_tokens
-                overlap_ratio = len(overlap) / len(claim_tokens)
-
-                if overlap_ratio == 0.0:
-                    issues.append(VerificationIssue(
-                        issue_type="low_overlap",
-                        severity="error",
-                        detail=f"Zero overlap with cited evidence {citation_id}",
-                        unit_index=unit.unit_index,
-                    ))
+        if claim_tokens and combined_evidence_tokens:
+            overlap_ratio = len(claim_tokens & combined_evidence_tokens) / len(claim_tokens)
+            if overlap_ratio == 0.0:
+                issues.append(VerificationIssue(
+                    issue_type="low_overlap",
+                    severity="error",
+                    detail="Zero overlap with any cited evidence (union pool)",
+                    unit_index=unit.unit_index,
+                ))
 
     # 4. Determine status and regeneration
     error_issues = [i for i in issues if i.severity == "error"]

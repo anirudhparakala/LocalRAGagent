@@ -336,6 +336,7 @@ class ContextChunk:
     heading_path: List[str]
     page: Optional[int]
     truncated: bool = False  # True if text was truncated for token budget
+    chunk_type: str = ""  # e.g., "paragraph", "table", "table_row"
 
 
 @dataclass

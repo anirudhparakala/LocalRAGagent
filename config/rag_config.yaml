@@ -58,7 +58,8 @@ retrieval_profiles_v1:
       rrf_k: 60
 
   dedup_and_diversity:
-    min_rerank_score: -3.0             # cross-encoder logit floor; blocks clearly off-topic chunks while allowing borderline cross-CKB evidence
+    min_rerank_score: -15.0            # absolute backstop floor (rarely reached in practice)
+    relative_score_gap: 6.0            # adaptive floor: drop chunks scoring > this many logits below top score
     max_per_doc_pre_rerank: 8
     max_per_doc_post_rerank: 2         # default fallback (used if intent not in map below)
     max_per_doc_post_rerank_by_intent:

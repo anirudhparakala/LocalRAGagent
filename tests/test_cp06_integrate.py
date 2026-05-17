@@ -162,7 +162,7 @@ def test_cp06_single_url_ingest_end_to_end():
         assert chunk_id.startswith("chk_"), f"Invalid chunk_id format: {chunk_id}"
         assert chunk_doc_id == doc_id, "Chunk doc_id mismatch"
         assert chunk_type in [
-            "paragraph", "list_item", "table_row", "table_caption", "code",
+            "paragraph", "list_item", "table", "table_header", "table_row", "table_caption", "code",
             "definition", "clause", "figure_caption", "image_caption",
             "blockquote", "footnote", "equation"
         ], f"Invalid chunk_type: {chunk_type}"
@@ -175,7 +175,7 @@ def test_cp06_single_url_ingest_end_to_end():
         assert "url_final" in metadata, "Missing url_final in metadata"
 
         # --- Acceptance Criterion 6: Qdrant point count > 0 ---
-        qdrant_store = QdrantStore(ckb_id, config.runtime, cache_root=str(Path.cwd() / "ckb"))
+        qdrant_store = QdrantStore(ckb_id, config.runtime, base_dir=config.ckb_base_dir)
         qdrant_store.ensure_collection()
 
         # Get collection info to verify points exist
@@ -208,7 +208,7 @@ def test_cp06_single_url_ingest_end_to_end():
                 assert field in payload, f"Missing payload field: {field}"
 
         # --- Acceptance Criterion 7: BM25 index loadable and queryable ---
-        bm25_store = BM25Store(ckb_id, config.runtime, cache_root=str(Path.cwd() / "ckb"))
+        bm25_store = BM25Store(ckb_id, config.runtime, base_dir=config.ckb_base_dir)
 
         # Verify index files exist
         assert bm25_store.index_path.exists(), "BM25 index file not found"

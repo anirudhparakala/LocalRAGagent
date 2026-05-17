@@ -19,9 +19,8 @@ from .parse_pdf import (
     parse_pdf_unstructured,
     parse_pdf_pymupdf,
     parse_pdf_grobid,
-    extract_tables_pymupdf4llm,
+    extract_tables_from_pdf,
     GrobidError,
-    _has_paper_presignals,
 )
 from .normalize import normalize_text
 
@@ -80,9 +79,9 @@ def pdf_rescue_ladder(
     doc_id_suffix = source_id[-6:] if len(source_id) >= 6 else source_id
 
     # -----------------------------------------------------------------------
-    # GROBID conditional (unchanged — stays at top)
+    # GROBID (runs first when available)
     # -----------------------------------------------------------------------
-    if grobid_available and _has_paper_presignals(raw_bytes):
+    if grobid_available:
         if _check_time_budget(_elapsed(), per_source_budget_s):
             logger.debug("GROBID: Paper pre-signals detected, trying GROBID")
             try:
@@ -93,7 +92,7 @@ def pdf_rescue_ladder(
                 if viable:
                     logger.info("PDF rescue ladder: GROBID succeeded")
                     try:
-                        table_structures = extract_tables_pymupdf4llm(raw_bytes, config, doc_id_suffix)
+                        table_structures = extract_tables_from_pdf(raw_bytes, config, doc_id_suffix)
                     except Exception as e:
                         logger.warning("table extraction failed: %s", e)
                         table_structures = []
@@ -128,7 +127,7 @@ def pdf_rescue_ladder(
             if viable:
                 logger.info("PDF rescue ladder: Step 1 succeeded (pymupdf)")
                 try:
-                    table_structures = extract_tables_pymupdf4llm(raw_bytes, config, doc_id_suffix)
+                    table_structures = extract_tables_from_pdf(raw_bytes, config, doc_id_suffix)
                 except Exception as e:
                     logger.warning("table extraction failed: %s", e)
                     table_structures = []
@@ -194,7 +193,7 @@ def pdf_rescue_ladder(
             if viable:
                 logger.info("PDF rescue ladder: Step 2 succeeded (pdfplumber)")
                 try:
-                    table_structures = extract_tables_pymupdf4llm(raw_bytes, config, doc_id_suffix)
+                    table_structures = extract_tables_from_pdf(raw_bytes, config, doc_id_suffix)
                 except Exception as e:
                     logger.warning("table extraction failed: %s", e)
                     table_structures = []
@@ -241,7 +240,7 @@ def pdf_rescue_ladder(
                 if viable:
                     logger.info("PDF rescue ladder: Step 3 succeeded (unstructured_pdf)")
                     try:
-                        table_structures = extract_tables_pymupdf4llm(raw_bytes, config, doc_id_suffix)
+                        table_structures = extract_tables_from_pdf(raw_bytes, config, doc_id_suffix)
                     except Exception as e:
                         logger.warning("table extraction failed: %s", e)
                         table_structures = []
