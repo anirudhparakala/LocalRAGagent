@@ -1,0 +1,347 @@
+{
+  "timestamp": "20260507_135536",
+  "answer_mode": "long",
+  "results": [
+    {
+      "id": "Q1",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "How does Florida law define 'public records' under s. 119.011(12), F.S.?",
+      "source": "law-enforcement-guide.pdf, Section A.1 (p. 1)",
+      "type": "definition",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.32,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/f857a8f4-c075-4563-a102-b9325560757d/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q2",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Are draft documents exempt from the Florida Public Records Act simply because they have not been finalized?",
+      "source": "law-enforcement-guide.pdf, Section A.2 (pp. 1-2)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.18,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/2565c7ee-6e35-4fcd-863f-ee8efaf99ca1/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q3",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Does the Florida Sunshine Law apply to private phone conversations between board members discussing matters that will foreseeably come before the board?",
+      "source": "government-in-the-sunshine-manual.pdf, Section C.16.a (p. 38)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.2,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/63e4dc85-a4d3-4745-9d7f-67fb2eca2872/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q4",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Under the Florida Sunshine Law, are members of a public board prohibited from attending the same social event?",
+      "source": "government-in-the-sunshine-manual.pdf, Section C.15 (p. 38)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.42,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/5269fc4c-dfcb-451a-9ef7-a9297f52a1de/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q5",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Does a board's quasi-judicial role exempt it from the requirements of the Florida Sunshine Law?",
+      "source": "government-in-the-sunshine-manual.pdf, Section C.12 (p. 37)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.24,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/7a3f69b3-2de8-4272-93a2-a0904b52e3e9/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q6",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Under Florida law, what information from 911 emergency calls is confidential and exempt from public disclosure?",
+      "source": "law-enforcement-guide.pdf, Section C.12.a (p. 23)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.11,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/2571d489-a05d-4fb9-9365-6e34ac0b1680/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q7",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "How does Florida law define 'killing of a minor' for purposes of the public records exemption covering photographs and recordings?",
+      "source": "law-enforcement-guide.pdf, Section C.9 (pp. 24-25)",
+      "type": "definition",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.18,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/b9194e28-9efa-47bb-b004-2963bfd34195/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q8",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "What is a Florida law enforcement agency required to do when ordered by a court to expunge criminal history records?",
+      "source": "law-enforcement-guide.pdf, Section C.10.b (p. 26)",
+      "type": "procedural",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.47,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/8e8869fe-4d10-4612-a4fe-1d9df9590de8/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q9",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "How many convolutional layers does the Counting CNN (CCNN) have, and what are the filter sizes and depths of the first two layers?",
+      "source": "scientific.pdf, Section 3.2 (pp. 4-5)",
+      "type": "definition",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.1,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/4e71830f-8ecb-4c8e-bd6d-9dd1ae0b9bbe/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q10",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "What input patch size does the CCNN use, and what is the size of its output density map relative to the input?",
+      "source": "scientific.pdf, Section 3.2 (p. 5)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 11.99,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/f6561dc9-cd53-45f4-9f6b-ae6b86a76d60/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q11",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "In the Hydra CNN, how many neurons do the fully-connected layers Fc6 and Fc7 each contain, and what does the final layer Fc8 output?",
+      "source": "scientific.pdf, Section 3.3 (p. 7)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.11,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/d960f658-036b-4c20-bd1f-b374f8ace3c3/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q12",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "How many images and total annotated vehicles does the TRANCOS dataset contain, and what evaluation metric does it use?",
+      "source": "scientific.pdf, Section 4.1 (p. 8)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.09,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/5144a592-885b-424b-b3bf-b62e25a7c917/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q13",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "Which model achieved the best GAME(0) score on the TRANCOS vehicle counting dataset, and what was that score?",
+      "source": "scientific.pdf, Section 4.1, Table 1 (p. 8)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.12,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/0af27850-f8ad-41b9-82ae-1d58aedc9271/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q14",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "Which model achieved the lowest MAE on the UCF CC 50 dense crowd counting dataset?",
+      "source": "scientific.pdf, Section 4.3, Table 4 (p. 13)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 11.94,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/5ce11bde-dde2-40ea-b62d-89f866e441be/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q15",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "What are two key architectural or training differences between CCNN and Zhang et al.'s Crowd CNN, according to the paper?",
+      "source": "scientific.pdf, Sections 3.2 and 2 (pp. 5-6)",
+      "type": "comparison",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.01,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/4f70dd32-11ad-465d-81f5-6f2eb87f9b56/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q16",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, what is affect recognition and what does the report say about its scientific basis?",
+      "source": "Informe-AI-Now.pdf, Recommendation 2 (p. 4)",
+      "type": "definition",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 11.99,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/c118e1c9-4a5e-424c-951f-02460c94b11f/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q17",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, which two U.S. federal agencies are cited as models for the sector-specific approach to AI regulation?",
+      "source": "Informe-AI-Now.pdf, Recommendation 1 (p. 4)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.08,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/4967368e-e407-4cbf-9558-fb11132f5fee/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q18",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, how many Google workers participated in the November 2018 walkout, and what was it called?",
+      "source": "Informe-AI-Now.pdf, Section 3.7 (p. 41)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 11.94,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/4bbf60dd-f52f-46ad-96db-916c9947f354/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q19",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, what event prompted Los Angeles County to review its automated decision system used in child welfare?",
+      "source": "Informe-AI-Now.pdf, Section 1.2 (p. 20)",
+      "type": "factual",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.04,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/eccdde44-14f5-48bc-b90b-48d00b8068ef/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q20",
+      "ckb_ids": [
+        "stress_legal",
+        "stress_science"
+      ],
+      "question": "Both the Florida Government in the Sunshine Manual and the AI Now Report 2018 address accountability of decision-making processes. What does each source say about opaque or black box systems, and what transparency requirements or recommendations does each propose?",
+      "source": "Both CKBs — government-in-the-sunshine-manual.pdf (p. 37) + Informe-AI-Now.pdf (pp. 42-43)",
+      "type": "cross-doc synthesis",
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 12.2,
+      "error": "Server error '500 Internal Server Error' for url 'http://localhost:8000/api/sessions/d86ec767-1441-447d-ae86-5c31abb04341/query'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "score": "error",
+      "notes": ""
+    }
+  ]
+}

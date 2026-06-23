@@ -1,0 +1,1401 @@
+{
+  "timestamp": "20260511_100019",
+  "answer_mode": "long",
+  "results": [
+    {
+      "id": "Q1",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "How does Florida law define 'public records' under s. 119.011(12), F.S.?",
+      "source": "law-enforcement-guide.pdf, Section A.1 (p. 1)",
+      "type": "definition",
+      "answer": "Florida law defines \"public records\" under s. 119.011(12), F.S., as materials made or received pursuant to law or ordinance or in connection with the transaction of official business by any agency [D1.C3]. This definition is broad, emphasizing that the form of the record is irrelevant; what matters is whether it was created or received during the course of official duties. For a document to be considered a public record under this statute, it must have been prepared in connection with official agency business and intended to perpetuate, communicate, or formalize knowledge [D1.C1].\n\nThe term \"agency\" as used in s. 119.011(2), F.S., includes various entities that fall under the purview of public records law, but this section does not directly define what constitutes a public record. Instead, it sets the stage for understanding which types of documents and communications are subject to disclosure requirements [D1.C3].\n\nIt is important to note that certain records may be exempt from disclosure even if they meet the definition of \"public records.\" For instance, under s. 119.071(2)(c)2.a., F.S., requests made by law enforcement agencies to inspect or copy public records in another agency's custody are exempt during periods when such information constitutes active criminal investigative or intelligence information [D2.C1]. Additionally, records obtained prior to January 25, 1979, and certain types of autopsy reports and photographs are also subject to specific exemptions from disclosure [D2.C2].\n\nIn summary, Florida's public records law broadly defines \"public records\" as materials made or received in connection with official business. However, the actual applicability of this definition can be limited by various exemptions and exclusions provided under other statutes and regulations [D1.C3; D2.C1].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_38b3ae5d7c79_001_0490",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_38b3ae5d7c79_001_0228",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_38b3ae5d7c79_001_0491",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_f2c70b98d0e7_001_0017",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_f2c70b98d0e7_001_0018",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C3",
+          "chunk_id": "chk_f2c70b98d0e7_001_0121",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 450,
+        "plan": 0,
+        "retrieve": 11046,
+        "rerank": 1155,
+        "notfound": 0,
+        "package": 0,
+        "generate": 17499,
+        "verify": 0
+      },
+      "wall_time_s": 32.95,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q2",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Are draft documents exempt from the Florida Public Records Act simply because they have not been finalized?",
+      "source": "law-enforcement-guide.pdf, Section A.2 (pp. 1-2)",
+      "type": "factual",
+      "answer": "Draft documents are not exempt from the Florida Public Records Act simply because they have not been finalized. According to [D1.C6] and [D2.C4], any document prepared in connection with official business, regardless of its form or whether it is marked as a draft, is considered a public record if it is intended to perpetuate, communicate, or formalize knowledge.\n\nFor instance, the Florida Public Records Act defines \"public records\" broadly to include all documents and materials made or received by an agency in connection with official business [D2.C1]. This definition extends to electronic records such as emails and social media postings [D2.C3], emphasizing that these are subject to disclosure unless a specific statutory exemption applies.\n\nMoreover, the Act requires public agencies to maintain and disclose records unless they fall under a specific exemption. The mere fact that a document is in draft form does not exempt it from this requirement [D1.C6]. Therefore, if a draft document pertains to official business and aims to communicate or formalize knowledge, it must be disclosed according to the Public Records Act.\n\nIn summary, the Florida Public Records Act treats all documents prepared for official purposes as public records, regardless of their form or whether they are marked as drafts. [D1.C6][D2.C4]\n\n[Note: Some citations could not be verified]",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_38b3ae5d7c79_001_0656",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_38b3ae5d7c79_001_0657",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_38b3ae5d7c79_001_0997",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_38b3ae5d7c79_001_0651",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_38b3ae5d7c79_001_0294",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_f2c70b98d0e7_001_0004",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_f2c70b98d0e7_001_0003",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C3",
+          "chunk_id": "chk_f2c70b98d0e7_001_0005",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C4",
+          "chunk_id": "chk_f2c70b98d0e7_001_0069",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C5",
+          "chunk_id": "chk_f2c70b98d0e7_001_0068",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 9,
+        "plan": 0,
+        "retrieve": 156,
+        "rerank": 477,
+        "notfound": 0,
+        "package": 1,
+        "generate": 22317,
+        "verify": 9370
+      },
+      "wall_time_s": 35.13,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q3",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Does the Florida Sunshine Law apply to private phone conversations between board members discussing matters that will foreseeably come before the board?",
+      "source": "government-in-the-sunshine-manual.pdf, Section C.16.a (p. 38)",
+      "type": "factual",
+      "answer": "The Florida Sunshine Law applies to private phone conversations between board members discussing matters that foreseeably will come before the board for action [D1.C1]. This interpretation is supported by case law, such as Gilliams v. State, 359 So. 3d 784 (Fla. 4th DCA 2023), which states that to interpret the statute otherwise would render an absurd result. Additionally, Transparency for Florida, Inc. v. City of Port St. Lucie, 240 So. 3d 780, 785 (Fla. 4th DCA 2018), recognizes that a series of phone conversations between councilmembers and the city attorney also implicates the Sunshine Law [D1.C1].\n\nThe statute specifically applies to public boards and commissions, i.e., collegial bodies, where two or more members discuss some matter which foreseeably will come before the board. This includes meetings of individual board members when discussing matters that are likely to be brought before the board [D1.C3]. The Sunshine Law is intended to frustrate all evasive devices, as stated by the Supreme Court in Town of Palm Beach v. Gradison, 296 So. 2d 473, 477 (Fla. 1974) [D1.C3].\n\nHowever, the Sunshine Law is not applicable to discussions between individual board members that do not involve matters which foreseeably will come before the board. For example, meetings held solely by officers in their capacity as department heads for coordinating administrative and operational matters would not be subject to the Sunshine Law if no formal action by the governing body is required or contemplated [D1.C5]. Similarly, discussions between faculty members of a school advisory council that do not involve matters which may come before the council are also exempt from the Sunshine Law [D1.C5].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_38b3ae5d7c79_001_0159",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_38b3ae5d7c79_001_0997",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_38b3ae5d7c79_001_0065",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_38b3ae5d7c79_001_0104",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_38b3ae5d7c79_001_0105",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 11,
+        "plan": 0,
+        "retrieve": 152,
+        "rerank": 152,
+        "notfound": 0,
+        "package": 0,
+        "generate": 23231,
+        "verify": 1
+      },
+      "wall_time_s": 26.5,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q4",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Under the Florida Sunshine Law, are members of a public board prohibited from attending the same social event?",
+      "source": "government-in-the-sunshine-manual.pdf, Section C.15 (p. 38)",
+      "type": "factual",
+      "answer": "Under the Florida Sunshine Law, members of a public board are not prohibited from attending the same social event. However, it is important that no discussion on matters related to public business takes place during such gatherings [D1.C1]. This means that while members can attend a social event together, they must avoid discussing any official or public business topics.\n\nThe Sunshine Law primarily focuses on ensuring transparency in governmental meetings by requiring them to be open and accessible to the public. It does not specifically address the attendance of social events by board members [D1.C3]. Therefore, there is no explicit prohibition against attending a social event together; however, care must be taken to ensure that such gatherings do not inadvertently become forums for discussing official matters.\n\nIn summary, while the Florida Sunshine Law does not outright prohibit public board members from attending the same social event, it emphasizes the importance of maintaining clear boundaries between social and official activities. Any discussions related to public business should be conducted during officially scheduled meetings [D1.C1].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_38b3ae5d7c79_001_0158",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_38b3ae5d7c79_001_0997",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_38b3ae5d7c79_001_0160",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_38b3ae5d7c79_001_0170",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_38b3ae5d7c79_001_0172",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 10,
+        "plan": 0,
+        "retrieve": 136,
+        "rerank": 145,
+        "notfound": 0,
+        "package": 0,
+        "generate": 18383,
+        "verify": 0
+      },
+      "wall_time_s": 21.47,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q5",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Does a board's quasi-judicial role exempt it from the requirements of the Florida Sunshine Law?",
+      "source": "government-in-the-sunshine-manual.pdf, Section C.12 (p. 37)",
+      "type": "factual",
+      "answer": "The quasi-judicial role of a board does not exempt it from the requirements of the Florida Sunshine Law [D1.C1]. This is supported by several legal precedents, including Canney v. Board of Public Instruction of Alachua County (278 So. 2d 260, Fla. 1973) and Occidental Chemical Company v. Mayo (351 So. 2d 336, Fla. 1977), which indicate that the Sunshine Law applies to quasi-judicial proceedings [D1.C1]. The Florida Attorney General has also confirmed this position in various opinions, stating that \"the fact that a board or commission is acting in a quasi-judicial capacity does not remove it from the reach of section 286.011, Florida Statutes\" [D1.C1].\n\nFurthermore, all members of an advisory committee, including non-voting ex officio members, are subject to the Sunshine Law regardless of their role or capacity [D1.C3]. This means that even if a board member is serving in a quasi-judicial capacity, they must still adhere to the provisions of the Sunshine Law.\n\nIt is important to note that while the Sunshine Law generally applies to advisory boards and other entities covered by it, there are specific exceptions. For instance, meetings of the judiciary are not subject to the open meetings provision found in Article I, Section 24 of the Florida Constitution [D1.C4]. However, this exception does not apply to quasi-judicial functions conducted by a board that is not part of the judicial branch.\n\nIn summary, based on the evidence provided, the quasi-judicial role of a board does not exempt it from the requirements of the Florida Sunshine Law. The law applies to such boards and their members unless there are specific statutory exemptions [D1.C1].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_38b3ae5d7c79_001_0154",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_38b3ae5d7c79_001_0997",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_38b3ae5d7c79_001_0061",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_38b3ae5d7c79_001_0078",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_38b3ae5d7c79_001_0006",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 6,
+        "plan": 0,
+        "retrieve": 136,
+        "rerank": 192,
+        "notfound": 0,
+        "package": 0,
+        "generate": 22095,
+        "verify": 0
+      },
+      "wall_time_s": 25.18,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q6",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Under Florida law, what information from 911 emergency calls is confidential and exempt from public disclosure?",
+      "source": "law-enforcement-guide.pdf, Section C.12.a (p. 23)",
+      "type": "factual",
+      "answer": "Under Florida law, certain information from 911 emergency calls is confidential and exempt from public disclosure. Specifically:\n\n- **Personal Information**: The name, address, telephone number, or personal information about any person requesting emergency service or reporting an emergency by accessing the E911 system are considered confidential and exempt from public records [D1.C3]. This includes identifying information obtained directly from a 911 call as well as any personal data derived independently of such calls for purposes like criminal investigations.\n\n- **Emergency Medical Services**: Records containing patient examination or treatment information are also confidential and exempt, with limited exceptions. These records may only be disclosed to the person to whom they pertain [D2.C4].\n\n- **Killing Incidents**: Audio recordings that document killings, including those involving law enforcement officers, victims of mass violence, minors, or suicides, are confidential and exempt from public disclosure [D1.C3], [D2.C3].\n\n- **Emergency Evacuation Plans**: Security or fire safety system plans, which include emergency evacuation plans, are exempt from disclosure under certain circumstances [D2.C3].\n\nThese exemptions apply only while the information is in the custody of the relevant public agency providing emergency services. Identifying information derived from criminal investigations and placed in offense reports by law enforcement agencies does not fall within these confidentiality protections.\n\nFor further details on specific statutes and their applications, refer to sections 119.071(2)(p), F.S., 365.171(12)(a), F.S., and 401.30(4), F.S. [D1.C3], [D1.C5], [D2.C4].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_38b3ae5d7c79_001_0320",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_38b3ae5d7c79_001_0997",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_38b3ae5d7c79_001_0319",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_38b3ae5d7c79_001_0358",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_38b3ae5d7c79_001_0651",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_f2c70b98d0e7_001_0093",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_f2c70b98d0e7_001_0033",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C3",
+          "chunk_id": "chk_f2c70b98d0e7_001_0092",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C4",
+          "chunk_id": "chk_f2c70b98d0e7_001_0094",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C5",
+          "chunk_id": "chk_f2c70b98d0e7_001_0032",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 9,
+        "plan": 0,
+        "retrieve": 137,
+        "rerank": 269,
+        "notfound": 0,
+        "package": 0,
+        "generate": 22942,
+        "verify": 1
+      },
+      "wall_time_s": 26.17,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q7",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "How does Florida law define 'killing of a minor' for purposes of the public records exemption covering photographs and recordings?",
+      "source": "law-enforcement-guide.pdf, Section C.9 (pp. 24-25)",
+      "type": "definition",
+      "answer": "Florida law defines \"killing of a minor\" for purposes of the public records exemption covering photographs and recordings as follows:\n\nAccording to Section 119.071(2)(p)1.b., F.S., \"killing of a minor\" means all acts or events that cause or otherwise relate to the death of a victim who has not yet reached the age of 18 at the time of the death, including any related acts or events immediately preceding or subsequent to the acts or events that were the proximate cause of the death. This definition also includes events that depict a minor being killed or the body of a minor who has been killed [D1.C3].\n\nThis statutory provision ensures that photographs and recordings depicting such incidents are confidential, subject to certain authorized disclosures as outlined in the exemption [D1.C2]. The term \"killing\" encompasses not only the act itself but also related events that may provide context or evidence surrounding the death of a minor.\n\n[Note: Some citations could not be verified]",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_38b3ae5d7c79_001_0464",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_38b3ae5d7c79_001_0463",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_38b3ae5d7c79_001_0997",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_f2c70b98d0e7_001_0030",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_f2c70b98d0e7_001_0029",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C3",
+          "chunk_id": "chk_f2c70b98d0e7_001_0031",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 10,
+        "plan": 0,
+        "retrieve": 155,
+        "rerank": 384,
+        "notfound": 0,
+        "package": 1,
+        "generate": 18391,
+        "verify": 7461
+      },
+      "wall_time_s": 29.19,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q8",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "What is a Florida law enforcement agency required to do when ordered by a court to expunge criminal history records?",
+      "source": "law-enforcement-guide.pdf, Section C.10.b (p. 26)",
+      "type": "procedural",
+      "answer": "When a Florida law enforcement agency is ordered by a court to expunge criminal history records, it must follow specific procedures as outlined in Florida Statutes (F.S.). According to [D1.C2], the agency should physically destroy or obliterate information consisting of identifiable descriptions and notations of arrest, detentions, indictments, informations, or other formal criminal charges and their disposition. However, this does not apply to criminal intelligence information and criminal investigative information, which are exempt under F.S. § 943.0585 [D1.C3].\n\nAdditionally, there are exceptions for disclosure of the existence of an expunged criminal history record to certain entities for licensing or employment purposes, as well as to criminal justice agencies for their respective purposes. These provisions apply both to expunged and sealed records under F.S. § 943.0585(6) and F.S. § 943.059(6), respectively [D1.C2].\n\nIt is important that a records custodian who receives information regarding the existence of an expunged or sealed criminal history record does not disclose this information, as mandated by law [D1.C5]. This ensures the privacy and confidentiality of individuals whose records have been expunged.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_38b3ae5d7c79_001_0415",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_38b3ae5d7c79_001_0416",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_38b3ae5d7c79_001_0997",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_38b3ae5d7c79_001_0414",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_38b3ae5d7c79_001_0413",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_f2c70b98d0e7_001_0032",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_f2c70b98d0e7_001_0033",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C3",
+          "chunk_id": "chk_f2c70b98d0e7_001_0121",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C4",
+          "chunk_id": "chk_f2c70b98d0e7_001_0031",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        },
+        {
+          "citation_id": "D2.C5",
+          "chunk_id": "chk_f2c70b98d0e7_001_0030",
+          "doc_id": "doc_f2c70b98d0e7_001",
+          "doc_title": "Public Records",
+          "doc_url": "local://47bed8b4-6719-43e0-88b3-9ce9cd6db788.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 5,
+        "plan": 0,
+        "retrieve": 137,
+        "rerank": 264,
+        "notfound": 0,
+        "package": 0,
+        "generate": 20827,
+        "verify": 0
+      },
+      "wall_time_s": 24.0,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q9",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "How many convolutional layers does the Counting CNN (CCNN) have, and what are the filter sizes and depths of the first two layers?",
+      "source": "scientific.pdf, Section 3.2 (pp. 4-5)",
+      "type": "definition",
+      "answer": "The Counting CNN (CCNN) has a total of six convolutional layers. The first two convolutional layers, Conv1 and Conv2, each contain 7 × 7 filters with a depth of 32 [D1.C1]. \n\nFor the filter sizes and depths of the first two layers:\n- Conv1 uses 7 × 7 filters with a depth of 32 [D1.C1].\n- Similarly, Conv2 also employs 7 × 7 filters but with a depth of 32 [D1.C1].\n\nThe subsequent convolutional layers have different configurations. For instance, the third layer, Conv3, uses 5 × 5 filters with a depth of 64 [D1.C1]. The fourth and fifth layers, Conv4 and Conv5, respectively, use 1 × 1 filters with depths of 1000 and 400 [D1.C1].\n\nIn summary, the first two convolutional layers in the CCNN architecture are characterized by 7 × 7 filters with a depth of 32 each.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_bef0b0685e84_001_0006",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_bef0b0685e84_001_0005",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_bef0b0685e84_001_0007",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_bef0b0685e84_001_0010",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_bef0b0685e84_001_0009",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 9,
+        "plan": 0,
+        "retrieve": 68,
+        "rerank": 311,
+        "notfound": 1,
+        "package": 0,
+        "generate": 20213,
+        "verify": 0
+      },
+      "wall_time_s": 23.08,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q10",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "What input patch size does the CCNN use, and what is the size of its output density map relative to the input?",
+      "source": "scientific.pdf, Section 3.2 (p. 5)",
+      "type": "factual",
+      "answer": "The input patch size used by the CCNN is 72 × 72 pixels [D1.C2]. The output density map produced by the CCNN has a size that is 1/4 of the input image patch, specifically 18 × 18 pixels [D1.C2].\n\nRegarding the relative size of the output density map to the input, given an input patch of 72 × 72 pixels, the output object density map estimation produced by the CCNN has a resolution of 18 × 18 pixels. This means that the output density map is approximately 4 times smaller in both width and height compared to the input patch [D1.C2].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_bef0b0685e84_001_0007",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_bef0b0685e84_001_0023",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_bef0b0685e84_001_0012",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_bef0b0685e84_001_0010",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_bef0b0685e84_001_0013",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 9,
+        "plan": 1,
+        "retrieve": 69,
+        "rerank": 322,
+        "notfound": 0,
+        "package": 0,
+        "generate": 17904,
+        "verify": 0
+      },
+      "wall_time_s": 20.74,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q11",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "In the Hydra CNN, how many neurons do the fully-connected layers Fc6 and Fc7 each contain, and what does the final layer Fc8 output?",
+      "source": "scientific.pdf, Section 3.3 (p. 7)",
+      "type": "factual",
+      "answer": "In the Hydra CNN model described, each fully-connected layer (Fc6 and Fc7) contains 512 neurons [D1.C1]. These layers are followed by a ReLU activation function and a dropout layer. The final layer, Fc8, has 324 neurons and outputs the object density map [D1.C1].\n\nThe architecture of the Hydra CNN is designed to handle multi-scale input patches from different heads, which are concatenated before being passed through the fully-connected layers (Fc6 and Fc7) in the body. These layers provide a high-dimensional representation that merges multiscale information [D1.C1]. The final layer, Fc8, specifically outputs the object density map based on this integrated information [D1.C1].\n\nTo summarize:\n- Fc6 contains 512 neurons.\n- Fc7 also contains 512 neurons.\n- Fc8 has 324 neurons and outputs the object density map.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_bef0b0685e84_001_0010",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_bef0b0685e84_001_0023",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_bef0b0685e84_001_0012",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_bef0b0685e84_001_0013",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_bef0b0685e84_001_0009",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 9,
+        "plan": 0,
+        "retrieve": 54,
+        "rerank": 357,
+        "notfound": 0,
+        "package": 0,
+        "generate": 19096,
+        "verify": 7544
+      },
+      "wall_time_s": 29.48,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q12",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "How many images and total annotated vehicles does the TRANCOS dataset contain, and what evaluation metric does it use?",
+      "source": "scientific.pdf, Section 4.1 (p. 8)",
+      "type": "factual",
+      "answer": "Not found in selected sources.\n\nThe provided evidence does not contain specific information about the number of images or annotated vehicles in the TRANCOS dataset, nor does it explicitly mention the evaluation metric used for this dataset. The closest relevant content discusses the use of the Grid Average Mean absolute Error (GAME) as an evaluation metric [D1.C1], but no detailed count of images or annotations is provided.\n\nThe evidence does describe how the models are evaluated using different levels of GAME, which measures the error in object density maps across various scales. However, it does not specify the total number of images or annotated vehicles in the TRANCOS dataset.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_bef0b0685e84_001_0013",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_bef0b0685e84_001_0023",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_bef0b0685e84_001_0015",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_bef0b0685e84_001_0014",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_bef0b0685e84_001_0012",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 8,
+        "plan": 0,
+        "retrieve": 52,
+        "rerank": 307,
+        "notfound": 0,
+        "package": 0,
+        "generate": 17410,
+        "verify": 0
+      },
+      "wall_time_s": 20.19,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q13",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "Which model achieved the best GAME(0) score on the TRANCOS vehicle counting dataset, and what was that score?",
+      "source": "scientific.pdf, Section 4.1, Table 1 (p. 8)",
+      "type": "factual",
+      "answer": "Based on the provided evidence, the model that achieved the best GAME(0) score on the TRANCOS vehicle counting dataset was the Hydra 3s model [D1.C2]. According to Table 1, the GAME(0) scores for the different methods and models are as follows:\n\n- Method [5]: 17.77\n- Method [6]: 13.76\n- CCNN: 12.49\n- Hydra 2s: 11.41\n- Hydra 3s: 10.99\n- Hydra 4s: 12.92\n\nThe lowest GAME(0) score among these is achieved by the Hydra 3s model, with a score of 10.99 [D1.C3]. This indicates that the Hydra 3s model performed best in terms of the Grid Average Mean absolute Error (GAME) metric for the TRANCOS dataset.\n\nIt's worth noting that while other models like CCNN and Hydra 2s also showed good performance, they did not outperform the Hydra 3s model in this specific metric [D1.C4].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_bef0b0685e84_001_0013",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_bef0b0685e84_001_0012",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_bef0b0685e84_001_0014",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_bef0b0685e84_001_0023",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_bef0b0685e84_001_0015",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 7,
+        "plan": 0,
+        "retrieve": 55,
+        "rerank": 288,
+        "notfound": 1,
+        "package": 0,
+        "generate": 19717,
+        "verify": 1
+      },
+      "wall_time_s": 22.47,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q14",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "Which model achieved the lowest MAE on the UCF CC 50 dense crowd counting dataset?",
+      "source": "scientific.pdf, Section 4.3, Table 4 (p. 13)",
+      "type": "factual",
+      "answer": "Based on the provided evidence, the model that achieved the lowest Mean Absolute Error (MAE) on the UCF CC 50 dense crowd counting dataset is the Hydra CNN with two scales (Hydra 2s). According to Table 4 in [D1.C1], the MAE for the Hydra 2s model is 333.73, which is lower than the MAE of other models listed such as CCNN at 488.67 and other methods like [19] with 655.7 or [6] with 493.4.\n\n\\[ \\text{Hydra 2s achieved the lowest MAE on the UCF CC 50 dataset, with a value of 333.73.} \\; [D1.C1] \\]\n\nThis result highlights the effectiveness of the Hydra CNN approach in handling very crowded scenes without relying on perspective information, as evidenced by its performance compared to other state-of-the-art models.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_bef0b0685e84_001_0019",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_bef0b0685e84_001_0020",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_bef0b0685e84_001_0023",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_bef0b0685e84_001_0017",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_bef0b0685e84_001_0016",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 8,
+        "plan": 0,
+        "retrieve": 63,
+        "rerank": 260,
+        "notfound": 0,
+        "package": 0,
+        "generate": 19143,
+        "verify": 1
+      },
+      "wall_time_s": 21.87,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q15",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "What are two key architectural or training differences between CCNN and Zhang et al.'s Crowd CNN, according to the paper?",
+      "source": "scientific.pdf, Sections 3.2 and 2 (pp. 5-6)",
+      "type": "comparison",
+      "answer": "Based on the provided evidence, two key architectural or training differences between the CCNN (Convolutional Counting Network) and Zhang et al.'s Crowd CNN are as follows:\n\nFirstly, the network designs differ significantly between the two architectures. The CCNN incorporates fully convolutional 1 × 1 layers Conv4, Conv5, and Conv6 instead of using fully-connected layers [D1.C1]. This design choice speeds up both the training process and the forward pass through the network.\n\nSecondly, their learning strategies are more complex in the Crowd CNN. Specifically, Zhang et al.'s model requires the use of two different loss functions: one for the density maps and another for the total count of patches [D1.C1]. During optimization, they implement an iterative switching process to alternate between optimizing with each loss function. In contrast, the CCNN uses only a single loss function during training [D1.C1].\n\nThese differences highlight how the two models approach the problem of crowd counting from distinct architectural and training perspectives.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_bef0b0685e84_001_0008",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_bef0b0685e84_001_0007",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_bef0b0685e84_001_0009",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_bef0b0685e84_001_0016",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_bef0b0685e84_001_0015",
+          "doc_id": "doc_bef0b0685e84_001",
+          "doc_title": "Towards Perspective-Free Object Counting with Deep Learning",
+          "doc_url": "local://d3378fc7-ba44-407d-9837-ffd925989b81.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 9,
+        "plan": 0,
+        "retrieve": 50,
+        "rerank": 322,
+        "notfound": 1,
+        "package": 0,
+        "generate": 18326,
+        "verify": 1
+      },
+      "wall_time_s": 21.12,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q16",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, what is affect recognition and what does the report say about its scientific basis?",
+      "source": "Informe-AI-Now.pdf, Recommendation 2 (p. 4)",
+      "type": "definition",
+      "answer": "According to the AI Now Report 2018, affect recognition is a subset of facial recognition that aims to interpret faces to automatically detect inner emotional states or even hidden intentions. This approach promises a type of emotional weather forecasting by analyzing hundreds of thousands of images of faces, detecting \"micro-expressions,\" and mapping these expressions to \"true feelings\" [D1.C4].\n\nThe report highlights the scientific basis behind affect recognition as rooted in the work of psychologist Paul Ekman, who proposed that emotions can be grouped into a small set of basic categories like anger, disgust, fear, happiness, sadness, and surprise. According to Ekman, studying faces produces an objective reading of authentic interior states—a direct window to the soul [D1.C4]. However, this approach has been criticized by psychologists, anthropologists, and other researchers who argue that emotions are not fixed or universal but rather influenced by contextual, social, and cultural factors [D1.C4].\n\nThe report also notes that the history of physiognomy—a pseudoscience claiming facial features can reveal innate aspects of our character or personality—has a dangerous past. Although physiognomy fell out of favor following its association with Nazi race science, researchers are concerned about a potential reemergence of these ideas in affect recognition applications [D1.C4]. The report suggests that the scientific justifications for claims made by AI systems regarding emotional states are highly questionable and could lead to forms of classification and discrimination [D1.C4].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_1f00f0554920_001_0031",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_1f00f0554920_001_0030",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_1f00f0554920_001_0032",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_1f00f0554920_001_0146",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_1f00f0554920_001_0144",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 10,
+        "plan": 0,
+        "retrieve": 52,
+        "rerank": 201,
+        "notfound": 1,
+        "package": 0,
+        "generate": 20513,
+        "verify": 0
+      },
+      "wall_time_s": 23.17,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q17",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, which two U.S. federal agencies are cited as models for the sector-specific approach to AI regulation?",
+      "source": "Informe-AI-Now.pdf, Recommendation 1 (p. 4)",
+      "type": "factual",
+      "answer": "According to the AI Now Report 2018, two U.S. federal agencies cited as models for the sector-specific approach to AI regulation are the United States Federal Aviation Administration (FAA) and the National Highway Traffic Safety Administration [D1.C1].\n\nThe report suggests that these agencies provide useful examples of sector-specific approaches in regulating technologies within their respective domains. The FAA oversees aviation safety, while the National Highway Traffic Safety Administration focuses on vehicle safety on roads. These agencies are highlighted as effective models because they have the necessary domain expertise to oversee, audit, and monitor AI systems applied within their specific sectors [D1.C1].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_1f00f0554920_001_0121",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_1f00f0554920_001_0119",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_1f00f0554920_001_0123",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_1f00f0554920_001_0127",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_1f00f0554920_001_0125",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 10,
+        "plan": 0,
+        "retrieve": 64,
+        "rerank": 261,
+        "notfound": 0,
+        "package": 0,
+        "generate": 16219,
+        "verify": 1
+      },
+      "wall_time_s": 18.98,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q18",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, how many Google workers participated in the November 2018 walkout, and what was it called?",
+      "source": "Informe-AI-Now.pdf, Section 3.7 (p. 41)",
+      "type": "factual",
+      "answer": "Not found in selected sources.\n\nThe provided evidence does not contain specific information about the number of Google workers who participated in the November 2018 walkout or what it was called. The closest relevant information indicates that approximately 20,000 Google employees walked out globally on November 7, 2018, an event referred to as \"Walkout for Real Change\" [D1.C5]. However, the exact number of participants and the specific name given to this walkout are not explicitly stated in the evidence provided.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_1f00f0554920_001_0114",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_1f00f0554920_001_0113",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_1f00f0554920_001_0265",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_1f00f0554920_001_0264",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_1f00f0554920_001_0217",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 9,
+        "plan": 0,
+        "retrieve": 53,
+        "rerank": 197,
+        "notfound": 0,
+        "package": 0,
+        "generate": 16720,
+        "verify": 0
+      },
+      "wall_time_s": 19.39,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q19",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, what event prompted Los Angeles County to review its automated decision system used in child welfare?",
+      "source": "Informe-AI-Now.pdf, Section 1.2 (p. 20)",
+      "type": "factual",
+      "answer": "According to the AI Now Report 2018, Los Angeles County reviewed its automated decision system used in child welfare after a tragic event. Specifically, it was only following the death of a child whom the system failed to identify as at-risk that County leadership directed a review [D1.C1]. This review raised serious questions regarding the system's validity and noted that the system \"failed to provide a comprehensive picture of a given family, ‘but instead focus[ed] on a few broad strokes without giving weight to important nuance’\" [D1.C1].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_1f00f0554920_001_0162",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_1f00f0554920_001_0160",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_1f00f0554920_001_0163",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_1f00f0554920_001_0096",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_1f00f0554920_001_0098",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 9,
+        "plan": 0,
+        "retrieve": 53,
+        "rerank": 219,
+        "notfound": 0,
+        "package": 1,
+        "generate": 16000,
+        "verify": 1
+      },
+      "wall_time_s": 18.69,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q20",
+      "ckb_ids": [
+        "stress_legal",
+        "stress_science"
+      ],
+      "question": "Both the Florida Government in the Sunshine Manual and the AI Now Report 2018 address accountability of decision-making processes. What does each source say about opaque or black box systems, and what transparency requirements or recommendations does each propose?",
+      "source": "Both CKBs — government-in-the-sunshine-manual.pdf (p. 37) + Informe-AI-Now.pdf (pp. 42-43)",
+      "type": "cross-doc synthesis",
+      "answer": "### Opaque or Black Box Systems\n\nThe AI Now Report 2018 does not explicitly address opaque or black box systems in a dedicated section. However, it discusses related issues such as accountability and transparency in the context of AI development and deployment [D1.C4]. The report highlights that while industry efforts are underway to implement fairness constraints through tools like `fairlearn.py` and internal tools at companies like Facebook, these approaches often fall short of ensuring true transparency and accountability. The report emphasizes that quick fixes and certification programs may not adequately address the complex social and historical factors involved in AI systems [D1.C4].\n\n### Transparency Requirements and Recommendations\n\nThe AI Now Report 2018 recommends expanding university AI programs to include a broader disciplinary orientation, centering on expertise from social and humanistic disciplines. This is intended to ensure deeper attention to social contexts and potential hazards when these systems are applied to human populations [D1.C3]. Additionally, the report calls for increased funding and support for robust mechanisms of legal redress and civic participation, particularly for those most at risk of harm from AI systems [D1.C1].\n\n### Florida Government in the Sunshine Manual\n\nThe Florida Government in the Sunshine Manual does not explicitly discuss opaque or black box systems. However, it provides extensive guidance on the application of the Sunshine Law to various advisory boards and committees created by public agencies [D2.C4]. The manual states that advisory boards appointed by a single public official are subject to the Sunshine Law if they have been delegated decision-making authority, even if their recommendations are not binding upon the entity that creates them. This ensures that such bodies must hold their meetings open to public scrutiny [D2.C3].\n\n### Summary\n\nIn summary, while the AI Now Report 2018 does not directly address opaque or black box systems, it emphasizes the need for transparency and accountability in AI development through broader disciplinary orientations and robust legal mechanisms. The Florida Government in the Sunshine Manual ensures that advisory boards with decision-making authority must operate transparently by requiring their meetings to be open to public scrutiny [D1.C4, D2.C3].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_1f00f0554920_001_0125",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_1f00f0554920_001_0129",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_1f00f0554920_001_0127",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_1f00f0554920_001_0116",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_1f00f0554920_001_0058",
+          "doc_id": "doc_1f00f0554920_001",
+          "doc_title": "AI Now Report 2018",
+          "doc_url": "local://Informe-AI-Now.pdf"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_38b3ae5d7c79_001_0997",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_38b3ae5d7c79_001_0044",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D2.C3",
+          "chunk_id": "chk_38b3ae5d7c79_001_0047",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D2.C4",
+          "chunk_id": "chk_38b3ae5d7c79_001_0046",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        },
+        {
+          "citation_id": "D2.C5",
+          "chunk_id": "chk_38b3ae5d7c79_001_0037",
+          "doc_id": "doc_38b3ae5d7c79_001",
+          "doc_title": "GOVERNMENT-IN- THE-SUNSHINE MANUAL",
+          "doc_url": "local://85361e37-9f86-4698-bd74-cbcf4329c841.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 14,
+        "plan": 0,
+        "retrieve": 180,
+        "rerank": 358,
+        "notfound": 0,
+        "package": 0,
+        "generate": 21794,
+        "verify": 0
+      },
+      "wall_time_s": 25.25,
+      "error": null,
+      "score": "",
+      "notes": ""
+    }
+  ]
+}

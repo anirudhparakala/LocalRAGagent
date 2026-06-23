@@ -59,6 +59,8 @@ class ChunkRecord:
 VALID_CHUNK_TYPES = frozenset({
     "paragraph",
     "list_item",
+    "table",
+    "table_header",
     "table_caption",
     "table_row",
     "code",

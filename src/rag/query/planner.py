@@ -1,22 +1,39 @@
 """Retrieval plan builder.
 
-Per CP-07, PHASE2_RAG_BUILD_SPEC.md Step 3.
+Per CP-16, PHASE2_RAG_BUILD_SPEC.md Step 3.
+
+Changes from CP-07:
+  - QueryForms: removed filter_query; added expanded_terms + must_have_terms
+  - must_have_terms derived locally (evidence/verification + quoted strings)
+  - soft_boosts.boost_doc_ids from qur.boost_doc_ids (was hardcoded [])
+  - soft_boosts.boost_terms always [] (reserved for future use)
+  - ckb_ids read from session.ckb_ids directly (unchanged)
 """
 
+import re
+
 from ..models.schemas import (
-    QueryUnderstandingResult,
-    SessionState,
-    RetrievalPlan,
-    QueryForms,
-    HardFilters,
-    Exclusions,
-    SoftBoosts,
     Budgets,
-    FusionConfig,
-    RerankConfig,
     CoverageConfig,
+    Exclusions,
+    FusionConfig,
     GraphPolicyConfig,
+    HardFilters,
+    QueryForms,
+    QueryUnderstandingResult,
+    RerankConfig,
+    RetrievalPlan,
+    SessionState,
+    SoftBoosts,
 )
+
+
+def _derive_must_have_terms(qur: QueryUnderstandingResult) -> list:
+    """Extract quoted strings from standalone_query for evidence/verification intents."""
+    if qur.intent_label not in ("evidence", "verification"):
+        return []
+    matches = re.findall(r'"([^"]+)"|\'([^\']+)\'', qur.standalone_query)
+    return [m[0] or m[1] for m in matches]
 
 
 def build_retrieval_plan(
@@ -26,42 +43,42 @@ def build_retrieval_plan(
 ) -> RetrievalPlan:
     """Build retrieval plan from rag_config defaults.
 
-    Per CP-07: fills all schema fields from rag_config defaults.
-    Copies qur.grounding_mode and qur.intent_label onto the plan for downstream access.
+    Copies qur.grounding_mode and qur.intent_label onto the plan for downstream
+    access.  Derives must_have_terms from intent + quoted strings locally.
 
     Args:
         qur: QueryUnderstandingResult from understand_query
         session: SessionState
-        rag_config: RAGConfig dict (retrieval_profiles_v1)
+        rag_config: RAGConfig dataclass (retrieval_profiles_v1)
 
     Returns:
         RetrievalPlan
     """
-    # Extract config sections (rag_config is RAGConfig dataclass)
     retrieval_fusion = rag_config.retrieval_and_fusion
     dedup_diversity = rag_config.dedup_and_diversity
     reranking = rag_config.reranking
     graph_expansion = rag_config.graph_expansion
 
-    # Determine profile (normal vs deep) - default to normal for CP-07
     profile = "normal"
     rerank_profile = reranking.get("profiles", {}).get(profile, {})
     graph_profile = graph_expansion.get("profiles", {}).get(profile, {})
 
-    # Query forms (CP-07: all forms are identical, no expansion)
+    # Query forms — no filter_query; include expanded_terms and must_have_terms
+    must_have_terms = _derive_must_have_terms(qur)
     query_forms = QueryForms(
         bm25_query=qur.standalone_query,
         dense_query=qur.standalone_query,
-        filter_query=qur.standalone_query,
+        expanded_terms=list(qur.expanded_terms),
+        must_have_terms=must_have_terms,
     )
 
     # Hard filters
     hard_filters = HardFilters(
         ckb_ids=session.ckb_ids,
-        doc_types=[],  # No filters in CP-07 minimal
+        doc_types=[],
         languages=[],
         time_range=None,
-        quality_tiers=["OK", "DEGRADED"],  # Include both by default
+        quality_tiers=["OK", "DEGRADED"],
     )
 
     # Exclusions
@@ -71,9 +88,9 @@ def build_retrieval_plan(
         exclude_chunk_ids=[],
     )
 
-    # Soft boosts (warm-start not used in first turn)
+    # Soft boosts — boost_doc_ids from QUR; boost_terms always []
     soft_boosts = SoftBoosts(
-        boost_doc_ids=[],  # Populated from session.last_cited_doc_ids in follow-ups
+        boost_doc_ids=list(qur.boost_doc_ids),
         boost_terms=[],
         recency_weight=0.0,
     )
@@ -101,11 +118,16 @@ def build_retrieval_plan(
         if session.answer_mode == "short"
         else evidence_output.get("k_evidence_long", 14)
     )
+    intent = qur.intent_label
+    intent_map = dedup_diversity.get("max_per_doc_post_rerank_by_intent", {})
+    max_per_doc_post = intent_map.get(intent, dedup_diversity.get("max_per_doc_post_rerank", 2))
+
     rerank = RerankConfig(
         enabled=reranking.get("enabled", True),
         k_rerank_in=rerank_profile.get("k_rerank_in", 75),
         k_evidence=k_evidence,
-        max_per_doc_post_rerank=dedup_diversity.get("max_per_doc_post_rerank", 2),
+        max_per_doc_post_rerank=max_per_doc_post,
+        max_per_doc_pre_rerank=dedup_diversity.get("max_per_doc_pre_rerank", 3),
     )
 
     # Coverage config
@@ -114,16 +136,25 @@ def build_retrieval_plan(
         min_sources=1,
     )
 
-    # Graph policy
+    # Graph policy — both config AND intent must allow expansion
     graph_common = graph_expansion.get("common", {})
+    config_graph_enabled = graph_common.get("graph_enabled", True)
+    enabled_for_intents = graph_common.get("enabled_for_intents", ["explanation", "timeline", "continuity"])
+    intent_enables_graph = qur.intent_label in enabled_for_intents
+    graph_enabled = config_graph_enabled and intent_enables_graph
+
     graph_policy = GraphPolicyConfig(
-        enabled=graph_common.get("graph_enabled", True),
+        enabled=graph_enabled,
         seed_k=graph_profile.get("seed_k", 6),
         depth_adjacent_parent=graph_profile.get("depth", {}).get("adjacent_parent", 1),
         depth_explicit=graph_profile.get("depth", {}).get("explicit", 1),
         per_seed_cap=graph_profile.get("caps", {}).get("per_seed_cap", 2),
         expansion_cap_total=graph_profile.get("caps", {}).get("expansion_cap_total", 12),
+        mini_rerank=graph_common.get("mini_rerank_expansions", True),
+        edge_allowlist=graph_expansion.get("edge_types", ["adjacent", "parent", "explicit"]),
     )
+
+    degraded_rrf_penalty = retrieval_fusion.get("degraded_rrf_penalty", 0.0)
 
     return RetrievalPlan(
         query_forms=query_forms,
@@ -137,4 +168,5 @@ def build_retrieval_plan(
         graph_policy=graph_policy,
         grounding_mode=qur.grounding_mode,
         intent_label=qur.intent_label,
+        degraded_rrf_penalty=degraded_rrf_penalty,
     )

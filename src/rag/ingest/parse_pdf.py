@@ -240,9 +240,10 @@ def parse_pdf_pymupdf(raw_bytes: bytes, config: CKBConfig) -> List[DocumentEleme
 
 
 def extract_tables_pdfplumber(raw_bytes: bytes, config: CKBConfig, doc_id_suffix: str) -> List[TableStructure]:
-    """Extract tables from PDF using pdfplumber.
+    """Extract tables from PDF using pdfplumber with coordinate-based detection.
 
-    This is table extraction only, not full document parsing.
+    Uses page.find_tables() for bbox access (caption detection) instead of
+    page.extract_tables(). This is table extraction only, not full document parsing.
 
     Args:
         raw_bytes: Raw PDF bytes
@@ -257,28 +258,41 @@ def extract_tables_pdfplumber(raw_bytes: bytes, config: CKBConfig, doc_id_suffix
     """
     logger.debug("Extracting tables with pdfplumber")
 
+    _CAPTION_RE = re.compile(r'(?i)(table|figure|exhibit)\s*[\d\.]+[^.]*')
+
     pdf_file = BytesIO(raw_bytes)
     tables: List[TableStructure] = []
     table_index = 0
 
     with pdfplumber.open(pdf_file) as pdf:
         for page_num, page in enumerate(pdf.pages, start=1):
-            page_tables = page.extract_tables()
+            found_tables = page.find_tables()
 
-            for table_data in page_tables:
+            for tbl in found_tables:
+                table_data = tbl.extract()
                 if not table_data or len(table_data) < 2:
                     # Need at least header + 1 data row
                     continue
+
+                # Caption detection: crop region above table
+                caption = None
+                try:
+                    x0, top, x1, bottom = tbl.bbox
+                    caption_region = (x0, max(0, top - 60), x1, top)
+                    text_above = page.crop(caption_region).extract_text() or ""
+                    m = _CAPTION_RE.search(text_above)
+                    if m:
+                        caption = m.group(0).strip()
+                except Exception:
+                    caption = None
 
                 # Generate table_id
                 table_id = f"tbl_{doc_id_suffix}_{table_index:04d}"
 
                 # Determine headers and data rows
                 headers, data_rows, confidence = _extract_table_headers(table_data)
-
-                # Look for caption (simple heuristic: check text above table)
-                # For now, set caption to None (caption detection is complex)
-                caption = None
+                if len(headers) < 2:
+                    continue
 
                 tables.append(TableStructure(
                     table_index=table_index,
@@ -288,12 +302,250 @@ def extract_tables_pdfplumber(raw_bytes: bytes, config: CKBConfig, doc_id_suffix
                     headers=headers,
                     rows=data_rows,
                     header_mapping_confidence=confidence,
-                    raw_html=None  # pdfplumber doesn't provide HTML
+                    raw_html=None,
                 ))
                 table_index += 1
 
     logger.debug("Extracted %d tables from PDF", len(tables))
     return tables
+
+
+_MD_CLEAN = re.compile(r'<br\s*/?>', re.IGNORECASE)
+_MD_STRIKE = re.compile(r'~~(.+?)~~')
+_MD_BOLD = re.compile(r'\*\*(.+?)\*\*')
+
+
+def _md_clean_cell(text: str) -> str:
+    """Strip pymupdf4llm rendering artifacts from a table cell value."""
+    text = _MD_CLEAN.sub(' ', text)       # <br> → space
+    text = _MD_STRIKE.sub(r'\1', text)    # ~~x~~ → x
+    text = _MD_BOLD.sub(r'\1', text)      # **x** → x
+    return ' '.join(text.split())         # collapse whitespace
+
+
+def _md_parse_row(line: str) -> List[str]:
+    """Split a markdown table row on | and strip boundary empty tokens."""
+    parts = [_md_clean_cell(p) for p in line.split("|")]
+    while parts and parts[0] == "":
+        parts.pop(0)
+    while parts and parts[-1] == "":
+        parts.pop()
+    return parts
+
+
+def _md_is_separator(cells: List[str]) -> bool:
+    """Return True if all cells match the markdown table separator pattern (---|---)."""
+    return bool(cells) and all(re.match(r'^[-: ]+$', c) for c in cells)
+
+
+def extract_tables_pymupdf4llm(
+    raw_bytes: bytes,
+    config: CKBConfig,
+    doc_id_suffix: str,
+) -> List[TableStructure]:
+    """Extract tables from PDF using pymupdf4llm markdown output.
+
+    Captures text-flow tables including borderless columns (e.g. method-name
+    columns in academic comparison tables) that pdfplumber misses due to
+    coordinate-only cell detection. Used alongside pdfplumber in the merge
+    dispatcher; results are deduplicated by numeric cell fingerprint.
+
+    Args:
+        raw_bytes: Raw PDF bytes
+        config: CKB configuration (accepted for interface parity, not read)
+        doc_id_suffix: Last 6 chars of doc_id for table_id generation
+
+    Returns:
+        List of TableStructure objects
+
+    Raises:
+        Exception if extraction fails (non-fatal; caller logs warning and uses [])
+    """
+    import pymupdf4llm  # lazy import — surfaces ImportError to caller naturally
+
+    doc = fitz.open(stream=raw_bytes, filetype="pdf")
+    page_chunks = pymupdf4llm.to_markdown(doc, page_chunks=True)
+    doc.close()
+
+    tables: List[TableStructure] = []
+    table_index = 0
+
+    def _flush(page: int, hdrs: List[str], rows: List[List[str]]) -> None:
+        nonlocal table_index
+        if not rows:
+            return
+        if len(rows) < 2:
+            return
+        if all(all(c == "" for c in row) for row in rows):
+            return
+        if len(hdrs) < 2:
+            return
+        if any('.....' in h for h in hdrs):
+            return
+        if hdrs and len(hdrs[0].split()) >= 5:
+            return
+        if all(h == "" for h in hdrs):
+            col_count = len(rows[0]) if rows else len(hdrs)
+            final_headers = [f"Col_{i}" for i in range(col_count)]
+            confidence = 0.4
+        else:
+            final_headers = [h if h else f"Col_{i}" for i, h in enumerate(hdrs)]
+            confidence = 1.0 if any(h != "" for h in hdrs) else 0.4
+        tables.append(TableStructure(
+            table_index=table_index,
+            table_id=f"tbl_{doc_id_suffix}_{table_index:04d}",
+            page=page,
+            caption=None,
+            headers=final_headers,
+            rows=rows,
+            header_mapping_confidence=confidence,
+            raw_html=None,
+        ))
+        table_index += 1
+
+    for chunk in page_chunks:
+        page_md: str = chunk.get("text", "")
+        page_num: int = chunk["metadata"]["page_number"]  # 1-indexed
+
+        lines = page_md.splitlines()
+        in_table = False
+        headers: List[str] = []
+        data_rows: List[List[str]] = []
+
+        for line in lines:
+            if "|" in line:
+                row_cells = _md_parse_row(line)
+                if not in_table:
+                    if not _md_is_separator(row_cells):
+                        in_table = True
+                        headers = row_cells
+                        data_rows = []
+                    # separator before header: unusual edge case, skip line
+                else:
+                    if not _md_is_separator(row_cells):
+                        data_rows.append(row_cells)
+            else:
+                if in_table:
+                    _flush(page_num, headers, data_rows)
+                    in_table = False
+                    headers = []
+                    data_rows = []
+
+        if in_table:
+            _flush(page_num, headers, data_rows)
+
+    logger.debug("pymupdf4llm extracted %d tables from PDF", len(tables))
+    return tables
+
+
+_NUMERIC_CELL = re.compile(r'^\d[\d.,]+$')
+
+
+def _numeric_cells(table: TableStructure) -> set:
+    """Extract numeric cell values of 3+ chars as a deduplication fingerprint."""
+    result = set()
+    for row in table.rows:
+        for cell in row:
+            cell = cell.strip() if cell else ""
+            if len(cell) >= 3 and _NUMERIC_CELL.match(cell):
+                result.add(cell)
+    return result
+
+
+def _find_duplicate(
+    candidate: TableStructure,
+    pool: List[TableStructure],
+    used: set,
+) -> Optional[TableStructure]:
+    """Return the first table in pool that is likely the same table as candidate.
+
+    Duplicate criterion: same page AND >50% overlap in numeric cell fingerprints.
+    Numeric values are objective (come from the PDF itself) and do not depend on
+    how each extractor labels columns. Column names differ between extractors and
+    are unreliable for matching.
+    """
+    cand_nums = _numeric_cells(candidate)
+    if not cand_nums:
+        return None
+    for t in pool:
+        if id(t) in used or t.page != candidate.page:
+            continue
+        t_nums = _numeric_cells(t)
+        if not t_nums:
+            continue
+        overlap = len(cand_nums & t_nums) / min(len(cand_nums), len(t_nums))
+        if overlap > 0.5:
+            return t
+    return None
+
+
+def _merge_extractor_tables(
+    pp: List[TableStructure],
+    mu: List[TableStructure],
+    doc_id_suffix: str,
+) -> List[TableStructure]:
+    """Merge pdfplumber and pymupdf4llm tables, deduplicating by content overlap.
+
+    For duplicate tables (same page, >50% numeric cell overlap):
+      - Keep the version with more columns (more complete representation).
+    For unique tables (found by only one extractor):
+      - Keep all of them.
+    Renumbers table_index and table_id sequentially after merge.
+    """
+    merged = []
+    used_mu_ids: set = set()
+
+    for pt in pp:
+        match = _find_duplicate(pt, mu, used_mu_ids)
+        if match:
+            used_mu_ids.add(id(match))
+            merged.append(pt if len(pt.headers) >= len(match.headers) else match)
+        else:
+            merged.append(pt)
+
+    for mt in mu:
+        if id(mt) not in used_mu_ids:
+            merged.append(mt)
+
+    for i, t in enumerate(merged):
+        t.table_index = i
+        t.table_id = f"tbl_{doc_id_suffix}_{i:04d}"
+
+    return merged
+
+
+def extract_tables_from_pdf(raw_bytes: bytes, config: CKBConfig, doc_id_suffix: str) -> List[TableStructure]:
+    """Dispatcher: always run both extractors and merge results.
+
+    Both extractors run on every PDF. Tables found by both are deduplicated by
+    numeric cell overlap — the version with more columns wins. Tables found by
+    only one extractor are kept as-is.
+
+    This ensures pdfplumber's coordinate-accurate GAME score tables and
+    pymupdf4llm's text-flow Method columns are both captured for academic PDFs,
+    while avoiding duplicate chunks for the same underlying table.
+
+    Exceptions from extract_tables_pdfplumber propagate to the caller; all four
+    call sites in rescue_pdf.py wrap in try/except and set table_structures=[].
+
+    Args:
+        raw_bytes: Raw PDF bytes
+        config: CKB configuration
+        doc_id_suffix: Last 6 chars of doc_id for table_id generation
+
+    Returns:
+        List of TableStructure objects (may be empty)
+    """
+    pp_tables = extract_tables_pdfplumber(raw_bytes, config, doc_id_suffix)
+    mu_tables = extract_tables_pymupdf4llm(raw_bytes, config, doc_id_suffix)
+
+    if not pp_tables and not mu_tables:
+        return []
+    if not pp_tables:
+        return mu_tables
+    if not mu_tables:
+        return pp_tables
+    return _merge_extractor_tables(pp_tables, mu_tables, doc_id_suffix)
 
 
 def parse_pdf_grobid(raw_bytes: bytes, config: CKBConfig) -> List[DocumentElement]:
@@ -468,54 +720,6 @@ def _extract_table_headers(table_data: List[List[str]]) -> tuple[List[str], List
 
     return headers, data_rows, confidence
 
-
-def _has_paper_presignals(raw_bytes: bytes) -> bool:
-    """Check if PDF has paper pre-signals (lightweight check).
-
-    Signals:
-    1. "Abstract" keyword in first page
-    2. DOI pattern in first 2 pages
-    3. PDF metadata subject contains "paper"/"journal"/"proceedings"
-
-    Args:
-        raw_bytes: Raw PDF bytes
-
-    Returns:
-        True if ≥2 signals present
-    """
-    try:
-        doc = fitz.open(stream=raw_bytes, filetype="pdf")
-
-        signals = 0
-
-        # Signal 1: "Abstract" in first page
-        if len(doc) > 0:
-            first_page_text = doc[0].get_text().lower()
-            if "abstract" in first_page_text:
-                signals += 1
-
-        # Signal 2: DOI pattern in first 2 pages
-        doi_pattern = re.compile(r'\b10\.\d{4,}')
-        for page_num in range(min(2, len(doc))):
-            page_text = doc[page_num].get_text()
-            if doi_pattern.search(page_text):
-                signals += 1
-                break
-
-        # Signal 3: PDF metadata
-        metadata = doc.metadata
-        if metadata and metadata.get("subject"):
-            subject_lower = metadata["subject"].lower()
-            if any(kw in subject_lower for kw in ["paper", "journal", "proceedings"]):
-                signals += 1
-
-        doc.close()
-
-        return signals >= 2
-
-    except Exception as e:
-        logger.debug("Paper pre-signal check failed: %s", e)
-        return False
 
 
 def check_grobid_available(config: CKBConfig) -> bool:

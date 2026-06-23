@@ -1,0 +1,425 @@
+{
+  "timestamp": "20260426_142751",
+  "answer_mode": "long",
+  "results": [
+    {
+      "id": "Q9",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "How many convolutional layers does the Counting CNN (CCNN) have, and what are the filter sizes and depths of the first two layers?",
+      "source": "scientific.pdf, Section 3.2 (pp. 4-5)",
+      "type": "definition",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0019",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0014",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_d3c01c138dc1_001_0006",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_d3c01c138dc1_001_0010",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0006",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0010",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 6,
+        "plan": 0,
+        "retrieve": 84,
+        "rerank": 298,
+        "notfound": 1,
+        "package": 0,
+        "generate": 14524,
+        "verify": 0
+      },
+      "wall_time_s": 17.33,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q10",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "What input patch size does the CCNN use, and what is the size of its output density map relative to the input?",
+      "source": "scientific.pdf, Section 3.2 (p. 5)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0016",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0014",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_d3c01c138dc1_001_0007",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_d3c01c138dc1_001_0012",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0007",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0012",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 6,
+        "plan": 0,
+        "retrieve": 65,
+        "rerank": 278,
+        "notfound": 0,
+        "package": 0,
+        "generate": 11747,
+        "verify": 0
+      },
+      "wall_time_s": 14.54,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q11",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "In the Hydra CNN, how many neurons do the fully-connected layers Fc6 and Fc7 each contain, and what does the final layer Fc8 output?",
+      "source": "scientific.pdf, Section 3.3 (p. 7)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0014",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0005",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_d3c01c138dc1_001_0010",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_d3c01c138dc1_001_0013",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_dcc1964c3e14_002_0025",
+          "doc_id": "doc_dcc1964c3e14_002"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0010",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0013",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 6,
+        "plan": 0,
+        "retrieve": 72,
+        "rerank": 336,
+        "notfound": 1,
+        "package": 0,
+        "generate": 14331,
+        "verify": 0
+      },
+      "wall_time_s": 17.22,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q12",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "How many images and total annotated vehicles does the TRANCOS dataset contain, and what evaluation metric does it use?",
+      "source": "scientific.pdf, Section 4.1 (p. 8)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0023",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_d3c01c138dc1_001_0013",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_d3c01c138dc1_001_0015",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_dcc1964c3e14_002_0034",
+          "doc_id": "doc_dcc1964c3e14_002"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_dcc1964c3e14_002_0033",
+          "doc_id": "doc_dcc1964c3e14_002"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0013",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0015",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 5,
+        "plan": 0,
+        "retrieve": 72,
+        "rerank": 354,
+        "notfound": 1,
+        "package": 0,
+        "generate": 13374,
+        "verify": 0
+      },
+      "wall_time_s": 16.23,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q13",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "Which model achieved the best GAME(0) score on the TRANCOS vehicle counting dataset, and what was that score?",
+      "source": "scientific.pdf, Section 4.1, Table 1 (p. 8)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_a7468c685165_001_0000",
+          "doc_id": "doc_a7468c685165_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0025",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0023",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_d3c01c138dc1_001_0013",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_d3c01c138dc1_001_0014",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0013",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0014",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 5,
+        "plan": 0,
+        "retrieve": 68,
+        "rerank": 328,
+        "notfound": 0,
+        "package": 0,
+        "generate": 14145,
+        "verify": 0
+      },
+      "wall_time_s": 16.98,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q16",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, what is affect recognition and what does the report say about its scientific basis?",
+      "source": "Informe-AI-Now.pdf, Recommendation 2 (p. 4)",
+      "type": "definition",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0031",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0146",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_1ba9e69a381e_001_0031",
+          "doc_id": "doc_1ba9e69a381e_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_1ba9e69a381e_001_0146",
+          "doc_id": "doc_1ba9e69a381e_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_dcc1964c3e14_002_0041",
+          "doc_id": "doc_dcc1964c3e14_002"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_dcc1964c3e14_002_0052",
+          "doc_id": "doc_dcc1964c3e14_002"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 7,
+        "plan": 0,
+        "retrieve": 74,
+        "rerank": 211,
+        "notfound": 0,
+        "package": 1,
+        "generate": 14854,
+        "verify": 0
+      },
+      "wall_time_s": 17.59,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q17",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, which two U.S. federal agencies are cited as models for the sector-specific approach to AI regulation?",
+      "source": "Informe-AI-Now.pdf, Recommendation 1 (p. 4)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0121",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0127",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_1ba9e69a381e_001_0121",
+          "doc_id": "doc_1ba9e69a381e_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_1ba9e69a381e_001_0127",
+          "doc_id": "doc_1ba9e69a381e_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_d3c01c138dc1_001_0019",
+          "doc_id": "doc_d3c01c138dc1_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_dcc1964c3e14_002_0038",
+          "doc_id": "doc_dcc1964c3e14_002"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_dcc1964c3e14_002_0041",
+          "doc_id": "doc_dcc1964c3e14_002"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 6,
+        "plan": 0,
+        "retrieve": 72,
+        "rerank": 293,
+        "notfound": 0,
+        "package": 0,
+        "generate": 14029,
+        "verify": 0
+      },
+      "wall_time_s": 17.24,
+      "error": null,
+      "score": "",
+      "notes": ""
+    }
+  ]
+}

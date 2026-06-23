@@ -10,7 +10,7 @@ graph_builder.py imports normalize_doi_arxiv (and the detection regexes) from he
 
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List
 
 from rag.models.chunk import ChunkRecord
@@ -121,7 +121,7 @@ def extract_pattern_edges(chunks: List[ChunkRecord], config) -> List[EdgeRecord]
         List of EdgeRecord (may contain duplicates across chunks; dedup is in ops_edge).
     """
     edges: List[EdgeRecord] = []
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
 
     for chunk in chunks:
         text = chunk.text_norm or ""

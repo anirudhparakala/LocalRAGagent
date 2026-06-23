@@ -1,11 +1,23 @@
 """Phase 2 dataclasses for query pipeline.
 
-Per PHASE2_RAG_BUILD_SPEC.md and docs/plan.md CP-07.
-All schemas match spec exactly.
+Per PHASE2_RAG_BUILD_SPEC.md and docs/plan.md CP-16.
+All schemas match spec exactly (post CP-16 migration).
 """
 
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
+
+
+# ===== Ingest summary (Phase 1) =====
+
+@dataclass
+class SourceSummary:
+    """Per-source outcome summary returned in IngestResult."""
+    url: str
+    status: str          # "completed" | "failed" | "degraded" | "skipped"
+    chunks_added: int
+    error_reason: Optional[str]   # None when status != "failed"
+    quality_tier: str             # "nominal" | "degraded" | "n/a"
 
 
 # ===== Session (Step 1) =====
@@ -20,11 +32,11 @@ class TopicEntry:
 
 @dataclass
 class EntityEntry:
-    """Entity registry entry."""
-    entity_text: str
+    """Entity registry entry (spec-aligned field names)."""
+    canonical: str          # was entity_text
     aliases: List[str]
-    first_turn: int
-    last_turn: int
+    first_seen_turn: int    # was first_turn
+    last_seen_turn: int     # was last_turn
 
 
 @dataclass
@@ -49,63 +61,70 @@ class SessionState:
     last_updated_at: str
 
 
+# ===== Injection Detection =====
+
+@dataclass
+class InjectionResult:
+    """Result of prompt-injection detection."""
+    detected: bool
+    matched_pattern_name: Optional[str]   # e.g. "ignore_instruction_override", None if not detected
+    grounding_mode: str                    # "strict" if detected, "normal" otherwise
+
+
 # ===== Query Understanding (Step 2) =====
 
 @dataclass
 class EntityMatch:
-    """Detected entity."""
-    entity_text: str
-    entity_type: str  # PERSON, ORG, GPE, DATE, etc.
-    start_pos: int
-    end_pos: int
+    """Detected entity (spec-aligned field names)."""
+    canonical: str          # normalized entity name (lowercased, stripped)
+    aliases: List[str]      # alternative forms seen in this query (always [] for single-turn NER)
+    span: str               # original text span from query
+    label: Optional[str]    # spaCy NER label (PERSON, ORG, GPE, DATE, etc.) or None if no spaCy
 
 
 @dataclass
 class TimeHints:
-    """Temporal hints extracted from query."""
-    date_mentions: List[str]
-    relative_time: Optional[str]
-
-
-@dataclass
-class QueryFilters:
-    """Hard filters from query."""
-    doc_type: Optional[str]
-    language: Optional[str]
-    time_range: Optional[Dict[str, str]]
+    """Temporal hints extracted from query (spec-aligned)."""
+    before: Optional[str]           # ISO date or year upper bound, e.g. "2023"
+    after: Optional[str]            # ISO date or year lower bound
+    around: Optional[str]           # approximate date reference
+    explicit_dates: List[str]       # all date strings extracted verbatim from query
 
 
 @dataclass
 class AmbiguityOption:
-    """Clarification option for ambiguous query."""
-    option_text: str
-    confidence: float
+    """Clarification option for ambiguous query (spec-aligned)."""
+    candidate_query: str        # was option_text; the rewritten query candidate
+    confidence: float           # 0..1
+    probe_doc_count: Optional[int]  # always None in CP-16 (probing deferred)
 
 
 @dataclass
 class QueryUnderstandingResult:
-    """Result of query understanding step."""
+    """Result of query understanding step (spec-aligned, post CP-16)."""
     standalone_query: str
-    intent_label: str  # lookup, explanation, comparison, timeline, evidence, verification, other
+    intent_label: str                               # lookup, explanation, comparison, timeline, evidence, verification, other
     entities: List[EntityMatch]
     time_hints: TimeHints
-    filters: QueryFilters
-    grounding_mode: str  # "normal" or "strict"
-    must_have_terms: List[str]
-    boost_terms: List[str]
-    ambiguity_detected: bool
-    clarification_options: List[AmbiguityOption]
-    resolution_method: str  # direct, probe, clarify
+    grounding_mode: str                             # "normal" or "strict"
+    resolution_method: str                          # "direct", "probe", "clarify"
+    needs_resolution: bool                          # True if coreference or ellipsis detected
+    needs_decomposition: bool                       # always False in CP-16 (stub)
+    subquestion_estimate: int                       # always 0 in CP-16 (stub)
+    expanded_terms: List[str]                       # alias expansions from entity_registry
+    boost_doc_ids: List[str]                        # from session.last_turn_anchors.last_cited_doc_ids
+    ambiguity_candidates: Optional[List[AmbiguityOption]]  # None in CP-16 (probing deferred)
 
 
 # ===== Retrieval Plan (Step 3) =====
 
 @dataclass
 class QueryForms:
-    """Query variants for different retrievers."""
+    """Query variants for different retrievers (post CP-16)."""
     bm25_query: str
     dense_query: str
-    filter_query: str
+    expanded_terms: List[str]    # from QUR.expanded_terms
+    must_have_terms: List[str]   # derived by planner (evidence/verification + quoted strings)
 
 
 @dataclass
@@ -167,6 +186,7 @@ class RerankConfig:
     k_rerank_in: int
     k_evidence: int
     max_per_doc_post_rerank: int
+    max_per_doc_pre_rerank: int = 3
 
 
 @dataclass
@@ -185,6 +205,21 @@ class GraphPolicyConfig:
     depth_explicit: int
     per_seed_cap: int
     expansion_cap_total: int
+    mini_rerank: bool = True                        # from rag_config common.mini_rerank_expansions
+    edge_allowlist: List[str] = field(default_factory=lambda: ["adjacent", "parent", "explicit"])
+                                                    # from rag_config graph_expansion.edge_types
+
+
+@dataclass
+class ExpansionCandidate:
+    """Candidate from graph expansion step."""
+    chunk_id: str
+    graph_seed_chunk_id: str    # chunk_id of the reranked seed that produced this expansion
+    edge_type: str              # "adjacent" | "parent" | "explicit"
+    doc_id: Optional[str] = None       # populated after batch fetch from SQLite
+    ckb_id: Optional[str] = None       # populated after batch fetch from SQLite
+    text_norm: Optional[str] = None    # populated after batch fetch from SQLite
+    mini_rerank_score: float = 0.0     # populated by expand_graph() before returning
 
 
 @dataclass
@@ -206,6 +241,7 @@ class RetrievalPlan:
     # Added for downstream steps (not in spec schema but needed)
     grounding_mode: str  # "normal" or "strict"
     intent_label: str  # copied from QUR
+    degraded_rrf_penalty: float = 0.0  # populated by planner.py from rag_config; MUST be last
 
 
 # ===== Candidates (Step 4) =====
@@ -221,6 +257,7 @@ class Candidate:
     dense_score: Optional[float]
     source_retrievers: List[str]  # ["bm25", "dense", "warm"]
     warm_start: bool
+    quality_tier: str = "nominal"  # "nominal" | "degraded"; populated in retriever.py
 
 
 @dataclass
@@ -253,16 +290,32 @@ class EvidenceChunk:
     rerank_score: float
     rerank_rank: int  # 1-based
     provenance: str  # "retrieval" or "graph_expansion"
+    rrf_score: float = 0.0  # from RRF fusion; propagated from Candidate
+    source_retrievers: List[str] = field(default_factory=list)  # ["bm25","dense","warm"]
+    graph_seed_chunk_id: Optional[str] = None  # set only when provenance="graph_expansion" (CP-17)
+    quality_tier: str = "nominal"  # "nominal" | "degraded"; copied from Candidate in reranker.py
 
 
 @dataclass
 class RerankTrace:
     """Trace of reranking step."""
-    k_rerank_in: int
-    k_evidence_out: int
-    model_used: str  # "cross_encoder" or "heuristic_fallback"
-    graph_expansion_count: int
-    time_ms: int
+    model_used: str  # "cross-encoder/ms-marco-MiniLM-L-6-v2" or "heuristic_fallback"
+    batch_size: int  # cross-encoder batch size (0 for heuristic)
+    rerank_time_ms: int  # total rerank wall time
+    cache_hits: int  # always 0 in CP-15 (caching deferred)
+    input_count: int  # = min(len(candidates), k_rerank_in)
+    output_count: int  # evidence chunks emitted
+    graph_expansions_added: int  # always 0 in CP-15
+    graph_expansion_time_ms: int  # always 0 in CP-15
+
+
+@dataclass
+class NotFoundDecision:
+    """Result of multi-signal not-found gate."""
+    is_not_found: bool  # True only when ALL applicable signals fire
+    fired_signals: List[str]  # names of signals that fired
+    signal_values: Dict[str, float]  # computed metric value per signal
+    partial_answer_possible: bool  # True when 0 < fired_count < applicable_count
 
 
 @dataclass
@@ -283,6 +336,7 @@ class ContextChunk:
     heading_path: List[str]
     page: Optional[int]
     truncated: bool = False  # True if text was truncated for token budget
+    chunk_type: str = ""  # e.g., "paragraph", "table", "table_row"
 
 
 @dataclass
@@ -301,6 +355,8 @@ class CitationEntry:
     citation_id: str  # e.g., "D1.C1"
     chunk_id: str
     doc_id: str
+    doc_title: str = ""
+    doc_url: str = ""
 
 
 @dataclass
@@ -379,6 +435,8 @@ class VerifiedAnswerResult:
     """Verified answer with status."""
     final_text: str
     outline_map: AnswerOutlineMap
-    status: str  # "pass", "revised", "downgraded"
+    status: str  # "pass", "revised", "downgraded", "not_found"
     issues: List[VerificationIssue]
     revision_count: int
+    has_degraded_evidence: bool = False
+    citation_density: float = 1.0  # fraction of factual sentences with ≥1 citation

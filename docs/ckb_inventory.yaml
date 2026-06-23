@@ -1,0 +1,28 @@
+# CKB Inventory
+# Embedding model: nomic-ai/nomic-embed-text-v1.5 (768-dim, 8192-token context, in-process via sentence-transformers)
+# Reference for recreating the standard knowledge bases after a wipe/reindex.
+# PDFs live in: <repo_root>/pdfs/
+# To re-ingest: create the CKB via POST /api/ckbs, then POST sources via the UI or API.
+
+ckbs:
+
+  - ckb_id: stress_legal
+    name: "Stress Test — Legal & Government"
+    pdfs:
+      - pdfs/government-in-the-sunshine-manual.pdf
+      - pdfs/law-enforcement-guide.pdf
+    urls:
+      - https://en.wikipedia.org/wiki/Freedom_of_Information_Act_(United_States)
+      - https://www.law.cornell.edu/constitution/constitution.overview.html
+      - https://www.federalregister.gov/documents/2024/01/09/2023-28232/artificial-intelligence-and-civil-rights
+
+  - ckb_id: stress_science
+    name: "Stress Test — Science & AI Research"
+    pdfs:
+      - pdfs/Informe-AI-Now.pdf
+      - pdfs/scientific.pdf
+    urls:
+      - https://arxiv.org/abs/1706.03762
+      - https://en.wikipedia.org/wiki/Large_language_model
+      - https://arxiv.org/pdf/1706.03762
+      - https://docs.python.org/3/library/asyncio.html

@@ -24,7 +24,7 @@ the responsibility of bulk_insert_edges().
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
 from rag.ingest.edge_extractors.pattern_matcher import (
@@ -41,7 +41,12 @@ from rag.models.ids import generate_edge_id
 logger = logging.getLogger(__name__)
 
 
-def build_graph(doc_chunks: List[ChunkRecord], config) -> List[EdgeRecord]:
+def build_graph(
+    doc_chunks: List[ChunkRecord],
+    config,
+    grobid_available: bool = False,
+    lexnlp_available: bool = False,
+) -> List[EdgeRecord]:
     """Build the full graph for a single document's chunks.
 
     Args:
@@ -82,6 +87,15 @@ def build_graph(doc_chunks: List[ChunkRecord], config) -> List[EdgeRecord]:
     all_edges.extend(extract_spacy_edges(doc_chunks, config))
     all_edges.extend(extract_pattern_edges(doc_chunks, config))
 
+    # Optional extractors — lazy imports to avoid hard dependency errors
+    if grobid_available:
+        from rag.ingest.edge_extractors.grobid_extractor import extract_grobid_edges
+        all_edges.extend(extract_grobid_edges(doc_chunks, config))
+
+    if lexnlp_available:
+        from rag.ingest.edge_extractors.lexnlp_extractor import extract_lexnlp_edges
+        all_edges.extend(extract_lexnlp_edges(doc_chunks, config))
+
     # In-memory dedup by edge_id (removes exact duplicates only)
     seen: Dict[str, EdgeRecord] = {}
     for edge in all_edges:
@@ -100,7 +114,7 @@ def _build_adjacency_edges(
 ) -> List[EdgeRecord]:
     """Emit chunk_i → chunk_i+1 edges where heading_path is identical."""
     edges: List[EdgeRecord] = []
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
 
     for i in range(len(chunks) - 1):
         c_i = chunks[i]
@@ -134,7 +148,7 @@ def _build_parent_edges(
 ) -> List[EdgeRecord]:
     """Two-pass anchor-map algorithm for immediate parent scope edges."""
     edges: List[EdgeRecord] = []
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
 
     # Pass 1 — build anchor map: first chunk seen at each heading_path.
     anchor: Dict[Tuple, ChunkRecord] = {}
@@ -182,7 +196,7 @@ def _build_structure_ref_edges(
 ) -> List[EdgeRecord]:
     """Extract DOI/arXiv reference edges from text_norm with provenance='structure'."""
     edges: List[EdgeRecord] = []
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
 
     for chunk in chunks:
         text = chunk.text_norm or ""

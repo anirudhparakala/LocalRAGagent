@@ -1,0 +1,1247 @@
+{
+  "timestamp": "20260424_101354",
+  "answer_mode": "long",
+  "results": [
+    {
+      "id": "Q1",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "How does Florida law define 'public records' under s. 119.011(12), F.S.?",
+      "source": "law-enforcement-guide.pdf, Section A.1 (p. 1)",
+      "type": "definition",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_0b38f072d732_001_0001",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_0b38f072d732_001_0002",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_3deae53869b2_001_0490",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_3deae53869b2_001_0228",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_46ff8eab6e49_001_0005",
+          "doc_id": "doc_46ff8eab6e49_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_46ff8eab6e49_001_0004",
+          "doc_id": "doc_46ff8eab6e49_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 383,
+        "plan": 0,
+        "retrieve": 10734,
+        "rerank": 1009,
+        "notfound": 0,
+        "package": 0,
+        "generate": 9913,
+        "verify": 0
+      },
+      "wall_time_s": 24.81,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q2",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Are draft documents exempt from the Florida Public Records Act simply because they have not been finalized?",
+      "source": "law-enforcement-guide.pdf, Section A.2 (pp. 1-2)",
+      "type": "factual",
+      "answer": "Based on the provided evidence, draft documents are not exempt from the Florida Public Records Act simply because they have not been finalized. The Florida Public Records Act defines \"public records\" broadly and includes any document prepared or received by an agency in connection with official business that is used to perpetuate, communicate, or formalize knowledge [D3.C2]. This definition applies regardless of whether a document is in final form or marked as a draft.\n\nAccording to the Florida Supreme Court's interpretation, even if a record is circulated for review, comment, or information, it remains a public record unless specifically exempted by the Legislature. The court has ruled that such records are subject to disclosure and retention requirements [D3.C2]. Similarly, electronic databases and files stored in an agency’s computer are considered public records, just as written documents would be [D4.C1].\n\nIn practice, if a draft document is part of official business and used to formalize knowledge, it must be disclosed unless the Legislature has specifically exempted such records. For instance, in cases where agencies receive records from private entities during their official business, they are required to retain these documents for public inspection [D4.C2].\n\nTherefore, while there may be instances where certain information within a draft document could be redacted due to confidentiality or privacy concerns, the mere fact that a document is in draft form does not automatically exempt it from disclosure under the Florida Public Records Act. The key factor is whether the document has been prepared for official business and used to communicate knowledge [D3.C2].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_009b9409c2c3_001_0038",
+          "doc_id": "doc_009b9409c2c3_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_009b9409c2c3_001_0000",
+          "doc_id": "doc_009b9409c2c3_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_0b38f072d732_001_0000",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_0b38f072d732_001_0013",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_3deae53869b2_001_0656",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_3deae53869b2_001_0294",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_46ff8eab6e49_001_0004",
+          "doc_id": "doc_46ff8eab6e49_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_46ff8eab6e49_001_0069",
+          "doc_id": "doc_46ff8eab6e49_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 9,
+        "plan": 0,
+        "retrieve": 79,
+        "rerank": 150,
+        "notfound": 0,
+        "package": 0,
+        "generate": 22040,
+        "verify": 0
+      },
+      "wall_time_s": 25.06,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q3",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Does the Florida Sunshine Law apply to private phone conversations between board members discussing matters that will foreseeably come before the board?",
+      "source": "government-in-the-sunshine-manual.pdf, Section C.16.a (p. 38)",
+      "type": "factual",
+      "answer": "The Florida Sunshine Law applies to private phone conversations between board members discussing matters that will foreseeably come before the board. According to Gilliams v. State (359 So. 3d 784, Fla. 4th DCA 2023) [D1.C1], such discussions violate the Sunshine Law if they involve matters which are likely to be addressed by the board in the future. This interpretation ensures that the statute is not limited only to in-person meetings, as doing so would result in an absurd outcome.\n\nFurthermore, the Sunshine Law extends its coverage to communications between public officials who also serve on public boards. For instance, a 1993 Attorney General Opinion (AGO 93-41) [D1.C2] concluded that discussions involving matters which foreseeably could come before the board must be held in compliance with the Sunshine Law, even if these discussions occur between members of the board who are also public officials. This principle underscores the broad applicability of the Sunshine Law to various forms of communication, including those conducted via private phone conversations.\n\nIn summary, based on the evidence provided, private phone conversations between board members discussing matters that will foreseeably come before the board are subject to the Florida Sunshine Law [D1.C1].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_3deae53869b2_001_0159",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_3deae53869b2_001_0104",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_46ff8eab6e49_001_0006",
+          "doc_id": "doc_46ff8eab6e49_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_46ff8eab6e49_001_0008",
+          "doc_id": "doc_46ff8eab6e49_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 11,
+        "plan": 0,
+        "retrieve": 73,
+        "rerank": 57,
+        "notfound": 0,
+        "package": 0,
+        "generate": 19738,
+        "verify": 1
+      },
+      "wall_time_s": 22.58,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q4",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Under the Florida Sunshine Law, are members of a public board prohibited from attending the same social event?",
+      "source": "government-in-the-sunshine-manual.pdf, Section C.15 (p. 38)",
+      "type": "factual",
+      "answer": "Under Florida's Sunshine Law, members of a public board are not prohibited from attending the same social event. However, such gatherings must be purely social and no discussion on matters that may come before the board should take place [D1.C1]. The presence of two or more members of a covered board at a social event does not subject it to the Sunshine Law if there is no discussion of public business [D1.C2].\n\nFurthermore, the Sunshine Law requires that meetings be open to the public unless exempt by law. This requirement pertains to the physical presence during the meeting rather than attendance at unrelated social events [D1.C2]. Therefore, members can attend a private organization's luncheon without violating the Sunshine Law as long as no official business is discussed there.\n\nIn summary, while members of a public board are not restricted from attending social events, they must ensure that such gatherings remain purely social and do not involve discussions on matters related to their official duties [D1.C1].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_3deae53869b2_001_0158",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_3deae53869b2_001_0160",
+          "doc_id": "doc_3deae53869b2_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 9,
+        "plan": 0,
+        "retrieve": 92,
+        "rerank": 66,
+        "notfound": 0,
+        "package": 0,
+        "generate": 17658,
+        "verify": 0
+      },
+      "wall_time_s": 20.51,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q5",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Does a board's quasi-judicial role exempt it from the requirements of the Florida Sunshine Law?",
+      "source": "government-in-the-sunshine-manual.pdf, Section C.12 (p. 37)",
+      "type": "factual",
+      "answer": "The quasi-judicial role of a board does not exempt it from the requirements of the Florida Sunshine Law. This conclusion is supported by evidence indicating that boards exercising quasi-judicial functions are subject to the Sunshine Law, even though they are not part of the judicial branch of government.\n\nAccording to [D3.C2], \"Canney v. Board of Public Instruction of Alachua County\" (Fla. 1973) explicitly states that the Sunshine Law applies to quasi-judicial functions. This ruling indicates that a board's quasi-judicial role does not shield it from the provisions of the Sunshine Law, which mandates public access to certain governmental proceedings.\n\nFurthermore, [D3.C2] provides additional context by detailing specific categories of meetings and discussions that are subject to the Sunshine Law, including those related to settlement negotiations or strategy sessions. This suggests that even within quasi-judicial functions, there is a requirement for transparency and openness as mandated by the Sunshine Law.\n\nIn summary, based on the evidence provided, a board's quasi-judicial role does not exempt it from the requirements of the Florida Sunshine Law [D3.C2].\n\n[Note: Some citations could not be verified]",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_009b9409c2c3_001_0050",
+          "doc_id": "doc_009b9409c2c3_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_009b9409c2c3_001_0053",
+          "doc_id": "doc_009b9409c2c3_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_0b38f072d732_001_0003",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_0b38f072d732_001_0000",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_3deae53869b2_001_0078",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_3deae53869b2_001_0006",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_46ff8eab6e49_001_0060",
+          "doc_id": "doc_46ff8eab6e49_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_46ff8eab6e49_001_0062",
+          "doc_id": "doc_46ff8eab6e49_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 13,
+        "plan": 0,
+        "retrieve": 106,
+        "rerank": 135,
+        "notfound": 0,
+        "package": 0,
+        "generate": 20020,
+        "verify": 8384
+      },
+      "wall_time_s": 31.63,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q6",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "Under Florida law, what information from 911 emergency calls is confidential and exempt from public disclosure?",
+      "source": "law-enforcement-guide.pdf, Section C.12.a (p. 23)",
+      "type": "factual",
+      "answer": "Under Florida law, certain information from 911 emergency calls is confidential and exempt from public disclosure [D1.C1]. Specifically, any record, recording, or information obtained by a public agency for the purpose of providing services in an emergency which reveals the name, address, telephone number, or personal information about, or information that may identify any person requesting emergency service or reporting an emergency through an E911 system is confidential and exempt from disclosure under Section 365.171(12)(a), Florida Statutes [D1.C1]. This exemption applies only while such information remains in the custody of the public agency providing emergency services.\n\nAdditionally, records of emergency calls containing patient examination or treatment information are also confidential and exempt from public disclosure [D1.C2]. Section 401.30(4), Florida Statutes, provides that these records may not be disclosed without the consent of the person to whom they pertain, except in certain limited circumstances as specified by law.\n\nIt is important to note that identifying information derived from a criminal investigation and placed in an offense report by a law enforcement agency does not fall within this exemption [D1.C2]. Furthermore, while a tape recording of a 911 call is generally considered a public record subject to disclosure after the deletion of exempt information, it may still be subject to other exemptions if determined to contain active criminal investigative information [D1.C1].\n\nIn summary, personal and identifying information from 911 calls, as well as patient examination or treatment information contained in emergency medical services records, are confidential and exempt from public disclosure under Florida law.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_3deae53869b2_001_0319",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_3deae53869b2_001_0358",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_46ff8eab6e49_001_0093",
+          "doc_id": "doc_46ff8eab6e49_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_46ff8eab6e49_001_0033",
+          "doc_id": "doc_46ff8eab6e49_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 7,
+        "plan": 0,
+        "retrieve": 94,
+        "rerank": 144,
+        "notfound": 1,
+        "package": 0,
+        "generate": 21244,
+        "verify": 0
+      },
+      "wall_time_s": 24.15,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q7",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "How does Florida law define 'killing of a minor' for purposes of the public records exemption covering photographs and recordings?",
+      "source": "law-enforcement-guide.pdf, Section C.9 (pp. 24-25)",
+      "type": "definition",
+      "answer": "Florida law defines \"killing of a minor\" in the context of public records exemptions as encompassing all acts or events that cause or relate to the death of an individual under the age of 18. This includes not only the immediate proximate causes but also any related acts or events immediately preceding or subsequent to those causing the death [D3.C1].\n\nAccording to Section 119.071(2)(p)7. of Florida Statutes, this exemption applies retroactively and covers all photographs and recordings of such incidents, regardless of when they occurred [D2.C1]. This means that any photograph or recording depicting the death of a minor is exempt from public disclosure under these provisions.\n\nFor instance, in State v. Schenecker, No. 11-CF-001376A (Fla. 13th Cir. Ct. August 3, 2011), it was determined that the statute applied to crime scene photographs of victims [D2.C1]. Therefore, any such images or recordings are subject to this exemption.\n\nIn summary, Florida law specifically excludes from public disclosure all photographs and recordings related to the death of a minor due to the \"killing of a minor\" exemption under Section 119.071(2)(p)7. of the Florida Statutes [D3.C1, D2.C1].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_0b38f072d732_001_0001",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_0b38f072d732_001_0002",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_3deae53869b2_001_0464",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_3deae53869b2_001_0376",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_46ff8eab6e49_001_0030",
+          "doc_id": "doc_46ff8eab6e49_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_46ff8eab6e49_001_0018",
+          "doc_id": "doc_46ff8eab6e49_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 10,
+        "plan": 0,
+        "retrieve": 77,
+        "rerank": 125,
+        "notfound": 0,
+        "package": 0,
+        "generate": 20823,
+        "verify": 0
+      },
+      "wall_time_s": 23.75,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q8",
+      "ckb_ids": [
+        "stress_legal"
+      ],
+      "question": "What is a Florida law enforcement agency required to do when ordered by a court to expunge criminal history records?",
+      "source": "law-enforcement-guide.pdf, Section C.10.b (p. 26)",
+      "type": "procedural",
+      "answer": "When a Florida law enforcement agency is ordered by a court to expunge criminal history records, the agency must physically destroy or obliterate information consisting of identifiable descriptions and notations of arrest, detentions, indictments, informations, or other formal criminal charges and their disposition [D2.C1]. This includes removing any such data from the agency's records. However, this does not apply to criminal intelligence information and criminal investigative information, which are excluded under section 943.0585 of the Florida Statutes [D2.C1].\n\nAdditionally, there are specific provisions regarding the disclosure of expunged or sealed criminal history records. While a law enforcement agency is required to destroy or obliterate the specified information, it must also ensure that no one discloses the existence of such an expunged record except for certain specified entities and purposes [D3.C1]. These exceptions include licensing and employment purposes as well as criminal justice agencies for their respective purposes. Similarly, records custodians are prohibited from disclosing the existence of any expunged or sealed criminal history record [D2.C2].\n\nThese requirements reflect the balance between protecting an individual's privacy after a court-ordered expunction and maintaining necessary transparency in certain circumstances within the Florida legal system [D1.C2].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_0b38f072d732_001_0002",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_0b38f072d732_001_0004",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_3deae53869b2_001_0415",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_3deae53869b2_001_0414",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_46ff8eab6e49_001_0032",
+          "doc_id": "doc_46ff8eab6e49_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_46ff8eab6e49_001_0031",
+          "doc_id": "doc_46ff8eab6e49_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 7,
+        "plan": 0,
+        "retrieve": 136,
+        "rerank": 250,
+        "notfound": 1,
+        "package": 0,
+        "generate": 19480,
+        "verify": 0
+      },
+      "wall_time_s": 23.0,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q9",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "How many convolutional layers does the Counting CNN (CCNN) have, and what are the filter sizes and depths of the first two layers?",
+      "source": "scientific.pdf, Section 3.2 (pp. 4-5)",
+      "type": "definition",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0202",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0205",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_a7468c685165_001_0000",
+          "doc_id": "doc_a7468c685165_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0018",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0020",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0004",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0005",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D5.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0006",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D5.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0005",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 15,
+        "plan": 0,
+        "retrieve": 68,
+        "rerank": 214,
+        "notfound": 0,
+        "package": 0,
+        "generate": 14648,
+        "verify": 0
+      },
+      "wall_time_s": 17.51,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q10",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "What input patch size does the CCNN use, and what is the size of its output density map relative to the input?",
+      "source": "scientific.pdf, Section 3.2 (p. 5)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0152",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0171",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_a7468c685165_001_0000",
+          "doc_id": "doc_a7468c685165_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0015",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0017",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0000",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0025",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D5.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0007",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D5.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0012",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 8,
+        "plan": 0,
+        "retrieve": 33,
+        "rerank": 217,
+        "notfound": 0,
+        "package": 0,
+        "generate": 15435,
+        "verify": 0
+      },
+      "wall_time_s": 18.13,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q11",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "In the Hydra CNN, how many neurons do the fully-connected layers Fc6 and Fc7 each contain, and what does the final layer Fc8 output?",
+      "source": "scientific.pdf, Section 3.3 (p. 7)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0195",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0153",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_a7468c685165_001_0000",
+          "doc_id": "doc_a7468c685165_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0018",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0020",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0000",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0025",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D5.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0010",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D5.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0009",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 10,
+        "plan": 1,
+        "retrieve": 49,
+        "rerank": 185,
+        "notfound": 1,
+        "package": 0,
+        "generate": 15773,
+        "verify": 0
+      },
+      "wall_time_s": 18.43,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q12",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "How many images and total annotated vehicles does the TRANCOS dataset contain, and what evaluation metric does it use?",
+      "source": "scientific.pdf, Section 4.1 (p. 8)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0052",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0116",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_a7468c685165_001_0000",
+          "doc_id": "doc_a7468c685165_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0022",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0024",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0000",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0034",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D5.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0015",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D5.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0014",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 7,
+        "plan": 0,
+        "retrieve": 38,
+        "rerank": 217,
+        "notfound": 0,
+        "package": 1,
+        "generate": 14901,
+        "verify": 0
+      },
+      "wall_time_s": 17.67,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q13",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "Which model achieved the best GAME(0) score on the TRANCOS vehicle counting dataset, and what was that score?",
+      "source": "scientific.pdf, Section 4.1, Table 1 (p. 8)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0170",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0175",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_a7468c685165_001_0000",
+          "doc_id": "doc_a7468c685165_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0024",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0026",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0000",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0022",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D5.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0013",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D5.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0012",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 13,
+        "plan": 0,
+        "retrieve": 37,
+        "rerank": 222,
+        "notfound": 0,
+        "package": 1,
+        "generate": 14770,
+        "verify": 0
+      },
+      "wall_time_s": 18.22,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q14",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "Which model achieved the lowest MAE on the UCF CC 50 dense crowd counting dataset?",
+      "source": "scientific.pdf, Section 4.3, Table 4 (p. 13)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0101",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0246",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_a7468c685165_001_0000",
+          "doc_id": "doc_a7468c685165_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0024",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0026",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0002",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0000",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D5.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0019",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D5.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0017",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 12,
+        "plan": 0,
+        "retrieve": 37,
+        "rerank": 188,
+        "notfound": 0,
+        "package": 0,
+        "generate": 15684,
+        "verify": 0
+      },
+      "wall_time_s": 18.41,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q15",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "What are two key architectural or training differences between CCNN and Zhang et al.'s Crowd CNN, according to the paper?",
+      "source": "scientific.pdf, Sections 3.2 and 2 (pp. 5-6)",
+      "type": "comparison",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0238",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0242",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_a7468c685165_001_0000",
+          "doc_id": "doc_a7468c685165_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0034",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0036",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0001",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0002",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D5.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0008",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D5.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0007",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 14,
+        "plan": 0,
+        "retrieve": 39,
+        "rerank": 194,
+        "notfound": 0,
+        "package": 0,
+        "generate": 15466,
+        "verify": 0
+      },
+      "wall_time_s": 18.19,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q16",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, what is affect recognition and what does the report say about its scientific basis?",
+      "source": "Informe-AI-Now.pdf, Recommendation 2 (p. 4)",
+      "type": "definition",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0031",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0146",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0035",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0037",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0000",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0048",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0013",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0015",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 13,
+        "plan": 0,
+        "retrieve": 41,
+        "rerank": 170,
+        "notfound": 1,
+        "package": 0,
+        "generate": 14913,
+        "verify": 0
+      },
+      "wall_time_s": 17.64,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q17",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, which two U.S. federal agencies are cited as models for the sector-specific approach to AI regulation?",
+      "source": "Informe-AI-Now.pdf, Recommendation 1 (p. 4)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0121",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0127",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_c3ab01e47e61_001_0000",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_c3ab01e47e61_001_0002",
+          "doc_id": "doc_c3ab01e47e61_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0000",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0049",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_f09f4cbb879b_001_0017",
+          "doc_id": "doc_f09f4cbb879b_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_f09f4cbb879b_001_0020",
+          "doc_id": "doc_f09f4cbb879b_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 10,
+        "plan": 0,
+        "retrieve": 46,
+        "rerank": 189,
+        "notfound": 0,
+        "package": 1,
+        "generate": 13717,
+        "verify": 0
+      },
+      "wall_time_s": 16.48,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q18",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, how many Google workers participated in the November 2018 walkout, and what was it called?",
+      "source": "Informe-AI-Now.pdf, Section 3.7 (p. 41)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0114",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0265",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0002",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0000",
+          "doc_id": "doc_dcc1964c3e14_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 12,
+        "plan": 0,
+        "retrieve": 68,
+        "rerank": 115,
+        "notfound": 0,
+        "package": 0,
+        "generate": 13787,
+        "verify": 0
+      },
+      "wall_time_s": 16.54,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q19",
+      "ckb_ids": [
+        "stress_science"
+      ],
+      "question": "According to the AI Now Report 2018, what event prompted Los Angeles County to review its automated decision system used in child welfare?",
+      "source": "Informe-AI-Now.pdf, Section 1.2 (p. 20)",
+      "type": "factual",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_06aadb385a0a_001_0162",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_06aadb385a0a_001_0160",
+          "doc_id": "doc_06aadb385a0a_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_dcc1964c3e14_001_0000",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_dcc1964c3e14_001_0049",
+          "doc_id": "doc_dcc1964c3e14_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_eb33d36da592_001_0000",
+          "doc_id": "doc_eb33d36da592_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 11,
+        "plan": 0,
+        "retrieve": 50,
+        "rerank": 127,
+        "notfound": 1,
+        "package": 0,
+        "generate": 11401,
+        "verify": 0
+      },
+      "wall_time_s": 14.1,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q20",
+      "ckb_ids": [
+        "stress_legal",
+        "stress_science"
+      ],
+      "question": "Both the Florida Government in the Sunshine Manual and the AI Now Report 2018 address accountability of decision-making processes. What does each source say about opaque or black box systems, and what transparency requirements or recommendations does each propose?",
+      "source": "Both CKBs — government-in-the-sunshine-manual.pdf (p. 37) + Informe-AI-Now.pdf (pp. 42-43)",
+      "type": "cross-doc synthesis",
+      "answer": "Not found in selected sources.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_009b9409c2c3_001_0066",
+          "doc_id": "doc_009b9409c2c3_001"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_009b9409c2c3_001_0000",
+          "doc_id": "doc_009b9409c2c3_001"
+        },
+        {
+          "citation_id": "D2.C1",
+          "chunk_id": "chk_0b38f072d732_001_0000",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D2.C2",
+          "chunk_id": "chk_0b38f072d732_001_0015",
+          "doc_id": "doc_0b38f072d732_001"
+        },
+        {
+          "citation_id": "D3.C1",
+          "chunk_id": "chk_3deae53869b2_001_0045",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D3.C2",
+          "chunk_id": "chk_3deae53869b2_001_0044",
+          "doc_id": "doc_3deae53869b2_001"
+        },
+        {
+          "citation_id": "D4.C1",
+          "chunk_id": "chk_46ff8eab6e49_001_0049",
+          "doc_id": "doc_46ff8eab6e49_001"
+        },
+        {
+          "citation_id": "D4.C2",
+          "chunk_id": "chk_46ff8eab6e49_001_0051",
+          "doc_id": "doc_46ff8eab6e49_001"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 13,
+        "plan": 0,
+        "retrieve": 100,
+        "rerank": 197,
+        "notfound": 0,
+        "package": 0,
+        "generate": 11840,
+        "verify": 0
+      },
+      "wall_time_s": 15.07,
+      "error": null,
+      "score": "",
+      "notes": ""
+    }
+  ]
+}

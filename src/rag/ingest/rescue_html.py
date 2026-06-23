@@ -180,7 +180,7 @@ def html_rescue_ladder(
                 rendered_used = True
 
                 # Cache rendered result
-                cache_rendered_result(ckb_id, source_id, rendered_bytes)
+                cache_rendered_result(ckb_id, source_id, rendered_bytes, base_dir=config.ckb_base_dir)
                 logger.debug("Rendered fetch succeeded, %d bytes", len(rendered_bytes))
 
             except (RenderTimeoutError, RenderCrashError, RenderError) as e:

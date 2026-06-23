@@ -140,6 +140,31 @@ def basic_fetch(url: str, config: Any) -> FetchResult:
     raise last_exception
 
 
+def local_file_fetch(path: "Path") -> FetchResult:
+    """Read bytes from a local file path and return a FetchResult.
+
+    Called when the URL starts with file://. Replaces basic_fetch for local files.
+
+    Args:
+        path: Absolute Path to the file on disk.
+
+    Returns:
+        FetchResult with status_code=200 and content from disk.
+    """
+    from pathlib import Path as _Path
+    p = _Path(path) if not hasattr(path, "read_bytes") else path
+    content = p.read_bytes()
+    return FetchResult(
+        status_code=200,
+        content_bytes=content,
+        headers={},
+        url_final=f"local://{p.name}",
+        content_hash=hashlib.sha256(content).hexdigest(),
+        etag=None,
+        last_modified=None,
+    )
+
+
 def check_playwright_available() -> bool:
     """Check if Playwright is available for rendered fetching.
 

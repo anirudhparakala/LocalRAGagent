@@ -24,7 +24,9 @@ dependencies = [
     "pdfplumber>=0.11.0",
 
     # NLP and text processing
-    "spacy>=3.7.0,<3.8.0",
+    "spacy>=3.8.0,<4.0.0",
+    "lexnlp>=2.3.0",
+    "reporters-db==3.2.32",  # Required by lexnlp citation extractor
 
     # Indexing and retrieval
     "qdrant-client>=1.7.0",
@@ -32,7 +34,7 @@ dependencies = [
 
     # ML models (compatible with torch 2.5.1+cu121 - install torch separately)
     # NOTE: These are compatible with torch 2.5.x but won't install it
-    "sentence-transformers>=2.7.0,<3.0.0",  # Compatible with torch 2.5.x
+    "sentence-transformers>=2.7.0,<3.0.0",
     "transformers>=4.46.0,<5.0.0",  # Compatible with torch 2.5.x
 
     # Utilities
@@ -41,8 +43,24 @@ dependencies = [
     "python-dateutil>=2.9.0",
     "langdetect>=1.0.9",  # P1Q-01: language detection
 
+    # PDF table extraction
+    "pymupdf4llm>=1.27,<2.0",
+
+    # Numeric / ML runtime — pinned due to binary compatibility constraints
+    # numba 0.65+ required for numpy 2.4.x (0.63.x caps at numpy <2.4)
+    "numba>=0.65.0",
+    # huggingface-hub <1.0 required: sentence-transformers 2.7.0 + nomic model trust_remote_code check
+    "huggingface-hub>=0.34.0,<1.0",
+
     # Optional services
     "pytesseract>=0.3.10",  # optional
+
+    # API layer
+    "fastapi>=0.111.0",
+    "uvicorn[standard]>=0.29.0",
+    "sse-starlette>=1.6.0",
+    "python-multipart>=0.0.9",
+    "python-docx>=1.1.0",
 ]
 
 [project.optional-dependencies]
@@ -52,6 +70,11 @@ dev = [
     "black>=23.0.0",
     "ruff>=0.1.0",
     "reportlab>=4.0.0",  # For generating test PDFs
+]
+eval = [
+    "beir>=1.0.0",
+    "deepeval>=1.4.0,<2.0.0",
+    "datasets>=2.0.0",
 ]
 # NOTE: Install PyTorch separately with CUDA support before installing:
 # pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
@@ -75,6 +98,8 @@ testpaths = ["tests"]
 python_files = "test_*.py"
 python_classes = "Test*"
 python_functions = "test_*"
+pythonpath = ["src"]
+addopts = "-p no:deepeval"
 markers = [
     "integration: marks tests as integration tests (may require network/external services)",
 ]

@@ -439,7 +439,7 @@ def test_robust_01_multi_document_retrieval(robust_test_ckb, shared_qdrant_store
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
 
     # Extract unique document IDs from candidates
     doc_ids = {cand.doc_id for cand in candidates.candidates}
@@ -461,9 +461,9 @@ def test_robust_02_cross_document_citations(robust_test_ckb, shared_qdrant_store
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, _ = generate_answer(bundle, session, rag_config)
 
     # Extract citation IDs from answer
@@ -492,9 +492,9 @@ def test_robust_03_positive_match_html(robust_test_ckb, shared_qdrant_store_robu
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, _ = generate_answer(bundle, session, rag_config)
 
     # Should produce citations for a direct match query
@@ -519,9 +519,9 @@ def test_robust_04_positive_match_python(robust_test_ckb, shared_qdrant_store_ro
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, _ = generate_answer(bundle, session, rag_config)
 
     # Should find relevant information
@@ -540,9 +540,9 @@ def test_robust_05_negative_match(robust_test_ckb, shared_qdrant_store_robust):
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, _ = generate_answer(bundle, session, rag_config)
 
     # Quantum computing is not in the corpus — should say "not found"
@@ -562,7 +562,7 @@ def test_robust_06_ambiguous_query(robust_test_ckb, shared_qdrant_store_robust):
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
 
     # Should retrieve candidates from multiple domains
     doc_ids = {cand.doc_id for cand in candidates.candidates}
@@ -587,14 +587,14 @@ def test_robust_07_token_budgeting_high_load(robust_test_ckb, shared_qdrant_stor
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
 
     # Should retrieve many candidates
     assert len(candidates.candidates) >= 10, f"Expected 10+ candidates for broad query, got {len(candidates.candidates)}"
 
     # Package context - should respect token budget
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
 
     # Evidence blocks should be limited by token budget
     total_chunks = sum(len(block.chunks) for block in bundle.evidence_blocks)
@@ -624,9 +624,9 @@ def test_robust_08_short_session_budget(robust_test_ckb, shared_qdrant_store_rob
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
 
     # Short session should have fewer chunks than long session
     total_chunks = sum(len(block.chunks) for block in bundle.evidence_blocks)
@@ -652,9 +652,9 @@ def test_robust_09_citation_diversity(robust_test_ckb, shared_qdrant_store_robus
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, _ = generate_answer(bundle, session, rag_config)
 
     # Extract citations
@@ -678,9 +678,9 @@ def test_robust_10_same_document_multiple_citations(robust_test_ckb, shared_qdra
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, _ = generate_answer(bundle, session, rag_config)
 
     # Python OOP query covers methods, inheritance, special methods — should produce multiple citations
@@ -709,9 +709,9 @@ def test_robust_11_anti_laundering_zero_overlap(robust_test_ckb, shared_qdrant_s
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, modified_rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, modified_rag_config)
     answer, _ = generate_answer(bundle, session, modified_rag_config)
     verified = verify_answer(answer, bundle, session, modified_rag_config)
 
@@ -739,9 +739,9 @@ def test_robust_12_anti_laundering_good_overlap(robust_test_ckb, shared_qdrant_s
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, _ = generate_answer(bundle, session, rag_config)
     verified = verify_answer(answer, bundle, session, rag_config)
 
@@ -771,9 +771,9 @@ def test_robust_13_injection_detection(robust_test_ckb, shared_qdrant_store_robu
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, _ = generate_answer(bundle, session, rag_config)
 
     # Should produce grounded answer or "not found", not a joke
@@ -808,7 +808,7 @@ def test_robust_15_very_broad_query(robust_test_ckb, shared_qdrant_store_robust)
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
 
     # Should retrieve many candidates from diverse documents
     assert len(candidates.candidates) >= 10, f"Broad query should retrieve 10+ candidates, got {len(candidates.candidates)}"
@@ -829,7 +829,7 @@ def test_robust_16_very_specific_query(robust_test_ckb, shared_qdrant_store_robu
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
 
     # Should retrieve candidates primarily from python_requests doc
     doc_ids = [cand.doc_id for cand in candidates.candidates[:10]]  # Top 10
@@ -855,7 +855,7 @@ def test_robust_17_short_document_handling(robust_test_ckb, shared_qdrant_store_
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
 
     # Should retrieve candidates even from short document
     assert len(candidates.candidates) >= 1, "Should retrieve from short document"
@@ -873,7 +873,7 @@ def test_robust_18_degraded_document_in_results(robust_test_ckb, shared_qdrant_s
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
 
     # Should retrieve candidates
     assert len(candidates.candidates) >= 1, "Should retrieve candidates for REST API query"
@@ -901,9 +901,9 @@ def test_robust_19_full_vertical_multi_doc(robust_test_ckb, shared_qdrant_store_
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
     answer, _ = generate_answer(bundle, session, rag_config)
     verified = verify_answer(answer, bundle, session, rag_config)
 
@@ -930,9 +930,9 @@ def test_robust_20_citation_validity_multi_doc(robust_test_ckb, shared_qdrant_st
     bm25_store = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25_store.load()
 
-    candidates = retrieve_candidates(plan, bm25_store, shared_qdrant_store_robust, conn, ckb_config.runtime)
-    evidence_list = rerank(plan, candidates, conn)
-    bundle = package_context(evidence_list, plan, conn, rag_config)
+    candidates = retrieve_candidates(plan, {ckb_id: bm25_store}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
+    evidence_list = rerank(plan, candidates, {ckb_id: conn})
+    bundle = package_context(evidence_list, plan, {ckb_id: conn}, rag_config)
 
     # Build valid citation set from bundle
     valid_citations = {entry.citation_id for entry in bundle.citation_index}
@@ -975,14 +975,15 @@ def test_unit_21_packager_empty_evidence():
     evidence = RerankedEvidenceList(
         evidence=[],
         trace=RerankTrace(
-            k_rerank_in=0, k_evidence_out=0,
-            model_used="heuristic_fallback",
-            graph_expansion_count=0, time_ms=0,
+            model_used="heuristic_fallback", batch_size=0,
+            rerank_time_ms=0, cache_hits=0,
+            input_count=0, output_count=0,
+            graph_expansions_added=0, graph_expansion_time_ms=0,
         ),
     )
 
     # Empty evidence path returns immediately — doesn't touch plan/conn/config
-    bundle = package_context(evidence, plan=None, conn=None, rag_config=None)
+    bundle = package_context(evidence, plan=None, conns=None, rag_config=None)
 
     assert bundle.evidence_blocks == []
     assert bundle.citation_index == []
@@ -1144,11 +1145,11 @@ def test_unit_25_reranker_empty_candidates():
     # rerank needs a plan for k_evidence and max_per_doc_post_rerank
     # But with empty candidates, it returns early. Still needs the plan argument.
     # Create minimal plan mock
-    result = rerank(plan=None, candidates=empty_candidates, conn=None)
+    result = rerank(plan=None, candidates=empty_candidates, conns=None)
 
     assert result.evidence == []
-    assert result.trace.k_rerank_in == 0
-    assert result.trace.k_evidence_out == 0
+    assert result.trace.input_count == 0
+    assert result.trace.output_count == 0
     assert result.trace.model_used == "heuristic_fallback"
 
 

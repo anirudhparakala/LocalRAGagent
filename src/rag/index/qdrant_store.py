@@ -23,7 +23,7 @@ class QdrantStore:
     """Qdrant local vector store for chunks.
 
     Per ADR-0004:
-    - D3: CWD-relative path with cache_root parameter
+    - D3: Absolute base_dir parameter (resolved at config load time)
     - D4: Create-if-not-exists, Cosine distance, on_disk_payload=False
     """
 
@@ -31,21 +31,21 @@ class QdrantStore:
         self,
         ckb_id: str,
         config: dict,
-        cache_root: str = "ckb",
+        base_dir: Path,
     ):
         """Initialize QdrantStore.
 
         Args:
             ckb_id: CKB identifier
             config: CKBConfig.runtime dict
-            cache_root: Base directory for storage (default: "ckb")
+            base_dir: Absolute base directory for CKB storage (config.ckb_base_dir)
         """
         self.ckb_id = ckb_id
         self.config = config
-        self.cache_root = cache_root
+        self.base_dir = base_dir
 
         # Qdrant local storage path
-        qdrant_path = Path(cache_root) / ckb_id / "qdrant"
+        qdrant_path = base_dir / ckb_id / "qdrant"
         qdrant_path.mkdir(parents=True, exist_ok=True)
 
         # Initialize Qdrant client in local mode
@@ -226,18 +226,62 @@ class QdrantStore:
         except Exception as e:
             raise QdrantUpsertError(f"Qdrant search failed: {e}") from e
 
-    def delete(self, point_ids: List[str]) -> None:
-        """Delete points by ID.
+    def close(self) -> None:
+        """Release the Qdrant local file lock.
 
-        Stub for Phase 2 usage (content versioning).
-
-        Args:
-            point_ids: List of Qdrant point IDs to delete
+        Must be called when the ingest-time QdrantStore is no longer needed
+        so that the query-time client can open the same directory without a
+        lock conflict.  Safe to call multiple times (no-op after first call).
         """
+        try:
+            self.client.close()
+        except Exception:
+            pass  # already closed or not applicable
+
+    def delete(self, point_ids: List[str]) -> None:
+        """Delete Qdrant points by their Qdrant UUID point IDs (not chunk_ids).
+
+        Use delete_chunks_by_ids() when you have chunk_id strings — it performs
+        the uuid5 conversion internally. This method accepts pre-converted UUID strings only.
+        """
+        if not point_ids:
+            return
+        from qdrant_client.models import PointIdsList
         try:
             self.client.delete(
                 collection_name=self.collection_name,
-                points_selector=point_ids,
+                points_selector=PointIdsList(points=point_ids),
             )
         except Exception as e:
             raise QdrantUpsertError(f"Qdrant delete failed: {e}") from e
+
+    def delete_chunks_by_ids(self, chunk_ids: List[str]) -> None:
+        """Delete Qdrant points by chunk_id list.
+
+        Converts each chunk_id to its Qdrant point UUID via
+        generate_qdrant_point_id(chunk_id) before deletion.
+        No-op if list is empty.
+        """
+        if not chunk_ids:
+            return
+        from qdrant_client.models import PointIdsList
+        point_ids = [str(generate_qdrant_point_id(cid)) for cid in chunk_ids]
+        try:
+            self.client.delete(
+                collection_name=self.collection_name,
+                points_selector=PointIdsList(points=point_ids),
+            )
+        except Exception as e:
+            raise QdrantUpsertError(f"Qdrant delete_chunks_by_ids failed: {e}") from e
+
+    def recreate_collection(self) -> None:
+        """Drop and recreate the collection. Call at the start of a full re-ingest."""
+        self.delete_collection()
+        self.ensure_collection()
+
+    def delete_collection(self) -> None:
+        """Delete the entire Qdrant collection for this CKB. No-op if not found."""
+        try:
+            self.client.delete_collection(collection_name=self.collection_name)
+        except Exception:
+            pass  # collection not found or already deleted — no-op

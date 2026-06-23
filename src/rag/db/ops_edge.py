@@ -87,6 +87,43 @@ def bulk_insert_edges(conn: sqlite3.Connection, edges: List[EdgeRecord]) -> int:
     return inserted
 
 
+def delete_edges_for_chunks(conn: sqlite3.Connection, chunk_ids: List[str]) -> int:
+    """Hard DELETE edges where from_chunk_id OR to_chunk_id is in chunk_ids.
+
+    Returns count deleted. Returns 0 if chunk_ids is empty.
+    """
+    if not chunk_ids:
+        return 0
+    placeholders = ",".join("?" for _ in chunk_ids)
+    params = list(chunk_ids) + list(chunk_ids)
+    cursor = conn.execute(
+        f"DELETE FROM edge WHERE from_chunk_id IN ({placeholders}) OR to_chunk_id IN ({placeholders})",
+        params,
+    )
+    return cursor.rowcount
+
+
+def deactivate_edges_by_chunks(
+    conn: sqlite3.Connection,
+    chunk_ids: List[str],
+) -> int:
+    """Set active=0 for all edges where from_chunk_id OR to_chunk_id is in chunk_ids.
+
+    Returns count of deactivated edges. Returns 0 immediately if chunk_ids is empty.
+    """
+    if not chunk_ids:
+        return 0
+    placeholders = ",".join("?" for _ in chunk_ids)
+    params = list(chunk_ids) + list(chunk_ids)
+    before = conn.total_changes
+    conn.execute(
+        f"UPDATE edge SET active=0 WHERE from_chunk_id IN ({placeholders}) OR to_chunk_id IN ({placeholders})",
+        params,
+    )
+    conn.commit()
+    return conn.total_changes - before
+
+
 # ---------------------------------------------------------------------------
 # Internal helper
 # ---------------------------------------------------------------------------

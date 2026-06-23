@@ -25,17 +25,17 @@ def test_diag_09(robust_test_ckb, shared_qdrant_store_robust):
     bm25 = BM25Store(ckb_id, ckb_config.runtime, cache_root=str(temp_dir / "ckb"))
     bm25.load()
 
-    cands = retrieve_candidates(plan, bm25, shared_qdrant_store_robust, conn, ckb_config.runtime)
+    cands = retrieve_candidates(plan, {ckb_id: bm25}, [shared_qdrant_store_robust], {ckb_id: conn}, ckb_config.runtime)
     print(f"\n=== CANDIDATES: {len(cands.candidates)} ===")
     for c in cands.candidates[:5]:
         print(f"  {c.chunk_id} | doc={c.doc_id} | rrf={c.rrf_score:.4f}")
 
-    ev = rerank(plan, cands, conn)
+    ev = rerank(plan, cands, {ckb_id: conn})
     print(f"\n=== RERANKED EVIDENCE: {len(ev.evidence)} ===")
     for e in ev.evidence:
         print(f"  {e.chunk_id} | doc={e.doc_id} | rank={e.rerank_rank}")
 
-    bundle = package_context(ev, plan, conn, rag_config)
+    bundle = package_context(ev, plan, {ckb_id: conn}, rag_config)
     print(f"\n=== EVIDENCE BLOCKS: {len(bundle.evidence_blocks)} ===")
     for block in bundle.evidence_blocks:
         print(f"\n{block.doc_label}: {block.doc_title} ({block.doc_url})")

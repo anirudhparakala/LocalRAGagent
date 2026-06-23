@@ -1,10 +1,34 @@
 """Configuration loader for RAG system."""
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import yaml
+
+
+def _resolve_ckb_base(runtime: dict) -> Path:
+    """Resolve the absolute CKB base directory.
+
+    Resolution order (first match wins):
+    1. Environment variable CKB_BASE_DIR (resolved to absolute)
+    2. ckb_config.yaml key runtime.ckb_base_dir (if present and non-null)
+    3. Default: Path(os.getcwd()).resolve() / "ckb"
+
+    Args:
+        runtime: The runtime dict from CKBConfig (or an empty dict).
+
+    Returns:
+        Absolute Path to the CKB base directory.
+    """
+    env = os.environ.get("CKB_BASE_DIR")
+    if env:
+        return Path(env).resolve()
+    yaml_val = runtime.get("ckb_base_dir")
+    if yaml_val:
+        return Path(yaml_val).resolve()
+    return Path(os.getcwd()).resolve() / "ckb"
 
 
 @dataclass
@@ -13,14 +37,24 @@ class CKBConfig:
 
     config_version: str
     runtime: Dict[str, Any]
+    # Resolved absolute path to the CKB base directory.
+    # Default matches resolution rule #3 so that tests which construct
+    # CKBConfig(config_version=..., runtime=...) directly continue to work
+    # without supplying ckb_base_dir explicitly.  from_dict() always overrides
+    # it via _resolve_ckb_base(), which honours the env-var and YAML-key rules.
+    ckb_base_dir: Path = field(
+        default_factory=lambda: Path(os.getcwd()).resolve() / "ckb"
+    )
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "CKBConfig":
         """Load from parsed YAML dict."""
         defaults = data.get("ckb_config_yaml_defaults", {})
+        runtime = defaults.get("runtime", {})
         return cls(
             config_version=defaults.get("config_version", "phase1_v1"),
-            runtime=defaults.get("runtime", {}),
+            runtime=runtime,
+            ckb_base_dir=_resolve_ckb_base(runtime),
         )
 
 
@@ -39,6 +73,8 @@ class RAGConfig:
     caching: Dict[str, Any]
     session: Dict[str, Any]
     token_estimation: Dict[str, Any]
+    api: Dict[str, Any] = field(default_factory=dict)
+    query: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "RAGConfig":
@@ -56,6 +92,8 @@ class RAGConfig:
             caching=profiles.get("caching", {}),
             session=profiles.get("session", {}),
             token_estimation=profiles.get("token_estimation", {}),
+            api=data.get("api", {}),
+            query=profiles.get("query", {}),
         )
 
 

@@ -59,15 +59,16 @@ def normalize_text(elements: List[DocumentElement], doc_id: str, ckb_id: str, co
     text_norm = text_norm.strip()
 
     # Persist to filesystem
-    _persist_normalized_text(doc_id, ckb_id, text_raw, text_norm, elements)
+    _persist_normalized_text(doc_id, ckb_id, text_raw, text_norm, elements,
+                             base_dir=config.ckb_base_dir)
 
     return text_raw, text_norm
 
 
-def _persist_normalized_text(doc_id: str, ckb_id: str, text_raw: str, text_norm: str, elements: List[DocumentElement]) -> None:
+def _persist_normalized_text(doc_id: str, ckb_id: str, text_raw: str, text_norm: str, elements: List[DocumentElement], base_dir: Path) -> None:
     """Persist normalized text and elements to filesystem.
 
-    Creates: ckb/{ckb_id}/parsed/{doc_id}/
+    Creates: {base_dir}/{ckb_id}/parsed/{doc_id}/
         - text_raw.txt
         - text_norm.txt
         - elements.json
@@ -78,9 +79,9 @@ def _persist_normalized_text(doc_id: str, ckb_id: str, text_raw: str, text_norm:
         text_raw: Raw concatenated text
         text_norm: Normalized text
         elements: List of DocumentElement objects
+        base_dir: Absolute base directory for CKB storage (config.ckb_base_dir)
     """
-    # Use ckb_id to create correct path: ckb/{ckb_id}/parsed/{doc_id}/
-    parsed_dir = Path("ckb") / ckb_id / "parsed" / doc_id
+    parsed_dir = base_dir / ckb_id / "parsed" / doc_id
     parsed_dir.mkdir(parents=True, exist_ok=True)
 
     # Write text files

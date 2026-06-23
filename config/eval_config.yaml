@@ -1,0 +1,55 @@
+eval_config_v1:
+  # Models — must match rag_config.yaml
+  embedding_model: "snowflake-arctic-embed2:568m"
+  generation_model: "gemma3:12b-it-qat"
+  reranker_model: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
+  # Pipeline features
+  reranker_enabled: true
+  graph_expansion_enabled: true    # enabled; has no effect until graph edges are built for benchmark CKBs
+                                   # CP-B02 does not build edges — a future CP will add edge extraction
+                                   # to the benchmark ingest pipeline, at which point this activates
+
+  # VRAM sequencing overrides
+  retrieval_only_keep_alive: -1      # embed model stays loaded for BEIR retrieval runs (integer -1 = keep forever)
+  # Note: full-pipeline VRAM sequencing (embed eviction before generation) is owned by
+  # the production answer_query() pipeline via rag_config.yaml embed_keep_alive.
+  # Do NOT add a benchmark override here — it would conflict with the production value.
+
+  # Runner safety
+  ollama_health_check_interval: 25  # check every N queries
+  ollama_health_check_timeout_s: 10
+  ollama_max_wait_s: 300            # 5 minutes before aborting
+
+  # Benchmark CKBs
+  ckb_ids:
+    beir_scifact: "bench_beir_scifact_v1"
+    beir_nfcorpus: "bench_beir_nfcorpus_v1"
+    beir_fiqa: "bench_beir_fiqa_v1"
+    beir_treccovid: "bench_beir_treccovid_v1"
+    hotpotqa: "bench_hotpotqa_v1"
+    legalbench_rag: "bench_legalbench_rag_v1"
+
+  # Dataset caps
+  hotpotqa_query_cap: 1000
+  legalbench_query_cap: 500
+
+  # Retrieval metrics k values
+  retrieval_k_values: [1, 5, 10, 100]
+
+  # Ingest batch sizes (for bulk loader)
+  embed_batch_size: 32              # matches existing embed_chunks default
+  doc_ingest_batch: 200             # docs per bulk_loader accumulation window before SQLite commit + Qdrant upsert
+
+  # DeepEval
+  deepeval_enabled: true
+  deepeval_judge_model: "gemma3:12b-it-qat"  # same as generation model, sequential
+
+  # Eval order (for overnight run)
+  eval_order:
+    - beir_scifact
+    - beir_nfcorpus
+    - beir_fiqa
+    - beir_treccovid
+    - legalbench_rag
+    - hotpotqa

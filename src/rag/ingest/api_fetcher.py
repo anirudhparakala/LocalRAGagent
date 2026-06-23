@@ -345,11 +345,11 @@ def _fetch_wikipedia_sections(url: str, config) -> APIFetchResult:
     Delegates parsing to _build_from_wikipedia_sections after the HTTP call.
     Raises ValueError if response is non-200 or page is missing.
     """
-    from urllib.parse import quote as _url_quote
+    from urllib.parse import quote as _url_quote, unquote as _url_unquote
 
     timeout_s = config.runtime['budgets']['fetch_timeout_s']
     match = _WIKIPEDIA_RE.match(url)
-    page_title = match.group(1)
+    page_title = _url_unquote(match.group(1))
     encoded_title = _url_quote(page_title, safe='')
     api_url = (
         f"https://en.wikipedia.org/w/api.php"

@@ -3,12 +3,16 @@
 Per CP-06 specification.
 """
 
+import html as _html_stdlib
+import re
 import sqlite3
 import logging
 import time
 from dataclasses import dataclass
 from typing import Optional, Dict
 from pathlib import Path
+
+import fitz
 
 from ..config import CKBConfig
 from ..db.ops_source import update_source_status, update_source_fetch_result
@@ -19,7 +23,7 @@ from ..models.ids import generate_doc_id
 from ..index.qdrant_store import QdrantStore
 from ..index.embedder import embed_chunks, EmbedError
 from ..index.metadata_denorm import denormalize_metadata
-from .fetcher import basic_fetch, check_playwright_available, FetchError, FetchTimeoutError, FetchHTTPError, FetchTooLargeError, FetchBlockedSchemeError
+from .fetcher import basic_fetch, local_file_fetch, check_playwright_available, FetchError, FetchTimeoutError, FetchHTTPError, FetchTooLargeError, FetchBlockedSchemeError
 from .cache import cache_fetch_result
 from .rescue_html import html_rescue_ladder, RescueResult
 from .api_fetcher import try_api_fetch, APIFetchResult
@@ -38,6 +42,7 @@ from ..models.elements import DocumentElement
 from .graph_builder import build_graph
 from ..db.ops_edge import bulk_insert_edges
 from .context_prefix import inject_context_prefixes
+from .versioning import handle_reingest
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +59,66 @@ except ImportError:
     _langdetect_detect = None
     _LangDetectException = Exception
     _LANGDETECT_AVAILABLE = False
+
+
+def _extract_title_html(raw_bytes: bytes) -> Optional[str]:
+    """Extract title from HTML <title> tag. Searches only the first 4 KB."""
+    m = re.search(rb'<title[^>]*>(.*?)</title>', raw_bytes[:4096], re.I | re.S)
+    if not m:
+        return None
+    raw = m.group(1).decode('utf-8', errors='replace').strip()
+    title = _html_stdlib.unescape(raw)
+    title = ' '.join(title.split())
+    return title if len(title) >= 3 else None
+
+
+def _extract_title_pdf(raw_bytes: bytes) -> Optional[str]:
+    """Extract title from PDF: try metadata first, then largest-font cluster on page 1."""
+    try:
+        doc = fitz.open(stream=raw_bytes, filetype="pdf")
+
+        # 1. PDF metadata title (set by author/tool)
+        meta_title = (doc.metadata or {}).get('title', '').strip()
+        if len(meta_title) >= 3:
+            doc.close()
+            return meta_title
+
+        # 2. Fallback: largest-font text on first page (covers most academic PDFs and
+        #    print-to-PDF documents where metadata is empty but the visual title exists)
+        if len(doc) > 0:
+            blocks = doc[0].get_text("dict")["blocks"]
+            max_size = max(
+                (span["size"] for b in blocks if "lines" in b
+                 for line in b["lines"] for span in line["spans"] if span["text"].strip()),
+                default=0.0,
+            )
+            if max_size > 0:
+                threshold = max_size * 0.80
+                parts = []
+                for block in sorted(blocks, key=lambda b: b.get("bbox", (0, 0, 0, 0))[1]):
+                    if "lines" not in block:
+                        continue
+                    seg = " ".join(
+                        span["text"].strip()
+                        for line in block["lines"]
+                        for span in line["spans"]
+                        if span["size"] >= threshold and span["text"].strip()
+                    ).strip()
+                    if seg:
+                        parts.append(seg)
+                        # Stop once we have a plausible title — avoids picking up
+                        # section headings (e.g. "1 Introduction") that follow on page 1
+                        if len(" ".join(parts)) >= 15:
+                            break
+                candidate = " ".join(" ".join(parts).split())
+                if 5 <= len(candidate) <= 300:
+                    doc.close()
+                    return candidate
+
+        doc.close()
+    except Exception:
+        pass
+    return None
 
 
 def _detect_language(text_norm: str) -> str:
@@ -101,7 +166,9 @@ def process_source(
     config: CKBConfig,
     qdrant_store: QdrantStore,
     playwright_available: bool = False,
-    grobid_available: bool = False
+    grobid_available: bool = False,
+    lexnlp_available: bool = False,
+    existing_content_hash: Optional[str] = None,
 ) -> SourceResult:
     """Process a single source through the full ingest pipeline.
 
@@ -159,16 +226,37 @@ def process_source(
         update_source_status(conn, source_id, "fetching")
         fetch_start = time.time()
 
-        # API route check — short-circuit basic_fetch for known structured sources
-        api_fetch_result: Optional[APIFetchResult] = None
-        if config.runtime.get('api_fetcher', {}).get('enabled', False):
+        # Local file:// path — bypass HTTP fetch and canonicalization
+        if url.startswith("file://"):
+            file_path = Path(url[len("file://"):])
+            fetch_result = local_file_fetch(file_path)
+            fetch_method = "local"
+            canonical_url = url
+            domain = "local"
+            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers, base_dir=config.ckb_base_dir)
+            update_source_fetch_result(
+                conn, source_id, "fetching",
+                fetch_result.url_final,
+                fetch_result.content_hash,
+                fetch_result.etag,
+                fetch_result.last_modified,
+            )
+            timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
+            api_fetch_result = None
+        else:
+            # API route check — short-circuit basic_fetch for known structured sources
+            api_fetch_result = None
+
+        if not url.startswith("file://") and api_fetch_result is None and config.runtime.get('api_fetcher', {}).get('enabled', False):
             api_fetch_result = try_api_fetch(url, config)
 
-        if api_fetch_result is not None:
+        if url.startswith("file://"):
+            pass  # already handled above
+        elif api_fetch_result is not None:
             # API path: fetch_result and elements already built
             fetch_result = api_fetch_result.fetch_result
             fetch_method = "api"
-            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers)
+            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers, base_dir=config.ckb_base_dir)
             update_source_fetch_result(
                 conn, source_id, "fetching",
                 fetch_result.url_final,
@@ -220,7 +308,7 @@ def process_source(
                 return SourceResult(source_id, None, "failed", None, 0, "fetch_connection_error", timings)
 
             # Cache fetch result
-            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers)
+            cache_fetch_result(ckb_id, source_id, fetch_result.content_bytes, fetch_result.headers, base_dir=config.ckb_base_dir)
 
             # Update source with fetch metadata
             update_source_fetch_result(
@@ -234,6 +322,25 @@ def process_source(
             timings["fetch_time_ms"] = int((time.time() - fetch_start) * 1000)
             logger.debug("Fetch completed in %d ms", timings["fetch_time_ms"])
             fetch_method = "basic"
+
+        # --- Re-ingest / unchanged-content short-circuit ---
+        if existing_content_hash is not None:
+            if fetch_result.content_hash == existing_content_hash:
+                logger.info("Source %s unchanged (content_hash match), skipping", source_id)
+                update_source_status(conn, source_id, "done")
+                return SourceResult(
+                    source_id=source_id,
+                    doc_id=None,
+                    status="skipped",
+                    quality_tier=None,
+                    chunk_count=0,
+                    error_reason=None,
+                    timings={},
+                )
+            else:
+                doc_version = handle_reingest(conn, source_id, ckb_id, qdrant_store)
+        else:
+            doc_version = 1
 
         # --- Stage 1.5: Content type detection ---
         content_type = _detect_content_type(fetch_result, url)
@@ -253,6 +360,16 @@ def process_source(
                 parser_used="api",
                 elements=api_fetch_result.elements,
                 viable=True,
+                rendered_used=False,
+                time_budget_hit=False,
+            )
+        elif content_type == "docx":
+            elements = _parse_docx(fetch_result.content_bytes)
+            rescue_result = RescueResult(
+                step_succeeded=1,
+                parser_used="docx",
+                elements=elements,
+                viable=len(elements) > 0,
                 rendered_used=False,
                 time_budget_hit=False,
             )
@@ -286,7 +403,7 @@ def process_source(
         conn.commit()
 
         # Generate doc_id here (moved from Stage 3 — needed in OCR and viability-fail paths)
-        doc_id = generate_doc_id(source_id, version=1)
+        doc_id = generate_doc_id(source_id, version=doc_version)
 
         # Check if rescue ladder produced viable output
         if not rescue_result.viable:
@@ -335,7 +452,7 @@ def process_source(
                     timings["total_time_ms"] = int((time.time() - pipeline_start) * 1000)
                     insert_doc(
                         conn=conn, doc_id=doc_id, source_id=source_id, ckb_id=ckb_id,
-                        version=1, active=False, title=None, author=None,
+                        version=doc_version, active=False, title=None, author=None,
                         published_at=None, date_confidence=None, language="en",
                         doc_type="unknown", parser_used="tesseract",
                         ocr_used=True, ocr_engine="tesseract",
@@ -420,23 +537,39 @@ def process_source(
 
         # --- Stage 5.5: Persist table structures (PDF only, non-OCR path) ---
         if rescue_result.table_structures and ocr_result is None:
-            persist_tables_json(rescue_result.table_structures, doc_id, ckb_id)
+            persist_tables_json(rescue_result.table_structures, doc_id, ckb_id, base_dir=config.ckb_base_dir)
             logger.debug("Persisted %d tables to JSON", len(rescue_result.table_structures))
 
         # --- Stage 6: Insert doc ---
-        # Extract title from first Title element if available
-        title = None
-        for elem in elements:
-            if elem.element_type == "Title":
-                title = elem.text.strip()
-                break
+        # Extract title using content-type-specific strategy, then fall back to element scan.
+        # API path (arXiv/Wikipedia) already places the real title as a Title element.
+        # PDF: PyMuPDF metadata is more reliable than GROBID section-heading heuristics.
+        # HTML: element scan first (Unstructured occasionally gets it), then <title> tag.
+        _elem_title = next(
+            (e.text.strip() for e in elements if e.element_type == "Title"),
+            None,
+        )
+        if api_fetch_result is not None:
+            title = _elem_title
+        elif content_type == "pdf":
+            title = _extract_title_pdf(fetch_result.content_bytes) or _elem_title
+            if title is None and elements:
+                # Last resort: first non-empty short text block from the parsed elements
+                title = next(
+                    (e.text.strip()[:80] for e in elements[:5] if 5 <= len(e.text.strip()) <= 80),
+                    None,
+                )
+        elif content_type == "html":
+            title = _elem_title or _extract_title_html(fetch_result.content_bytes)
+        else:
+            title = _elem_title
 
         insert_doc(
             conn=conn,
             doc_id=doc_id,
             source_id=source_id,
             ckb_id=ckb_id,
-            version=1,
+            version=doc_version,
             active=True,
             title=title,
             author=None,
@@ -491,8 +624,21 @@ def process_source(
             dedup_result.duplicate_count, dedup_result.cluster_count, timings["dedup_time_ms"],
         )
 
+        # --- Stage 8.7: Title prefix injection into text_norm for BM25 discrimination ---
+        # Prepends the doc title to the first 3 non-duplicate chunks before SQLite write,
+        # giving BM25 a document identity signal when multiple high-overlap docs coexist.
+        if title:
+            _injected = 0
+            for _chunk in repaired_chunks:
+                if _injected >= 3:
+                    break
+                if _chunk.duplicate_of_chunk_id is not None:
+                    continue
+                _chunk.text_norm = f"[{title}] {_chunk.text_norm}"
+                _injected += 1
+
         # --- Stage 9: Insert chunks ---
-        storage_base = Path("ckb") / ckb_id / "chunks"
+        storage_base = config.ckb_base_dir / ckb_id / "chunks"
         inline_max_chars = config.runtime.get("chunk_storage", {}).get("inline_max_chars", 10000)
         chunk_count = bulk_insert_chunks(conn, repaired_chunks, inline_max_chars, storage_base)
         logger.debug("Inserted %d chunks to SQLite", chunk_count)
@@ -556,7 +702,12 @@ def process_source(
         graph_start = time.time()  # defined before try so except block can always read it
         try:
             update_source_status(conn, source_id, "graph")
-            edges = build_graph(repaired_chunks, config)
+            edges = build_graph(
+                repaired_chunks,
+                config,
+                grobid_available=grobid_available,
+                lexnlp_available=lexnlp_available,
+            )
             edge_count = bulk_insert_edges(conn, edges)
             timings["graph_time_ms"] = int((time.time() - graph_start) * 1000)
             logger.debug("Graph: %d edges built in %d ms", edge_count, timings["graph_time_ms"])
@@ -637,6 +788,24 @@ def _detect_content_type(fetch_result, url: str) -> str:
         return "pdf"
     if url_lower.endswith('.html') or url_lower.endswith('.htm'):
         return "html"
+    if url_lower.endswith('.docx'):
+        return "docx"
 
     # 4. Default to HTML
     return "html"
+
+
+def _parse_docx(raw_bytes: bytes):
+    """Extract DocumentElements from DOCX bytes using python-docx."""
+    from io import BytesIO
+    from docx import Document as DocxDocument
+    doc = DocxDocument(BytesIO(raw_bytes))
+    elements = []
+    for i, para in enumerate(doc.paragraphs):
+        text = para.text.strip()
+        if not text:
+            continue
+        etype = "Title" if para.style.name.startswith("Heading") else "NarrativeText"
+        elements.append(DocumentElement(element_id=i, element_type=etype,
+                                        text=text, metadata={}))
+    return elements

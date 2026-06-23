@@ -10,25 +10,25 @@ def cache_fetch_result(
     source_id: str,
     content_bytes: bytes,
     headers: dict[str, str],
-    cache_root: str = "ckb"
+    base_dir: Path,
 ) -> tuple[Path, Path]:
     """Cache raw fetch response to filesystem.
 
     Creates:
-        ckb/{ckb_id}/raw/{source_id}/basic_response.bin
-        ckb/{ckb_id}/raw/{source_id}/headers.json
+        {base_dir}/{ckb_id}/raw/{source_id}/basic_response.bin
+        {base_dir}/{ckb_id}/raw/{source_id}/headers.json
 
     Args:
         ckb_id: CKB identifier
         source_id: Source identifier
         content_bytes: Raw response body
         headers: Response headers dict
-        cache_root: Root directory for CKB storage (default: "ckb")
+        base_dir: Absolute base directory for CKB storage (config.ckb_base_dir)
 
     Returns:
         Tuple of (content_path, headers_path)
     """
-    raw_dir = Path(cache_root) / ckb_id / "raw" / source_id
+    raw_dir = base_dir / ckb_id / "raw" / source_id
     raw_dir.mkdir(parents=True, exist_ok=True)
 
     # Write raw bytes
@@ -46,23 +46,23 @@ def cache_rendered_result(
     ckb_id: str,
     source_id: str,
     rendered_bytes: bytes,
-    cache_root: str = "ckb"
+    base_dir: Path,
 ) -> Path:
     """Cache rendered HTML response to filesystem.
 
     Creates:
-        ckb/{ckb_id}/raw/{source_id}/rendered_response.bin
+        {base_dir}/{ckb_id}/raw/{source_id}/rendered_response.bin
 
     Args:
         ckb_id: CKB identifier
         source_id: Source identifier
         rendered_bytes: Rendered HTML content bytes
-        cache_root: Root directory for CKB storage (default: "ckb")
+        base_dir: Absolute base directory for CKB storage (config.ckb_base_dir)
 
     Returns:
         Path to cached rendered file
     """
-    raw_dir = Path(cache_root) / ckb_id / "raw" / source_id
+    raw_dir = base_dir / ckb_id / "raw" / source_id
     raw_dir.mkdir(parents=True, exist_ok=True)
 
     # Write rendered bytes

@@ -72,28 +72,28 @@ class BM25Store:
 
     Per ADR-0004:
     - D2: Full CKB rebuild per ingest run, all active non-dup non-boilerplate chunks
-    - D3: CWD-relative path with cache_root parameter
+    - D3: Absolute base_dir parameter (resolved at config load time)
     """
 
     def __init__(
         self,
         ckb_id: str,
         config: dict,
-        cache_root: str = "ckb",
+        base_dir: Path,
     ):
         """Initialize BM25Store.
 
         Args:
             ckb_id: CKB identifier
             config: CKBConfig.runtime dict
-            cache_root: Base directory for storage (default: "ckb")
+            base_dir: Absolute base directory for CKB storage (config.ckb_base_dir)
         """
         self.ckb_id = ckb_id
         self.config = config
-        self.cache_root = cache_root
+        self.base_dir = base_dir
 
         # BM25 storage path
-        self.index_dir = Path(cache_root) / ckb_id / "indexes" / "bm25"
+        self.index_dir = base_dir / ckb_id / "indexes" / "bm25"
         self.index_dir.mkdir(parents=True, exist_ok=True)
 
         self.index_path = self.index_dir / "bm25_index.bin"
@@ -250,6 +250,28 @@ class BM25Store:
 
         except Exception as e:
             raise BM25BuildError(f"BM25 load failed: {e}") from e
+
+    def rebuild_from_chunks(self, conn: sqlite3.Connection) -> int:
+        """Rebuild BM25 index over remaining active chunks, persist to disk.
+
+        Returns chunk count used for rebuild. Returns 0 if no chunks remain.
+        Handles the empty-corpus case gracefully (writes empty docmap, removes index bin).
+        """
+        try:
+            self.build(conn)
+            self.persist()
+            return len(self.docmap) if self.docmap else 0
+        except BM25BuildError as exc:
+            msg = str(exc)
+            if msg.startswith("No chunks") or msg.startswith("No valid chunks"):
+                # empty corpus — write empty state
+                import json as _json
+                with open(self.docmap_path, "w") as f:
+                    _json.dump([], f)
+                if self.index_path.exists():
+                    self.index_path.unlink()
+                return 0
+            raise
 
     def query(self, text: str, top_k: int = 50) -> List[Tuple[str, float]]:
         """Query BM25 index.

@@ -72,6 +72,7 @@ ckb_config_yaml_defaults:
   filename: "ckb_config.yaml"
   config_version: "phase1_v1"
   runtime:
+    ckb_base_dir: null  # null = use CKB_BASE_DIR env var or cwd/ckb default
     concurrency:
       fetch: 3
       render: 1
@@ -158,12 +159,10 @@ ckb_config_yaml_defaults:
     readiness:
       min_chunks: 1
     embedding:
-      host: "http://localhost:11434"    # Ollama API base URL; override to use remote instance
-      model_id: "snowflake-arctic-embed2:568m"
-      dim: 1024
-      context_tokens: 8192
-      query_keep_alive: 0    # Unload embed model after query embedding (Phase 2 only)
-      ingest_keep_alive: -1  # Keep embed model in VRAM for entire ingest run
+      model_id: "nomic-ai/nomic-embed-text-v1.5"
+      dim: 768
+      query_prefix: "search_query: "
+      passage_prefix: "search_document: "
     bm25:
       algorithm: "okapi_bm25"
       library: "rank_bm25"
@@ -183,7 +182,7 @@ ckb_config_yaml_defaults:
       lexnlp:
         enabled: true
     api_fetcher:
-      enabled: false                 # Disabled by default; enable per-CKB if Wikipedia/arXiv URLs present
+      enabled: true                  # Enabled: routes Wikipedia + arXiv URLs through their JSON APIs (avoids Cloudflare blocks)
       wikipedia_enabled: true        # Enables routing for en.wikipedia.org/wiki/* URLs
       arxiv_enabled: true            # Enables routing for arxiv.org/abs/* URLs
     chunk_storage:

@@ -155,6 +155,23 @@ def get_chunk(conn: sqlite3.Connection, chunk_id: str) -> Optional[Dict[str, Any
     return d
 
 
+def deactivate_chunks_by_doc(
+    conn: sqlite3.Connection,
+    doc_id: str,
+) -> List[str]:
+    """Set active=0 for all chunks of doc_id. Returns list of deactivated chunk_ids.
+
+    Two queries: SELECT to collect IDs, then UPDATE to deactivate.
+    """
+    cursor = conn.cursor()
+    cursor.execute("SELECT chunk_id FROM chunk WHERE doc_id=?", (doc_id,))
+    chunk_ids = [row[0] for row in cursor.fetchall()]
+    if chunk_ids:
+        cursor.execute("UPDATE chunk SET active=0 WHERE doc_id=?", (doc_id,))
+        conn.commit()
+    return chunk_ids
+
+
 def update_chunks_dedup(
     conn: sqlite3.Connection,
     updates: List[tuple],
@@ -199,6 +216,50 @@ def update_chunks_boilerplate(
         chunk_ids,
     )
     conn.commit()
+
+
+def get_chunk_ids_for_source(conn: sqlite3.Connection, source_id: str) -> List[str]:
+    """Return all chunk_ids for a source (via source → doc → chunk join)."""
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT c.chunk_id
+        FROM chunk c
+        JOIN doc d ON c.doc_id = d.doc_id
+        WHERE d.source_id = ?
+    """, (source_id,))
+    return [row[0] for row in cursor.fetchall()]
+
+
+def delete_chunks_for_source(conn: sqlite3.Connection, source_id: str) -> int:
+    """Hard DELETE all chunks for a source. Returns count deleted."""
+    cursor = conn.cursor()
+    cursor.execute("""
+        DELETE FROM chunk
+        WHERE doc_id IN (SELECT doc_id FROM doc WHERE source_id = ?)
+    """, (source_id,))
+    return cursor.rowcount
+
+
+def get_chunks_by_ids_multi(
+    conns: Dict[str, "sqlite3.Connection"],
+    chunk_ids: List[str],
+) -> List[Dict[str, Any]]:
+    """Retrieve chunks across multiple CKB databases.
+
+    Queries each DB in conns, unions results, deduplicates by chunk_id.
+    Missing IDs are silently skipped (same contract as get_chunks_by_ids).
+    """
+    if not chunk_ids or not conns:
+        return []
+    seen: set = set()
+    results: List[Dict[str, Any]] = []
+    for conn in conns.values():
+        for chunk in get_chunks_by_ids(conn, chunk_ids):
+            cid = chunk["chunk_id"]
+            if cid not in seen:
+                seen.add(cid)
+                results.append(chunk)
+    return results
 
 
 def get_chunks_by_ids(
