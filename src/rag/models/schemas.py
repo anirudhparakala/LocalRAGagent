@@ -208,6 +208,13 @@ class GraphPolicyConfig:
     mini_rerank: bool = True                        # from rag_config common.mini_rerank_expansions
     edge_allowlist: List[str] = field(default_factory=lambda: ["adjacent", "parent", "explicit"])
                                                     # from rag_config graph_expansion.edge_types
+    # CP-S02 entity expansion (from rag_config graph_expansion.entity.*)
+    entity_enabled: bool = False
+    entity_per_seed_cap: int = 1
+    entity_min_df: int = 2
+    entity_max_df: int = 30
+    entity_labels: tuple = ()
+    entity_bonus: float = 0.15
 
 
 @dataclass

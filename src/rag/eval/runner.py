@@ -58,6 +58,7 @@ def run_benchmark(
     conn: sqlite3.Connection,
     doc_id_map_inv: Dict[str, str],   # canonical_url → dataset_doc_id
     ckb_base: Path,
+    tier: str = "",                   # CP-S03: label written to every results.jsonl row
 ) -> List[BenchmarkResult]:
     """Run benchmark evaluation loop.
 
@@ -164,6 +165,7 @@ def run_benchmark(
                 )
                 failed_count += 1
 
+            result.tier = tier
             _append_result(results_file, result)
             all_results.append(result)
             _update_progress(run_dir, i + 1, total, failed_count, start_time)
@@ -316,7 +318,7 @@ def _run_full_pipeline(
     """Run full pipeline with generation and optional DeepEval judging."""
     session = create_session(
         ckb_ids=[ckb_id],
-        answer_mode="long",
+        answer_mode=eval_config.get("answer_mode", "long"),   # CP-S03: tier override; default unchanged
         ckb_config=ckb_config.runtime,
         rag_config=rag_config,
     )
@@ -535,4 +537,5 @@ def _dict_to_result(row: dict) -> BenchmarkResult:
         verifier_citation_density=row.get("verifier_citation_density"),
         timings=row.get("timings", {}),
         total_ms=row.get("total_ms", 0),
+        tier=row.get("tier", "") or "",
     )

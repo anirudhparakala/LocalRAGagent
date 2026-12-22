@@ -120,6 +120,18 @@ retrieval_profiles_v1:
         caps:
           per_seed_cap: 3
           expansion_cap_total: 25
+    entity: # CP-S02 entity-graph expansion (spaCy NER); sibling of edge_types/common/profiles
+      enabled: true # no-op on CKBs without entity tables/rows
+      model: en_core_web_sm
+      labels: [PERSON, ORG, GPE, LAW, NORP, PRODUCT, EVENT]
+      min_df: 2
+      max_df: 30
+      per_seed_cap: 1
+      bonus: 0.15
+      stoplist: []
+      batch_size: 256
+      n_process: 6
+      max_chars: 4000
 
   context_packaging_budgets:
     strategy: "ratio_based"

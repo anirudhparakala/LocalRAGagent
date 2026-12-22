@@ -192,6 +192,51 @@ CREATE TABLE IF NOT EXISTS turn_trace (
 """
 
 
+# --- CP-S02: entity graph (spaCy NER entities linking chunks) ---------------
+# Created on demand by ensure_entity_tables(); NOT part of create_all_tables()
+# so that existing CKB databases and the 9-table contract are unchanged.
+
+DDL_ENTITY = """
+CREATE TABLE IF NOT EXISTS entity (
+    entity_id TEXT PRIMARY KEY,
+    ckb_id TEXT NOT NULL,
+    norm TEXT NOT NULL,
+    label TEXT NOT NULL,
+    df INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (ckb_id, norm, label)
+);
+"""
+
+DDL_CHUNK_ENTITY = """
+CREATE TABLE IF NOT EXISTS chunk_entity (
+    chunk_id TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    mention_count INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (chunk_id, entity_id)
+);
+"""
+
+DDL_IDX_CHUNK_ENTITY_ENTITY = """
+CREATE INDEX IF NOT EXISTS idx_chunk_entity_entity ON chunk_entity(entity_id);
+"""
+
+
+def ensure_entity_tables(conn: sqlite3.Connection) -> None:
+    """Create the entity / chunk_entity tables and index if absent (idempotent).
+
+    Safe to run on an existing CKB database. Used by the backfill script, the
+    ingest hook and the graph expander guard.
+
+    Args:
+        conn: SQLite connection
+    """
+    cursor = conn.cursor()
+    cursor.execute(DDL_ENTITY)
+    cursor.execute(DDL_CHUNK_ENTITY)
+    cursor.execute(DDL_IDX_CHUNK_ENTITY_ENTITY)
+    conn.commit()
+
+
 def create_all_tables(conn: sqlite3.Connection) -> None:
     """Create all 9 tables in the database.
 

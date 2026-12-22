@@ -87,6 +87,21 @@ def generate_edge_id(
     return f"edge_{uuid.uuid5(NAMESPACE_CKB, _key).hex}"
 
 
+def generate_entity_id(ckb_id: str, norm: str, label: str) -> str:
+    """Generate deterministic entity ID.
+
+    Args:
+        ckb_id: CKB the entity belongs to
+        norm: Normalized entity text (see entity_extractor.normalize_entity)
+        label: spaCy NER label (PERSON, ORG, GPE, ...)
+
+    Returns:
+        entity_id in format: ent_{uuid5(NAMESPACE_CKB, key).hex}  (32 hex chars)
+    """
+    _key = f"entity|{ckb_id}|{norm}|{label}"
+    return f"ent_{uuid.uuid5(NAMESPACE_CKB, _key).hex}"
+
+
 def generate_qdrant_point_id(chunk_id: str) -> uuid.UUID:
     """Generate deterministic Qdrant point UUID from chunk ID.
 

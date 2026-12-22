@@ -46,6 +46,7 @@ def build_graph(
     config,
     grobid_available: bool = False,
     lexnlp_available: bool = False,
+    conn=None,
 ) -> List[EdgeRecord]:
     """Build the full graph for a single document's chunks.
 
@@ -56,6 +57,10 @@ def build_graph(
         config: CKBConfig instance.  Reads config.runtime["graph"] flags:
                   add_adjacency_edges (bool)
                   add_parent_edges   (bool)
+        conn: Optional SQLite connection to the CKB database.  When given and
+              graph_expansion.entity.enabled, entities of doc_chunks are
+              extracted and stored (CP-S02).  Failures are logged and never
+              raised.  Entities are not edges: the returned list is unchanged.
 
     Returns:
         Deduplicated list of EdgeRecord (in-memory dedup by edge_id only;
@@ -101,6 +106,17 @@ def build_graph(
     for edge in all_edges:
         if edge.edge_id not in seen:
             seen[edge.edge_id] = edge
+
+    # Entity extraction hook (CP-S02): non-fatal by contract.
+    if conn is not None:
+        try:
+            from rag.ingest.edge_extractors.entity_extractor import (
+                extract_and_store_entities,
+            )
+
+            extract_and_store_entities(conn, doc_chunks)
+        except Exception as exc:
+            logger.warning("Entity extraction failed (non-fatal): %s", exc)
 
     return list(seen.values())
 

@@ -4330,3 +4330,61 @@ CP-01 → CP-02 → CP-03 → CP-04 → CP-05 → CP-06 [INTEGRATE: minimal CKB]
 | CP-19 | BUILD | Session memory + multi-turn |
 | CP-20 | BUILD | Versioning + add-later + optional extractors |
 | CP-21 | INTEGRATE | Full system E2E |
+
+---
+
+## Scale-up checkpoints (CP-S01 to CP-S05)
+
+Authoritative spec: `docs/spec_scaleup.md` (approved). Each checkpoint's files, behavior, acceptance and commands are defined there; the lists below are the file scope and run commands.
+
+| Checkpoint | Type | Goal |
+|------------|------|------|
+| CP-S01 | BUILD | Index audit + stale-point fix |
+| CP-S02 | BUILD | Entity graph: extraction, storage, backfill, expansion |
+| CP-S03 | BUILD | Unified seven-tier eval harness |
+| CP-S04 | INTEGRATE | Backfill all CKBs, full tiered run, committed report |
+| CP-S05 | BUILD | README/docs from measured numbers only |
+
+### CP-S01
+Files: `scripts/audit_index_sync.py` (new), `scripts/fix_qdrant_sync.py`, `tests/test_cp_s01_index_audit.py` (new).
+Commands:
+```
+pytest tests/test_cp_s01_index_audit.py -v
+python scripts/audit_index_sync.py --all --out docs/eval_results/index_audit.json
+python scripts/fix_qdrant_sync.py bench_beir_treccovid_v1 --dry-run
+python scripts/fix_qdrant_sync.py bench_beir_treccovid_v1
+```
+
+### CP-S02
+Files: `src/rag/db/schema.py`, `src/rag/db/ops_entity.py` (new), `src/rag/models/ids.py`, `src/rag/models/schemas.py`, `src/rag/query/planner.py`, `src/rag/query/graph_expander.py`, `src/rag/ingest/graph_builder.py`, `src/rag/ingest/edge_extractors/entity_extractor.py` (new), `scripts/backfill_entities.py` (new), `config/rag_config.yaml`, `tests/test_cp_s02_entities.py` (new).
+Commands:
+```
+python -c "import spacy; print(spacy.__version__)"
+pytest tests/test_cp_s02_entities.py -v
+python scripts/backfill_entities.py --ckb stress_legal eval_privacy_law eval_govt_finance stress_science eval_accounting
+```
+
+### CP-S03
+Files: `config/eval_tiers.yaml` (new), `src/rag/eval/tiers.py` (new), `src/rag/eval/metrics_alignment.py` (new), `src/rag/eval/tier_report.py` (new), `src/rag/eval/models.py`, `src/rag/eval/runner.py`, `scripts/run_tiered_eval.py` (new), `tests/test_cp_s03_tiers.py` (new).
+Commands:
+```
+pytest tests/test_cp_s03_tiers.py -v
+python scripts/run_tiered_eval.py --config config/eval_tiers.yaml --phase p1 --limit 5 --out eval/runs/tier_smoke
+python scripts/run_tiered_eval.py --config config/eval_tiers.yaml --phase p2 --limit 5 --out eval/runs/tier_smoke
+python scripts/run_tiered_eval.py --aggregate eval/runs/tier_smoke --report-md eval/runs/tier_smoke/report.md --report-json eval/runs/tier_smoke/report.json
+```
+
+### CP-S04 (INTEGRATE)
+Files: none created by hand; outputs `docs/eval_results/index_audit.json`, `docs/eval_results/tiered_report.{md,json}`.
+Commands (backend stopped for P1; start backend before P2):
+```
+python scripts/audit_index_sync.py --all --out docs/eval_results/index_audit.json
+python scripts/backfill_entities.py --all
+python scripts/run_tiered_eval.py --config config/eval_tiers.yaml --phase p1 --limit 5 --out eval/runs/tier_smoke
+python scripts/run_tiered_eval.py --config config/eval_tiers.yaml --phase p1 --out eval/runs/tier_full_p1
+python scripts/run_tiered_eval.py --config config/eval_tiers.yaml --phase p2 --out eval/runs/tier_full_p2
+python scripts/run_tiered_eval.py --aggregate eval/runs/tier_full_p1 eval/runs/tier_full_p2 --report-md docs/eval_results/tiered_report.md --report-json docs/eval_results/tiered_report.json
+```
+
+### CP-S05
+Files: `README.md`, `docs/ckb_inventory.yaml` (counts only), `docs/eval.md`. Numbers only from CP-S04 outputs (see spec Section 8).
