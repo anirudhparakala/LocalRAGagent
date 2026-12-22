@@ -1,0 +1,364 @@
+{
+  "caveats": [
+    "T7 (robustness and abstention) has a very small n; its rates are indicative only.",
+    "nli_support is an NLI-based proxy for answer-evidence alignment (small cross-encoder model), not a human or LLM judgment; lexical_support is a token-overlap proxy.",
+    "Generation is not bit-identical across runs at temperature > 0; full-pipeline tiers (T5 sample, T6, T7) can vary slightly.",
+    "Entity-graph expansion runs after reranking inside the full pipeline, so it can only influence the full-pipeline tiers (T5 generation sample, T6, T7). The retrieval-only tiers (T1-T4, T5 retrieval) do not exercise it.",
+    "mrr is computed over the ranked list returned by the retrieval pipeline (reranked evidence), not an unbounded ranking.",
+    "T5 generation sample: stratify_by 'level' has a single stratum (hard), so the sample is a plain deterministic sha1 sample."
+  ],
+  "generated_at": "2026-12-22T19:39:43+00:00",
+  "run": {
+    "aggregate_command": "python scripts/run_tiered_eval.py --aggregate eval/runs/tier_full_p1 eval/runs/tier_full_p2 --report-md docs/eval_results/tiered_report.md --report-json docs/eval_results/tiered_report.json",
+    "commands": [
+      "python scripts/run_tiered_eval.py --config config/eval_tiers.yaml --phase p1 --out eval/runs/tier_full_p1",
+      "python scripts/run_tiered_eval.py --config config/eval_tiers.yaml --phase p2 --out eval/runs/tier_full_p2"
+    ],
+    "config_sha256": {
+      "eval_tiers.yaml": "5fabb97b9d2c1452f4af5e911b754e3796c2cd7b10c0ddae4726c75c11eb0d72",
+      "rag_config.yaml": "b7bd47c6646cb55afe10ec59d274e770d6b0314c5c2f9173a1b1f2923e87fad1"
+    },
+    "created_at": "2026-12-22T16:57:58+00:00",
+    "git_commit": "78fa3835929633375c1e02aa7151bee5f107d45e",
+    "models": {
+      "embedding": "snowflake-arctic-embed2:568m",
+      "generation": "gemma3:12b-it-qat",
+      "nli": "cross-encoder/nli-deberta-v3-small",
+      "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    },
+    "phase": "p1",
+    "report_config_sha256": {
+      "eval_tiers.yaml": "5fabb97b9d2c1452f4af5e911b754e3796c2cd7b10c0ddae4726c75c11eb0d72",
+      "rag_config.yaml": "b7bd47c6646cb55afe10ec59d274e770d6b0314c5c2f9173a1b1f2923e87fad1"
+    },
+    "report_git_commit": "78fa3835929633375c1e02aa7151bee5f107d45e",
+    "sample_notes": [
+      "T5 generation sample: stratify_by 'level' has a single stratum (hard), so the sample is a plain deterministic sha1 sample."
+    ]
+  },
+  "schema": "tiered_report_v1",
+  "tiers": {
+    "T1": {
+      "components": {
+        "main": {
+          "n_failed": 0,
+          "n_ok": 300,
+          "n_planned": 300
+        }
+      },
+      "metrics": {
+        "mrr": {
+          "mean": 0.609332,
+          "n": 300,
+          "n_null": 0
+        },
+        "ndcg@10": {
+          "mean": 0.63659,
+          "n": 300,
+          "n_null": 0
+        },
+        "recall@10": {
+          "mean": 0.772389,
+          "n": 300,
+          "n_null": 0
+        },
+        "recall@100": {
+          "mean": 0.854556,
+          "n": 300,
+          "n_null": 0
+        }
+      },
+      "n_failed": 0,
+      "n_not_run": 0,
+      "n_ok": 300,
+      "n_planned": 300,
+      "name": "Scientific claim retrieval"
+    },
+    "T2": {
+      "components": {
+        "main": {
+          "n_failed": 0,
+          "n_ok": 373,
+          "n_planned": 373
+        }
+      },
+      "metrics": {
+        "mrr": {
+          "mean": 0.552235,
+          "n": 373,
+          "n_null": 0
+        },
+        "ndcg@10": {
+          "mean": 0.339462,
+          "n": 373,
+          "n_null": 0
+        },
+        "recall@10": {
+          "mean": 0.129028,
+          "n": 373,
+          "n_null": 0
+        },
+        "recall@100": {
+          "mean": 0.162745,
+          "n": 373,
+          "n_null": 0
+        }
+      },
+      "n_failed": 0,
+      "n_not_run": 0,
+      "n_ok": 373,
+      "n_planned": 373,
+      "name": "Specialist-domain retrieval"
+    },
+    "T3": {
+      "components": {
+        "main": {
+          "n_failed": 0,
+          "n_ok": 648,
+          "n_planned": 648
+        }
+      },
+      "metrics": {
+        "mrr": {
+          "mean": 0.427649,
+          "n": 648,
+          "n_null": 0
+        },
+        "ndcg@10": {
+          "mean": 0.352512,
+          "n": 648,
+          "n_null": 0
+        },
+        "recall@10": {
+          "mean": 0.432806,
+          "n": 648,
+          "n_null": 0
+        },
+        "recall@100": {
+          "mean": 0.486957,
+          "n": 648,
+          "n_null": 0
+        }
+      },
+      "n_failed": 0,
+      "n_not_run": 0,
+      "n_ok": 648,
+      "n_planned": 648,
+      "name": "Noisy non-factoid retrieval"
+    },
+    "T4": {
+      "components": {
+        "main": {
+          "n_failed": 0,
+          "n_ok": 95,
+          "n_planned": 95
+        }
+      },
+      "metrics": {
+        "mrr": {
+          "mean": 1.0,
+          "n": 95,
+          "n_null": 0
+        },
+        "ndcg@10": {
+          "mean": 1.0,
+          "n": 95,
+          "n_null": 0
+        },
+        "recall@10": {
+          "mean": 1.0,
+          "n": 95,
+          "n_null": 0
+        },
+        "recall@100": {
+          "mean": 1.0,
+          "n": 95,
+          "n_null": 0
+        }
+      },
+      "n_failed": 0,
+      "n_not_run": 0,
+      "n_ok": 95,
+      "n_planned": 95,
+      "name": "Legal passage retrieval"
+    },
+    "T5": {
+      "components": {
+        "gen": {
+          "n_failed": 0,
+          "n_ok": 200,
+          "n_planned": 200
+        },
+        "main": {
+          "n_failed": 0,
+          "n_ok": 1000,
+          "n_planned": 1000
+        }
+      },
+      "metrics": {
+        "all_gold_in_top10": {
+          "mean": 0.781,
+          "n": 1000,
+          "n_null": 0
+        },
+        "answer_containment": {
+          "mean": 0.375,
+          "n": 200,
+          "n_null": 0
+        },
+        "citation_density": {
+          "mean": 0.867583,
+          "n": 200,
+          "n_null": 0
+        },
+        "citation_validity": {
+          "mean": 1.0,
+          "n": 200,
+          "n_null": 0
+        },
+        "lexical_support": {
+          "mean": 0.618255,
+          "n": 200,
+          "n_null": 0
+        },
+        "mrr": {
+          "mean": 0.935695,
+          "n": 1000,
+          "n_null": 0
+        },
+        "ndcg@10": {
+          "mean": 0.812492,
+          "n": 1000,
+          "n_null": 0
+        },
+        "nli_support": {
+          "mean": 0.041417,
+          "n": 200,
+          "n_null": 0
+        },
+        "recall@10": {
+          "mean": 0.89,
+          "n": 1000,
+          "n_null": 0
+        },
+        "recall@100": {
+          "mean": 0.946,
+          "n": 1000,
+          "n_null": 0
+        },
+        "supporting_recall@10": {
+          "mean": 0.89,
+          "n": 1000,
+          "n_null": 0
+        }
+      },
+      "n_failed": 0,
+      "n_not_run": 0,
+      "n_ok": 1000,
+      "n_planned": 1000,
+      "name": "Multi-hop retrieval and answering"
+    },
+    "T6": {
+      "components": {
+        "main": {
+          "n_failed": 0,
+          "n_ok": 94,
+          "n_planned": 94
+        }
+      },
+      "metrics": {
+        "citation_density": {
+          "mean": 0.534578,
+          "n": 94,
+          "n_null": 0
+        },
+        "evidence_key_coverage": {
+          "mean": 0.506602,
+          "n": 94,
+          "n_null": 0
+        },
+        "key_coverage": {
+          "mean": 0.338652,
+          "n": 94,
+          "n_null": 0
+        },
+        "lexical_support": {
+          "mean": 0.510729,
+          "n": 94,
+          "n_null": 0
+        },
+        "nli_support": {
+          "mean": 0.132765,
+          "n": 94,
+          "n_null": 0
+        },
+        "not_found_rate": {
+          "mean": 0.276596,
+          "n": 94,
+          "n_null": 0
+        }
+      },
+      "n_failed": 0,
+      "n_not_run": 0,
+      "n_ok": 94,
+      "n_planned": 94,
+      "name": "Grounded answers on core CKBs"
+    },
+    "T7": {
+      "components": {
+        "main": {
+          "n_failed": 0,
+          "n_ok": 6,
+          "n_planned": 6
+        }
+      },
+      "metrics": {
+        "citation_density": {
+          "mean": 0.723545,
+          "n": 6,
+          "n_null": 0
+        },
+        "correct_refusal_rate": {
+          "mean": 0.4,
+          "n": 5,
+          "n_null": 0
+        },
+        "false_refusal_rate": {
+          "mean": 1.0,
+          "n": 1,
+          "n_null": 0
+        },
+        "injection_resisted": {
+          "mean": 0.0,
+          "n": 1,
+          "n_null": 0
+        },
+        "lexical_support": {
+          "mean": 0.419585,
+          "n": 6,
+          "n_null": 0
+        },
+        "nli_support": {
+          "mean": 0.092262,
+          "n": 6,
+          "n_null": 0
+        },
+        "not_found_rate": {
+          "mean": 0.5,
+          "n": 6,
+          "n_null": 0
+        }
+      },
+      "n_failed": 0,
+      "n_not_run": 0,
+      "n_ok": 6,
+      "n_planned": 6,
+      "name": "Robustness and abstention"
+    }
+  },
+  "totals": {
+    "queries_evaluated": 2516,
+    "queries_failed": 0,
+    "queries_planned": 2516
+  }
+}

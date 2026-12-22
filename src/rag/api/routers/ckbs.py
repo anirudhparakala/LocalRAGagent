@@ -106,10 +106,11 @@ def delete_ckb(ckb_id: str, request: Request):
 
     ckb_config = request.app.state.ckb_config
 
-    # Delete Qdrant collection first, then release lock, then remove directory
+    # Delete Qdrant collection, then evict the shared client so the storage
+    # directory can be removed and a future re-create starts with a fresh client.
     qs = QdrantStore(ckb_id, ckb_config.runtime, base_dir=ckb_config.ckb_base_dir)
     qs.delete_collection()
-    qs.close()
+    qs.evict_from_registry()  # releases the portalocker so rmtree can delete .lock
 
     # Windows: give the file handle a moment to release before rmtree
     try:

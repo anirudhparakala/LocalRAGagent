@@ -136,6 +136,8 @@ def run_ingest(
                 [ckb_id, *canonical_urls],
             ).fetchone()[0] > 0
 
+        # Initialize to None so the outer finally can safely check before closing.
+        qdrant_store = None
         try:
             qdrant_store = QdrantStore(ckb_id, config.runtime, base_dir=config.ckb_base_dir)
             if has_prior_ingest:
@@ -327,9 +329,6 @@ def run_ingest(
             ingest_run_id, sources_ok, sources_degraded, sources_failed, total_chunks
         )
 
-        # Release the local Qdrant file lock so query-time clients can open the same path.
-        qdrant_store.close()
-
         return IngestResult(
             ckb_id=ckb_id,
             ingest_run_id=ingest_run_id,
@@ -344,4 +343,8 @@ def run_ingest(
         )
 
     finally:
+        # Always release the Qdrant file lock — even if an exception fires mid-ingest.
+        # This prevents portalocker.AlreadyLocked errors on the next query-time open.
+        if qdrant_store is not None:
+            qdrant_store.close()
         conn.close()

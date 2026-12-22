@@ -143,6 +143,8 @@ def build_retrieval_plan(
     intent_enables_graph = qur.intent_label in enabled_for_intents
     graph_enabled = config_graph_enabled and intent_enables_graph
 
+    entity_cfg = graph_expansion.get("entity", {})
+
     graph_policy = GraphPolicyConfig(
         enabled=graph_enabled,
         seed_k=graph_profile.get("seed_k", 6),
@@ -152,6 +154,12 @@ def build_retrieval_plan(
         expansion_cap_total=graph_profile.get("caps", {}).get("expansion_cap_total", 12),
         mini_rerank=graph_common.get("mini_rerank_expansions", True),
         edge_allowlist=graph_expansion.get("edge_types", ["adjacent", "parent", "explicit"]),
+        entity_enabled=bool(entity_cfg.get("enabled", False)),
+        entity_per_seed_cap=entity_cfg.get("per_seed_cap", 1),
+        entity_min_df=entity_cfg.get("min_df", 2),
+        entity_max_df=entity_cfg.get("max_df", 30),
+        entity_labels=tuple(entity_cfg.get("labels", [])),
+        entity_bonus=entity_cfg.get("bonus", 0.15),
     )
 
     degraded_rrf_penalty = retrieval_fusion.get("degraded_rrf_penalty", 0.0)

@@ -26,3 +26,20 @@ ckbs:
       - https://en.wikipedia.org/wiki/Large_language_model
       - https://arxiv.org/pdf/1706.03762
       - https://docs.python.org/3/library/asyncio.html
+
+  - ckb_id: eval_privacy_law
+    name: "Eval — Privacy & AI Law (GDPR + EU AI Act)"
+    urls:
+      - https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32016R0679
+      - https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32024R1689
+
+  - ckb_id: eval_accounting
+    name: "Eval — IFRS Accounting Standards (IAS 36 + IAS 38)"
+    pdfs:
+      - pdfs/ias-36-impairment-of-assets.pdf
+      - pdfs/ias-38-intangible-assets.pdf
+
+  - ckb_id: eval_govt_finance
+    name: "Eval — US Government FY2025 Financial Report"
+    pdfs:
+      - pdfs/FY-2025-Financial-Report-3-19-2025(Final).pdf

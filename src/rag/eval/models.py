@@ -55,6 +55,9 @@ class BenchmarkResult:
     timings: Dict[str, int]
     total_ms: int
 
+    # CP-S03: evaluation tier label ("T1".."T7"); "" for runs that predate tiers.
+    tier: str = ""
+
 
 def benchmark_item_to_jsonl_line(item: BenchmarkItem) -> str:
     """Serialize BenchmarkItem to a JSON line using dataclasses.asdict()."""

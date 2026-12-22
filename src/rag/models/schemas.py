@@ -208,6 +208,13 @@ class GraphPolicyConfig:
     mini_rerank: bool = True                        # from rag_config common.mini_rerank_expansions
     edge_allowlist: List[str] = field(default_factory=lambda: ["adjacent", "parent", "explicit"])
                                                     # from rag_config graph_expansion.edge_types
+    # CP-S02 entity expansion (from rag_config graph_expansion.entity.*)
+    entity_enabled: bool = False
+    entity_per_seed_cap: int = 1
+    entity_min_df: int = 2
+    entity_max_df: int = 30
+    entity_labels: tuple = ()
+    entity_bonus: float = 0.15
 
 
 @dataclass
@@ -312,10 +319,10 @@ class RerankTrace:
 @dataclass
 class NotFoundDecision:
     """Result of multi-signal not-found gate."""
-    is_not_found: bool  # True only when ALL applicable signals fire
+    is_not_found: bool  # True when all 4 baseline signals fire, OR Signal 5 (low_top_chunk_relevance) fires alone
     fired_signals: List[str]  # names of signals that fired
     signal_values: Dict[str, float]  # computed metric value per signal
-    partial_answer_possible: bool  # True when 0 < fired_count < applicable_count
+    partial_answer_possible: bool  # True when not is_not_found and at least one signal fired
 
 
 @dataclass

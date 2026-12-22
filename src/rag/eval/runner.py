@@ -58,6 +58,7 @@ def run_benchmark(
     conn: sqlite3.Connection,
     doc_id_map_inv: Dict[str, str],   # canonical_url → dataset_doc_id
     ckb_base: Path,
+    tier: str = "",                   # CP-S03: label written to every results.jsonl row
 ) -> List[BenchmarkResult]:
     """Run benchmark evaluation loop.
 
@@ -164,6 +165,7 @@ def run_benchmark(
                 )
                 failed_count += 1
 
+            result.tier = tier
             _append_result(results_file, result)
             all_results.append(result)
             _update_progress(run_dir, i + 1, total, failed_count, start_time)
@@ -253,12 +255,13 @@ def _run_retrieval_only(
 
     # Step 4: retrieve (using runtime_ro — keep embed model loaded)
     t_step = time.monotonic()
-    candidates = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, runtime_ro)
+    conns = {ckb_id: conn}
+    candidates = retrieve_candidates(plan, bm25_stores, [qdrant_store], conns, runtime_ro)
     timings["retrieve"] = int((time.monotonic() - t_step) * 1000)
 
     # Step 5: rerank
     t_step = time.monotonic()
-    evidence = rerank(plan, candidates, conn)
+    evidence = rerank(plan, candidates, conns)
     timings["rerank"] = int((time.monotonic() - t_step) * 1000)
 
     # Extract chunk IDs from evidence
@@ -316,12 +319,15 @@ def _run_full_pipeline(
     """Run full pipeline with generation and optional DeepEval judging."""
     session = create_session(
         ckb_ids=[ckb_id],
-        answer_mode="long",
+        answer_mode=eval_config.get("answer_mode", "long"),   # CP-S03: tier override; default unchanged
         ckb_config=ckb_config.runtime,
         rag_config=rag_config,
     )
 
-    turn = answer_query(item.query, session, ckb_config, rag_config, bm25_stores, qdrant_store, conn)
+    turn = answer_query(
+        item.query, session, ckb_config, rag_config,
+        bm25_stores, [qdrant_store], {ckb_id: conn},
+    )
 
     # Extract fields from TurnResult
     retrieved_chunk_ids = [e.chunk_id for e in turn.evidence.evidence]
@@ -535,4 +541,5 @@ def _dict_to_result(row: dict) -> BenchmarkResult:
         verifier_citation_density=row.get("verifier_citation_density"),
         timings=row.get("timings", {}),
         total_ms=row.get("total_ms", 0),
+        tier=row.get("tier", "") or "",
     )

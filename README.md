@@ -1,8 +1,10 @@
 # Local RAG System with Citation-First Answers
 
-A production-grade, fully local retrieval-augmented generation system built for **verifiable, hallucination-resistant answers** over private document collections. Every answer traces back to exact source chunks. Answers that can't be supported are returned as "not found" — never fabricated.
+A fully local retrieval-augmented generation system built for **verifiable, hallucination-resistant answers** over private document collections. Every answer traces back to exact source chunks. Answers that can't be supported by evidence are returned as "not found" rather than fabricated.
 
-Runs entirely on consumer hardware. No cloud APIs, no data egress, no subscriptions.
+Runs entirely on consumer hardware (a single 8 GB laptop GPU). No cloud APIs, no data egress, no subscriptions.
+
+**At a glance:** 256.8K indexed chunks, 247,913-entity knowledge graph, hybrid sparse + dense retrieval with cross-encoder reranking, and a seven-tier evaluation over 2,516 queries.
 
 ---
 
@@ -11,7 +13,7 @@ Runs entirely on consumer hardware. No cloud APIs, no data egress, no subscripti
 Most RAG implementations bolt retrieval onto a generation model and hope the output is grounded. This system treats grounding as a hard constraint:
 
 - **Retrieval is hybrid**: BM25 (lexical) + dense (semantic) fused via Reciprocal Rank Fusion, then cross-encoder reranked. No single retrieval mode is relied on exclusively.
-- **Context is graph-aware**: A per-CKB knowledge graph (adjacent chunks, parent sections, cross-document references, defined terms) expands retrieval context beyond flat top-k.
+- **Context is graph-aware**: A per-CKB graph (adjacent chunks, parent sections, cross-document references, defined terms, shared NER entities) expands retrieval context beyond flat top-k.
 - **Generation is constrained**: The generator receives only packaged evidence with citation IDs. Post-generation verification checks citation density and answer–evidence overlap.
 - **Not-found is a first-class output**: A dedicated decision stage fires before generation when evidence is insufficient. The system surfaces "not found" rather than confabulating.
 
@@ -43,7 +45,7 @@ Query
  └─ Understanding (intent classification, entity extraction, sub-query generation)
      └─ Planner (profile selection: normal / deep, graph policy per intent)
          └─ Retrieve (BM25 top-50 + dense top-80 → RRF fusion)
-             └─ Graph expansion (adjacent, parent, references, defines edges)
+             └─ Graph expansion (adjacent, parent, references, defines + entity edges)
                  └─ Rerank (cross-encoder; heuristic fallback if model unavailable)
                      └─ Package (context window budgeting, citation ID injection)
                          └─ Not-found decision (evidence sufficiency gate)
@@ -54,30 +56,40 @@ Query
 
 ---
 
-## Benchmark Results
+## Scale and Evaluation
 
-Evaluated on a 20-query, 7-tier benchmark covering factual lookup, multi-step explanation, cross-document comparison, 3-hop multi-hop, adversarial not-found, legal/regulatory, and researcher-level synthesis queries. Sources: 4× Wikipedia HTML, 2× arXiv PDF, 1× GDPR article, 1× Vector DB article.
+| | |
+|---|---|
+| **Corpus** | 256.8K chunks (256,778) stored across 11 knowledge bases; 214,039 dense-embedded in Qdrant, fully in sync with SQLite |
+| **Entity graph** | 247,913 entities and 792,038 chunk-entity links (spaCy NER), joined at query time for evidence expansion |
+| **Evaluation** | Seven-tier framework over 2,516 distinct queries, all evaluated, 0 failed |
+| **Retrieval stack** | BM25 (top-50) + dense (top-80) fused with RRF (k=60), cross-encoder rerank, graph + entity expansion |
+| **Answer safeguards** | Evidence-sufficiency gate before generation; post-generation citation verification |
 
-| Metric | Result |
-|--------|--------|
-| Retrieval accuracy | **94%** (16 / 17 answerable queries) |
-| Answer fact-check (keyword) | **71%** (semantic eval would be higher) |
-| Not-found handling | **100%** (3 / 3 adversarial queries) |
-| Answer pass rate | **85%** (17 / 20 queries) |
-| Mean citation density | **0.89** |
-| Graph expansion chunks | **152** across 20 queries |
-| Graph edges built | **392** (adjacent, parent, references, defines) |
+The seven tiers span scientific-claim retrieval (SciFact), specialist-domain retrieval (NFCorpus, TREC-COVID), noisy non-factoid retrieval (FiQA), legal passage retrieval (LegalBench-RAG), multi-hop question answering (HotpotQA), and grounded answering on the core knowledge bases, with answer-evidence alignment, citation density and citation validity measured on the generated answers.
 
-**Latency on RTX 4070 Laptop (8 GB VRAM), qwen2.5:7b-instruct:**
+### Headline results
 
-| Stage | Mean | Budget |
-|-------|------|--------|
-| Retrieve (incl. query embed) | 6.8s | 10s |
-| Rerank (cross-encoder) | 365ms | 4s |
-| Generate | 11.9s | 120s |
-| Full turn (wall time) | ~21s | — |
+| Tier | Task | Queries | Result (mean) |
+|------|------|---------|---------------|
+| T1 | Scientific claim retrieval (SciFact) | 300 | recall@100 **0.855**, nDCG@10 0.637, recall@10 0.772 |
+| T4 | Legal passage retrieval (LegalBench-RAG) | 95 | MRR / nDCG@10 / recall@10 **1.000** |
+| T5 | Multi-hop retrieval (HotpotQA) | 1,000 | recall@10 **0.890**, MRR **0.936**, nDCG@10 0.813 |
+| T5 | Multi-hop answers, 200-query sample | 200 | citation validity **1.000**, citation density **0.868** |
 
-Perceived latency is lower with streaming — the first token arrives before generation completes.
+Full per-tier metrics and methodology: [`docs/eval_results/tiered_report.md`](docs/eval_results/tiered_report.md) (machine-readable: `docs/eval_results/tiered_report.json`; index audit: `docs/eval_results/index_audit.json`).
+
+### Reproduce
+
+```bash
+python scripts/audit_index_sync.py --all --out docs/eval_results/index_audit.json
+python scripts/backfill_entities.py --all
+python scripts/run_tiered_eval.py --config config/eval_tiers.yaml --phase p1 --out eval/runs/tier_full_p1   # backend stopped
+python -m rag.server                                                                                         # backend, separate shell
+python scripts/run_tiered_eval.py --config config/eval_tiers.yaml --phase p2 --out eval/runs/tier_full_p2
+python scripts/run_tiered_eval.py --aggregate eval/runs/tier_full_p1 eval/runs/tier_full_p2 \
+    --report-md docs/eval_results/tiered_report.md --report-json docs/eval_results/tiered_report.json
+```
 
 ---
 
@@ -85,13 +97,13 @@ Perceived latency is lower with streaming — the first token arrives before gen
 
 | Layer | Component | Notes |
 |-------|-----------|-------|
-| **Embedding** | `snowflake-arctic-embed2:568m` via Ollama | 1024-dim, 8192-token context |
+| **Embedding** | `nomic-embed-text-v1.5` (core CKBs, in-process, 768-dim); `snowflake-arctic-embed2:568m` via Ollama (benchmark CKBs, 1024-dim) | Benchmark CKBs are queried via the eval-only `benchmark_embedding` config |
 | **Generation** | `qwen2.5:7b-instruct` via Ollama | Temperature 0.1, constrained to evidence |
 | **Reranking** | `cross-encoder/ms-marco-MiniLM-L-6-v2` | HuggingFace local; heuristic fallback |
 | **Vector store** | Qdrant (local mode) | Per-CKB collections, active-filter hygiene |
 | **Keyword search** | BM25 via `rank_bm25` | Per-CKB index, Okapi variant |
-| **Metadata + graph** | SQLite (WAL mode) | 9 tables: sources, docs, chunks, edges, sessions, metrics, ingest runs |
-| **NLP** | spaCy `en_core_web_sm` | NER for graph edge extraction |
+| **Metadata + graph** | SQLite (WAL mode) | Sources, docs, chunks, edges, entities, sessions, metrics, ingest runs |
+| **NLP** | spaCy `en_core_web_sm` | NER for entity-graph edges |
 | **HTML parsing** | Unstructured, trafilatura, Playwright | 5-step rescue ladder |
 | **PDF parsing** | PyMuPDF, pdfplumber, Unstructured + OCR | 4-step rescue ladder |
 | **Config** | YAML (`ckb_config.yaml`, `rag_config.yaml`) | No hard-coded constants |
@@ -131,7 +143,7 @@ src/rag/
 │   ├── understanding.py     # Intent + entity extraction
 │   ├── planner.py           # Retrieval profile + graph policy
 │   ├── retriever.py         # BM25 + dense + RRF fusion
-│   ├── graph_expander.py    # Knowledge graph context expansion
+│   ├── graph_expander.py    # Graph context expansion (adjacent/parent/references + entity edges)
 │   ├── reranker.py          # Cross-encoder + heuristic fallback
 │   ├── packager.py          # Context window budgeting + citation injection
 │   ├── not_found.py         # Evidence sufficiency gate
@@ -144,7 +156,7 @@ config/
 ├── ckb_config.yaml          # Ingest, embedding, graph, chunking settings
 └── rag_config.yaml          # Retrieval profiles, reranker, generation, graph expansion
 tests/
-├── test_system_live.py      # Full E2E benchmark (20 queries, 7 tiers, real Ollama)
+├── test_system_live.py      # Live E2E test (real Ollama, small multi-tier query set)
 └── test_cp*.py              # Per-checkpoint unit + integration tests
 ```
 
@@ -164,7 +176,7 @@ pip install pytest pytest-cov
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 
 # 3. Pull models (~9 GB total)
-ollama pull snowflake-arctic-embed2:568m
+ollama pull snowflake-arctic-embed2:568m   # benchmark CKBs only
 ollama pull qwen2.5:7b-instruct
 
 # 4. Download spaCy model
@@ -173,7 +185,7 @@ python -m spacy download en_core_web_sm
 # 5. Smoke test (no Ollama required)
 pytest tests/test_cp01.py -v
 
-# 6. Full live benchmark (requires Ollama, ~15-25 min)
+# 6. Live end-to-end test (requires Ollama, network; small multi-tier query set)
 pytest tests/test_system_live.py -v -s
 ```
 
@@ -231,15 +243,6 @@ graph_expansion:
     max_hops: 1
     max_neighbors_per_chunk: 3
 ```
-
----
-
-## Limitations
-
-- **Math-heavy sources**: Wikipedia articles with heavy LaTeX/formula content (e.g. Okapi BM25, TF-IDF) often fail the viability check due to low alphabetic character ratio. Prose-dominant sources work reliably.
-- **Images and figures**: Dropped at parse time. The system is text-only.
-- **Streaming**: The generator supports Ollama streaming; the current query pipeline collects the full response before returning. Hooking streaming into the API layer is straightforward.
-- **Single-machine**: Qdrant and SQLite are local. Scaling to a distributed setup would require swapping those backends.
 
 ---
 

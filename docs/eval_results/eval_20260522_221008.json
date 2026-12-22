@@ -1,0 +1,163 @@
+{
+  "timestamp": "20260522_221008",
+  "answer_mode": "long",
+  "results": [
+    {
+      "id": "Q89",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What was the total gross cost of the US Government as reported in the FY2025 Financial Report?",
+      "source": "FY2025 Financial Report — Statement of Net Cost / gross cost overview (VERIFY AFTER INGEST)",
+      "type": "numerical",
+      "expected_keys": [
+        "gross cost reported in trillions of dollars",
+        "Social Security Administration, Department of Health and Human Services, and Department of Defense among largest cost contributors",
+        "figure represents total gross cost before earned revenue offsets"
+      ],
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 0.19,
+      "error": "Server error '503 Service Unavailable' for url 'http://localhost:8000/api/sessions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q90",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What was the US Government's net operating cost in the most recent fiscal year covered by the FY2025 Financial Report, and how did it compare to the prior year?",
+      "source": "FY2025 Financial Report — Statement of Net Cost (VERIFY AFTER INGEST)",
+      "type": "comparison",
+      "expected_keys": [
+        "net operating cost reported in trillions of dollars for the most recent fiscal year",
+        "comparison provided to the prior fiscal year net operating cost showing increase or decrease",
+        "net operating cost under accrual basis is larger than the cash-basis budget deficit"
+      ],
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 0.01,
+      "error": "Server error '503 Service Unavailable' for url 'http://localhost:8000/api/sessions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q91",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "According to the FY2025 Financial Report, what were the three largest categories of federal spending by gross cost?",
+      "source": "FY2025 Financial Report — gross cost breakdown by department/program (VERIFY AFTER INGEST)",
+      "type": "table-lookup",
+      "expected_keys": [
+        "Social Security / retirement and disability programs cited as major spending category",
+        "Medicare / Medicaid / health programs cited as major spending category",
+        "national defense / Department of Defense cited as major spending category",
+        "net interest on federal debt is also among the largest cost items"
+      ],
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 0.01,
+      "error": "Server error '503 Service Unavailable' for url 'http://localhost:8000/api/sessions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q92",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What was total US Government revenue in FY2025 and what was the primary source of that revenue?",
+      "source": "FY2025 Financial Report — revenue section (VERIFY AFTER INGEST)",
+      "type": "numerical",
+      "expected_keys": [
+        "total revenue reported in trillions of dollars for FY2025",
+        "individual income taxes are the primary source of federal revenue",
+        "payroll taxes (Social Security and Medicare taxes) are the second largest revenue source"
+      ],
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 0.01,
+      "error": "Server error '503 Service Unavailable' for url 'http://localhost:8000/api/sessions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q93",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What was the net interest paid on federal debt in FY2025 according to the Financial Report?",
+      "source": "FY2025 Financial Report — interest on debt / Statement of Net Cost (VERIFY AFTER INGEST)",
+      "type": "numerical",
+      "expected_keys": [
+        "net interest on federal debt reported as a significant cost item in FY2025",
+        "figure reported in hundreds of billions to trillions of dollars",
+        "interest cost has grown substantially in recent years due to higher interest rates and rising debt levels"
+      ],
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 0.01,
+      "error": "Server error '503 Service Unavailable' for url 'http://localhost:8000/api/sessions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q94",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What does the FY2025 Financial Report say about the long-term fiscal outlook and sustainability of the current trajectory of US federal debt?",
+      "source": "FY2025 Financial Report — fiscal sustainability section (VERIFY AFTER INGEST)",
+      "type": "factual",
+      "expected_keys": [
+        "report states that current fiscal trajectory is unsustainable",
+        "federal debt as a percentage of GDP is on an upward trajectory",
+        "present value of projected future deficits exceeds projected revenues over a long-term horizon",
+        "report calls for policy action to address long-term fiscal imbalances"
+      ],
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 0.01,
+      "error": "Server error '503 Service Unavailable' for url 'http://localhost:8000/api/sessions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "score": "error",
+      "notes": ""
+    },
+    {
+      "id": "Q95",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What opinion did the auditors issue on the FY2025 US Government consolidated financial statements?",
+      "source": "FY2025 Financial Report — audit opinion / auditor's report section (VERIFY AFTER INGEST)",
+      "type": "factual",
+      "expected_keys": [
+        "Government Accountability Office (GAO) issued the audit opinion",
+        "disclaimer of opinion issued due to material weaknesses and scope limitations",
+        "material weaknesses cited include Department of Defense financial management",
+        "federal government has not received a clean (unmodified) audit opinion on consolidated statements"
+      ],
+      "answer": null,
+      "citations": [],
+      "not_found": null,
+      "timings_ms": {},
+      "wall_time_s": 0.01,
+      "error": "Server error '503 Service Unavailable' for url 'http://localhost:8000/api/sessions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+      "score": "error",
+      "notes": ""
+    }
+  ]
+}
