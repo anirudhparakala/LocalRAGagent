@@ -707,6 +707,7 @@ def process_source(
                 config,
                 grobid_available=grobid_available,
                 lexnlp_available=lexnlp_available,
+                conn=conn,
             )
             edge_count = bulk_insert_edges(conn, edges)
             timings["graph_time_ms"] = int((time.time() - graph_start) * 1000)

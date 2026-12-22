@@ -44,12 +44,29 @@ def load_tier_config(path: Path) -> dict:
     for key in ("alignment", "leak_markers", "api_base"):
         if key not in cfg:
             raise ValueError(f"{path}: missing required key {key!r}")
+    bemb = cfg.get("benchmark_embedding")
+    if not isinstance(bemb, dict):
+        raise ValueError(f"{path}: missing required key 'benchmark_embedding' (mapping)")
+    for key in ("backend", "model_id", "dim"):
+        if bemb.get(key) in (None, ""):
+            raise ValueError(f"{path}: benchmark_embedding missing required field {key!r}")
     for tid, tcfg in cfg["tiers"].items():
         if tcfg.get("phase") not in ("p1", "p2"):
             raise ValueError(f"{path}: tier {tid} has invalid phase {tcfg.get('phase')!r}")
         if tcfg.get("run_mode") not in ("retrieval_only", "http_full"):
             raise ValueError(f"{path}: tier {tid} has invalid run_mode {tcfg.get('run_mode')!r}")
     return cfg
+
+
+def benchmark_ckb_config(ckb_config: Any, cfg: Mapping[str, Any]) -> Any:
+    """Deep copy of ``ckb_config`` (a CKBConfig) whose ``runtime['embedding']`` is replaced by
+    ``cfg['benchmark_embedding']`` (the Ollama/snowflake space the bench_* CKBs were built in).
+
+    The input is not mutated. Pure; used for QdrantStore, BM25Store and run_benchmark in p1 tiers.
+    """
+    clone = copy.deepcopy(ckb_config)
+    clone.runtime["embedding"] = copy.deepcopy(dict(cfg["benchmark_embedding"]))
+    return clone
 
 
 def tier_ids(cfg: dict, phase: Optional[str] = None) -> List[str]:

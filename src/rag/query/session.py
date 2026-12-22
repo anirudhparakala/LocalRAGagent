@@ -190,21 +190,28 @@ def create_session(
                 )
 
             # Spot-check: sample up to 20 chunk_ids from Qdrant, verify they exist in SQLite.
-            db_path = ckb_base / ckb_id / "data.db"
-            db_conn = get_db(db_path)
-            try:
-                sample = _sample_qdrant_chunk_ids(store, n=20)
-                if sample:
-                    found = _count_matching_chunk_ids(db_conn, sample)
-                    match_rate = found / len(sample)
-                    if match_rate < 0.80:
-                        raise SessionCreationError(
-                            f"CKB {ckb_id!r}: Qdrant index is stale "
-                            f"({match_rate:.0%} of sampled chunk IDs exist in SQLite). "
-                            f"Re-ingest this CKB to resync."
-                        )
-            finally:
-                db_conn.close()
+            # Resolve the DB path with an existence check first so get_db never creates a file
+            # (benchmark CKBs are named <ckb_id>/<ckb_id>.db rather than data.db).
+            db_path = None
+            for candidate in (ckb_base / ckb_id / "data.db", ckb_base / ckb_id / f"{ckb_id}.db"):
+                if candidate.exists():
+                    db_path = candidate
+                    break
+            if db_path is not None:
+                db_conn = get_db(db_path)
+                try:
+                    sample = _sample_qdrant_chunk_ids(store, n=20)
+                    if sample:
+                        found = _count_matching_chunk_ids(db_conn, sample)
+                        match_rate = found / len(sample)
+                        if match_rate < 0.80:
+                            raise SessionCreationError(
+                                f"CKB {ckb_id!r}: Qdrant index is stale "
+                                f"({match_rate:.0%} of sampled chunk IDs exist in SQLite). "
+                                f"Re-ingest this CKB to resync."
+                            )
+                finally:
+                    db_conn.close()
 
         except SessionCreationError:
             raise

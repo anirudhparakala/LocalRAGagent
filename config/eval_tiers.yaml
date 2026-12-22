@@ -12,6 +12,16 @@ golden_source: "scripts/run_golden_eval.py"   # QUESTIONS is parsed with ast.lit
 http_timeout_s: 30.0
 http_query_timeout_s: 180.0
 
+# Query-embedding backend for the benchmark CKBs (phase p1). The bench_* CKBs were built in April through
+# Ollama with snowflake-arctic-embed2 (collection chunks_snowflake-arctic-embed2_568m_1024_v1); core CKBs
+# use the nomic default in ckb_config.yaml. run_tiered_eval.py overrides runtime["embedding"] with this block.
+benchmark_embedding:
+  backend: ollama
+  host: "http://localhost:11434"
+  model_id: "snowflake-arctic-embed2:568m"
+  dim: 1024
+  query_keep_alive: 0     # runner overrides to eval_config.retrieval_only_keep_alive (-1) for retrieval-only mode
+
 alignment:
   nli_model: "cross-encoder/nli-deberta-v3-small"
   device: "cpu"

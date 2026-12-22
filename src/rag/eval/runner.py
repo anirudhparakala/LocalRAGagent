@@ -255,12 +255,13 @@ def _run_retrieval_only(
 
     # Step 4: retrieve (using runtime_ro — keep embed model loaded)
     t_step = time.monotonic()
-    candidates = retrieve_candidates(plan, bm25_stores, qdrant_store, conn, runtime_ro)
+    conns = {ckb_id: conn}
+    candidates = retrieve_candidates(plan, bm25_stores, [qdrant_store], conns, runtime_ro)
     timings["retrieve"] = int((time.monotonic() - t_step) * 1000)
 
     # Step 5: rerank
     t_step = time.monotonic()
-    evidence = rerank(plan, candidates, conn)
+    evidence = rerank(plan, candidates, conns)
     timings["rerank"] = int((time.monotonic() - t_step) * 1000)
 
     # Extract chunk IDs from evidence
@@ -323,7 +324,10 @@ def _run_full_pipeline(
         rag_config=rag_config,
     )
 
-    turn = answer_query(item.query, session, ckb_config, rag_config, bm25_stores, qdrant_store, conn)
+    turn = answer_query(
+        item.query, session, ckb_config, rag_config,
+        bm25_stores, [qdrant_store], {ckb_id: conn},
+    )
 
     # Extract fields from TurnResult
     retrieved_chunk_ids = [e.chunk_id for e in turn.evidence.evidence]

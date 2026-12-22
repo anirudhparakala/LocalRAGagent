@@ -1787,3 +1787,285 @@ class TestRealTierSizes:
                 for it in T.load_dataset(d, DATASETS_ROOT, need_manifest=False).items:
                     assert it.id not in seen, f"{it.id} in {tid} and {seen[it.id]}"
                     seen[it.id] = tid
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# 15. CP-S03b: benchmark embedding config, helper, and runner wiring
+# ═════════════════════════════════════════════════════════════════════════════
+
+BENCH_COLLECTION = "chunks_snowflake-arctic-embed2_568m_1024_v1"
+
+
+class TestBenchmarkEmbeddingConfigValidation:
+    def test_real_config_accepted_with_expected_block(self, cfg):
+        assert cfg["benchmark_embedding"] == {
+            "backend": "ollama",
+            "host": "http://localhost:11434",
+            "model_id": "snowflake-arctic-embed2:568m",
+            "dim": 1024,
+            "query_keep_alive": 0,
+        }
+
+    def test_missing_block_raises(self, tmp_path):
+        p = _write_cfg(tmp_path / "c.yaml", lambda d: d.pop("benchmark_embedding"))
+        with pytest.raises(ValueError, match="benchmark_embedding"):
+            T.load_tier_config(p)
+
+    @pytest.mark.parametrize("bad", [None, "ollama", ["backend"], 5, []])
+    def test_non_mapping_block_raises(self, tmp_path, bad):
+        p = _write_cfg(tmp_path / "c.yaml", lambda d: d.__setitem__("benchmark_embedding", bad))
+        with pytest.raises(ValueError, match="benchmark_embedding"):
+            T.load_tier_config(p)
+
+    def test_empty_mapping_block_raises(self, tmp_path):
+        p = _write_cfg(tmp_path / "c.yaml", lambda d: d.__setitem__("benchmark_embedding", {}))
+        with pytest.raises(ValueError, match="backend"):
+            T.load_tier_config(p)
+
+    @pytest.mark.parametrize("field", ["backend", "model_id", "dim"])
+    def test_missing_required_field_raises_naming_field(self, tmp_path, field):
+        p = _write_cfg(tmp_path / "c.yaml", lambda d: d["benchmark_embedding"].pop(field))
+        with pytest.raises(ValueError, match=field):
+            T.load_tier_config(p)
+
+    @pytest.mark.parametrize("field", ["backend", "model_id", "dim"])
+    @pytest.mark.parametrize("empty", [None, ""])
+    def test_null_or_empty_required_field_raises(self, tmp_path, field, empty):
+        p = _write_cfg(tmp_path / "c.yaml", lambda d: d["benchmark_embedding"].__setitem__(field, empty))
+        with pytest.raises(ValueError, match=field):
+            T.load_tier_config(p)
+
+    @pytest.mark.parametrize("field", ["host", "query_keep_alive"])
+    def test_optional_fields_may_be_absent(self, tmp_path, field):
+        p = _write_cfg(tmp_path / "c.yaml", lambda d: d["benchmark_embedding"].pop(field))
+        out = T.load_tier_config(p)
+        assert field not in out["benchmark_embedding"]
+
+    def test_other_validation_still_applies_with_valid_block(self, tmp_path):
+        p = _write_cfg(tmp_path / "c.yaml", lambda d: d["tiers"]["T1"].__setitem__("phase", "p9"))
+        with pytest.raises(ValueError, match="T1"):
+            T.load_tier_config(p)
+
+
+def _ckb_cfg(tmp_path):
+    from rag.config import CKBConfig
+
+    return CKBConfig(
+        config_version="phase1_v1",
+        runtime={
+            "embedding": {"model_id": "nomic-ai/nomic-embed-text-v1.5", "dim": 768,
+                          "query_prefix": "search_query: ", "passage_prefix": "search_document: "},
+            "bm25": {"algorithm": "okapi_bm25", "k1": 1.5, "nested": {"a": [1, 2]}},
+            "ckb_base_dir": str(tmp_path / "base"),
+        },
+        ckb_base_dir=tmp_path / "ckb_root",
+    )
+
+
+class TestBenchmarkCkbConfig:
+    def test_embedding_replaced_wholesale_not_merged(self, cfg, tmp_path):
+        orig = _ckb_cfg(tmp_path)
+        out = T.benchmark_ckb_config(orig, cfg)
+        assert out.runtime["embedding"] == cfg["benchmark_embedding"]
+        assert "query_prefix" not in out.runtime["embedding"]        # nomic prefixes must not leak in
+        assert "passage_prefix" not in out.runtime["embedding"]
+
+    def test_original_untouched(self, cfg, tmp_path):
+        orig = _ckb_cfg(tmp_path)
+        snapshot = copy.deepcopy(orig)
+        out = T.benchmark_ckb_config(orig, cfg)
+        assert out is not orig and out.runtime is not orig.runtime
+        assert orig == snapshot
+        assert orig.runtime["embedding"]["model_id"] == "nomic-ai/nomic-embed-text-v1.5"
+        assert orig.runtime["embedding"]["dim"] == 768
+
+    def test_deep_copy_nested_mutation_does_not_leak(self, cfg, tmp_path):
+        orig = _ckb_cfg(tmp_path)
+        out = T.benchmark_ckb_config(orig, cfg)
+        out.runtime["bm25"]["nested"]["a"].append(99)
+        out.runtime["bm25"]["k1"] = 0.1
+        assert orig.runtime["bm25"] == {"algorithm": "okapi_bm25", "k1": 1.5, "nested": {"a": [1, 2]}}
+
+    def test_clone_embedding_is_independent_of_tier_cfg(self, cfg, tmp_path):
+        out = T.benchmark_ckb_config(_ckb_cfg(tmp_path), cfg)
+        out.runtime["embedding"]["model_id"] = "mutated"
+        out.runtime["embedding"]["extra"] = 1
+        assert cfg["benchmark_embedding"]["model_id"] == "snowflake-arctic-embed2:568m"
+        assert "extra" not in cfg["benchmark_embedding"]
+        # and the other direction: mutating the tier cfg afterwards does not alter an existing clone
+        out2 = T.benchmark_ckb_config(_ckb_cfg(tmp_path), cfg)
+        local = copy.deepcopy(cfg)
+        out3 = T.benchmark_ckb_config(_ckb_cfg(tmp_path), local)
+        local["benchmark_embedding"]["dim"] = 1
+        assert out3.runtime["embedding"]["dim"] == 1024 and out2.runtime["embedding"]["dim"] == 1024
+
+    def test_other_runtime_keys_and_base_dir_and_version_preserved(self, cfg, tmp_path):
+        orig = _ckb_cfg(tmp_path)
+        out = T.benchmark_ckb_config(orig, cfg)
+        assert {k: v for k, v in out.runtime.items() if k != "embedding"} == \
+               {k: v for k, v in orig.runtime.items() if k != "embedding"}
+        assert out.ckb_base_dir == tmp_path / "ckb_root"
+        assert out.config_version == "phase1_v1"
+        assert type(out) is type(orig)
+
+    def test_idempotent(self, cfg, tmp_path):
+        once = T.benchmark_ckb_config(_ckb_cfg(tmp_path), cfg)
+        twice = T.benchmark_ckb_config(once, cfg)
+        assert twice == once and twice is not once
+
+    def test_runtime_without_embedding_key_gets_one(self, cfg, tmp_path):
+        from rag.config import CKBConfig
+
+        out = T.benchmark_ckb_config(CKBConfig(config_version="v", runtime={}, ckb_base_dir=tmp_path), cfg)
+        assert out.runtime == {"embedding": cfg["benchmark_embedding"]}
+
+    def test_cfg_without_block_raises_keyerror(self, tmp_path):
+        with pytest.raises(KeyError):
+            T.benchmark_ckb_config(_ckb_cfg(tmp_path), {})
+
+    def test_collection_name_resolves_to_existing_bench_collection(self, cfg, tmp_path):
+        from rag.index.qdrant_store import QdrantStore
+
+        out = T.benchmark_ckb_config(_ckb_cfg(tmp_path), cfg)
+        emb_cfg = out.runtime["embedding"]
+        bare = QdrantStore.__new__(QdrantStore)            # no client / no storage opened
+        assert bare._sanitize_collection_name(emb_cfg["model_id"], emb_cfg["dim"]) == BENCH_COLLECTION
+
+    def test_original_collection_name_is_the_nomic_one(self, tmp_path):
+        from rag.index.qdrant_store import QdrantStore
+
+        e = _ckb_cfg(tmp_path).runtime["embedding"]
+        bare = QdrantStore.__new__(QdrantStore)
+        assert bare._sanitize_collection_name(e["model_id"], e["dim"]) == "chunks_nomic-ai_nomic-embed-text-v1.5_768_v1"
+
+    def test_with_real_ckb_config_yaml(self, cfg, monkeypatch):
+        from rag.config import CKBConfig
+        from rag.index.qdrant_store import QdrantStore
+
+        path = ROOT / cfg["ckb_config_path"]
+        if not path.exists():
+            pytest.skip("config/ckb_config.yaml not present")
+        monkeypatch.delenv("CKB_BASE_DIR", raising=False)
+        base = CKBConfig.from_dict(yaml.safe_load(path.read_text(encoding="utf-8")))
+        before = copy.deepcopy(base)
+        out = T.benchmark_ckb_config(base, cfg)
+        assert base == before                               # input untouched
+        assert out.ckb_base_dir == base.ckb_base_dir
+        assert out.runtime["embedding"]["backend"] == "ollama"
+        emb_cfg = out.runtime["embedding"]
+        assert QdrantStore.__new__(QdrantStore)._sanitize_collection_name(
+            emb_cfg["model_id"], emb_cfg["dim"]) == BENCH_COLLECTION
+        assert {k: v for k, v in out.runtime.items() if k != "embedding"} == \
+               {k: v for k, v in base.runtime.items() if k != "embedding"}
+
+
+class TestRunModelsEmbedding:
+    def test_p1_records_benchmark_embedding_model(self, cli, cfg):
+        eval_config = {"embedding_model": "nomic-ai/nomic-embed-text-v1.5",
+                       "generation_model": "gen", "reranker_model": "rr"}
+        m = cli._run_models(eval_config, cfg, "p1")
+        assert m == {"embedding": "snowflake-arctic-embed2:568m", "generation": "gen", "reranker": "rr",
+                     "nli": "cross-encoder/nli-deberta-v3-small"}
+
+    def test_p1_ignores_eval_config_embedding_even_if_absent(self, cli, cfg):
+        assert cli._run_models({}, cfg, "p1")["embedding"] == "snowflake-arctic-embed2:568m"
+
+    def test_p1_follows_cfg_not_a_constant(self, cli, cfg):
+        c = copy.deepcopy(cfg)
+        c["benchmark_embedding"]["model_id"] = "other-model:1b"
+        assert cli._run_models({"embedding_model": "x"}, c, "p1")["embedding"] == "other-model:1b"
+
+    def test_p2_unchanged_default_phase_and_explicit(self, cli, cfg):
+        eval_config = {"embedding_model": "nomic-ai/nomic-embed-text-v1.5", "generation_model": "g", "reranker_model": "r"}
+        expected = {"embedding": "nomic-ai/nomic-embed-text-v1.5", "generation": "g", "reranker": "r",
+                    "nli": "cross-encoder/nli-deberta-v3-small"}
+        assert cli._run_models(eval_config, cfg) == expected
+        assert cli._run_models(eval_config, cfg, "p2") == expected
+
+    def test_p2_missing_keys_default_to_empty_and_never_touch_benchmark_block(self, cli, cfg):
+        c = {k: v for k, v in cfg.items() if k != "benchmark_embedding"}
+        assert cli._run_models({}, c, "p2") == {
+            "embedding": "", "generation": "", "reranker": "", "nli": "cross-encoder/nli-deberta-v3-small"}
+
+
+class TestRunP1BenchmarkWiring:
+    """run_p1 with every heavy collaborator mocked: QdrantStore/BM25Store/run_benchmark must all receive the
+    benchmark embedding config and run_meta.json must record the benchmark embedding model."""
+
+    def _datasets(self, root):
+        d = root / "ds"
+        d.mkdir()
+        items = [dataclasses.replace(_item(i, gold=[f"g{i}"]), dataset_name="scifact",
+                                     metadata={"qrels": {f"g{i}": 1}}) for i in (1, 2)]
+        (d / "benchmark_items.jsonl").write_text(
+            "".join(json.dumps(dataclasses.asdict(i)) + "\n" for i in items), encoding="utf-8")
+        (d / "dataset_manifest.json").write_text(json.dumps({"doc_id_map": {"g1": "u1", "g2": "u2"}}), encoding="utf-8")
+
+    def _run(self, cli, monkeypatch, tmp_path):
+        import rag.db.connection as dbc
+        import rag.eval.runner as runner
+        import rag.index.bm25_store as bm25m
+        import rag.index.qdrant_store as qm
+
+        self._datasets(tmp_path)
+        seen = {"qdrant": [], "bm25": [], "bench": []}
+        real_qdrant = qm.QdrantStore
+
+        class FakeConn:
+            def close(self):
+                seen["closed"] = True
+
+        class FakeQdrant:
+            def __init__(self, ckb_id, config, base_dir):
+                seen["qdrant"].append((ckb_id, copy.deepcopy(config), base_dir))
+                self.collection_name = real_qdrant.__new__(real_qdrant)._sanitize_collection_name(
+                    config["embedding"]["model_id"], config["embedding"]["dim"])
+
+        class FakeBM25:
+            def __init__(self, ckb_id, config, base_dir):
+                seen["bm25"].append((ckb_id, copy.deepcopy(config)))
+
+            def load(self):
+                pass
+
+        def fake_bench(**kw):
+            seen["bench"].append({"mode": kw["mode"], "ckb_config": copy.deepcopy(kw["ckb_config"]),
+                                  "collection": kw["qdrant_store"].collection_name, "n": len(kw["items"])})
+
+        monkeypatch.setenv("CKB_BASE_DIR", str(tmp_path / "ckbs"))
+        monkeypatch.setattr(dbc, "get_db", lambda p: FakeConn())
+        monkeypatch.setattr(runner, "run_benchmark", fake_bench)
+        monkeypatch.setattr(bm25m, "BM25Store", FakeBM25)
+        monkeypatch.setattr(qm, "QdrantStore", FakeQdrant)
+        monkeypatch.setattr(cli.T, "backend_is_up", lambda *a, **k: False)
+        monkeypatch.setattr(cli.T, "make_nli_scorer", lambda a: None)
+        monkeypatch.setattr(cli, "_git_commit", lambda: "c0ffee")
+
+        cfg = yaml.safe_load(CFG_PATH.read_text(encoding="utf-8"))
+        cfg["datasets_root"] = str(tmp_path)
+        cfg["tiers"] = {"T1": {**cfg["tiers"]["T1"],
+                               "datasets": [{"dataset": "scifact", "ckb_id": "bench_beir_scifact_v1", "items_dir": "ds"}]}}
+        out = tmp_path / "out"
+        cli.run_p1(cfg, CFG_PATH, ["T1"], None, out, "cmd")
+        return seen, out
+
+    def test_all_three_consumers_get_benchmark_embedding_and_collection(self, cli, monkeypatch, tmp_path):
+        seen, out = self._run(cli, monkeypatch, tmp_path)
+        bench_emb = {"backend": "ollama", "host": "http://localhost:11434",
+                     "model_id": "snowflake-arctic-embed2:568m", "dim": 1024, "query_keep_alive": 0}
+        assert [q[0] for q in seen["qdrant"]] == ["bench_beir_scifact_v1"]
+        assert seen["qdrant"][0][1]["embedding"] == bench_emb
+        assert seen["qdrant"][0][2] == (tmp_path / "ckbs").resolve()
+        assert seen["bm25"][0][1]["embedding"] == bench_emb
+        assert len(seen["bench"]) == 1
+        b = seen["bench"][0]
+        assert b["mode"] == "retrieval_only" and b["n"] == 2
+        assert b["ckb_config"].runtime["embedding"] == bench_emb
+        assert b["collection"] == BENCH_COLLECTION
+        assert seen["closed"] is True
+
+    def test_run_meta_records_benchmark_embedding_model(self, cli, monkeypatch, tmp_path):
+        _, out = self._run(cli, monkeypatch, tmp_path)
+        meta = json.loads((out / "run_meta.json").read_text(encoding="utf-8"))
+        assert meta["models"]["embedding"] == "snowflake-arctic-embed2:568m"
+        assert meta["phase"] == "p1"

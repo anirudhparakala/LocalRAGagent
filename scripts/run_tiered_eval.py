@@ -88,9 +88,14 @@ def _update_meta(out_dir: Path, updates: dict, tiers_info: dict, command: str) -
     meta_path.write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def _run_models(eval_config: dict, cfg: dict) -> Dict[str, str]:
+def _run_models(eval_config: dict, cfg: dict, phase: str = "p2") -> Dict[str, str]:
+    # p1 queries the benchmark CKBs through cfg["benchmark_embedding"]; record the model actually used.
+    if phase == "p1":
+        embedding = cfg["benchmark_embedding"]["model_id"]
+    else:
+        embedding = eval_config.get("embedding_model", "")
     return {
-        "embedding": eval_config.get("embedding_model", ""),
+        "embedding": embedding,
         "generation": eval_config.get("generation_model", ""),
         "reranker": eval_config.get("reranker_model", ""),
         "nli": cfg["alignment"]["nli_model"],
@@ -114,7 +119,8 @@ def run_p1(cfg: dict, cfg_path: Path, tier_list: List[str], limit: Optional[int]
     from rag.index.bm25_store import BM25Store
     from rag.index.qdrant_store import QdrantStore
 
-    ckb_config = CKBConfig.from_dict(_load_yaml(_abs(cfg["ckb_config_path"])))
+    # Benchmark CKBs live in the Ollama/snowflake vector space, not the ckb_config.yaml (nomic) default.
+    ckb_config = T.benchmark_ckb_config(CKBConfig.from_dict(_load_yaml(_abs(cfg["ckb_config_path"]))), cfg)
     rag_config = RAGConfig.from_dict(_load_yaml(_abs(cfg["rag_config_path"])))
     base_eval = _load_yaml(_abs(cfg["eval_config_path"]))["eval_config_v1"]
     ckb_base = ckb_config.ckb_base_dir
@@ -148,7 +154,7 @@ def run_p1(cfg: dict, cfg_path: Path, tier_list: List[str], limit: Optional[int]
             "phase": "p1",
             "git_commit": _git_commit(),
             "config_sha256": _config_hashes(cfg_path, cfg),
-            "models": _run_models(base_eval, cfg),
+            "models": _run_models(base_eval, cfg, "p1"),
             "sample_notes": notes or None,
         },
         tiers_info,
