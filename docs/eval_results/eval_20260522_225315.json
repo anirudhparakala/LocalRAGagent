@@ -1,0 +1,457 @@
+{
+  "timestamp": "20260522_225315",
+  "answer_mode": "long",
+  "results": [
+    {
+      "id": "Q89",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What was the total gross cost of the US Government as reported in the FY2025 Financial Report?",
+      "source": "FY2025 Financial Report — Statement of Net Cost / gross cost overview (VERIFY AFTER INGEST)",
+      "type": "numerical",
+      "expected_keys": [
+        "gross cost reported in trillions of dollars",
+        "Social Security Administration, Department of Health and Human Services, and Department of Defense among largest cost contributors",
+        "figure represents total gross cost before earned revenue offsets"
+      ],
+      "answer": "The total gross cost of the US Government as reported in the FY2025 Financial Report was $8.1 trillion [D1.C1].\n\nThis figure represents the aggregate costs incurred by the government for providing goods and services, excluding any adjustments related to changes in assumptions used to estimate certain liabilities [D1.C4]. The report breaks down these costs across various entities, with significant increases noted in areas such as healthcare (HHS) and social security (SSA), while decreases were observed in education-related programs due to modifications in loan program subsidy cost estimates [D1.C2].\n\nThe gross cost figure is a key component of the government's financial reporting, providing insight into the total expenditures without adjustments for revenue or changes in assumptions. This detailed breakdown helps in understanding the fiscal health and operational costs across different sectors of the federal government [D1.C5].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_ef3b261b3734_001_0047",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_ef3b261b3734_001_0049",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_ef3b261b3734_001_0604",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_ef3b261b3734_001_0132",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_ef3b261b3734_001_0131",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 365,
+        "plan": 0,
+        "retrieve": 9298,
+        "rerank": 878,
+        "notfound": 0,
+        "package": 1,
+        "generate": 12723,
+        "verify": 0
+      },
+      "wall_time_s": 25.57,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q90",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What was the US Government's net operating cost in the most recent fiscal year covered by the FY2025 Financial Report, and how did it compare to the prior year?",
+      "source": "FY2025 Financial Report — Statement of Net Cost (VERIFY AFTER INGEST)",
+      "type": "comparison",
+      "expected_keys": [
+        "net operating cost reported in trillions of dollars for the most recent fiscal year",
+        "comparison provided to the prior fiscal year net operating cost showing increase or decrease",
+        "net operating cost under accrual basis is larger than the cash-basis budget deficit"
+      ],
+      "answer": "The US Government's net operating cost for the most recent fiscal year covered by the FY2025 Financial Report was $2.1 trillion, a decrease of $292.0 billion (12.2 percent) from the previous year [D1.C1]. This reduction is attributed to a $25.3 billion (0.3 percent) decrease in net costs and a significant increase of $266.7 billion (5.4 percent) in tax and other revenues [D1.C2].\n\nIn comparison to the prior fiscal year, the government's net operating cost saw a notable decline. The report highlights that this change is largely driven by increased revenue streams rather than reduced expenses, with federal employee and veteran benefits payable being one of the key factors contributing to the difference between the budget deficit and net operating cost [D1.C1]. Other significant contributors include changes in property, plant, and equipment; non-cash earned revenues from government-sponsored enterprises; decreases in advances and prepayments; and timing differences related to credit reform costs [D1.C1].\n\nThe decrease in net operating cost reflects a more favorable financial position for the US Government compared to the previous year, primarily due to higher revenue generation rather than reduced expenditures.",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_ef3b261b3734_001_0043",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_ef3b261b3734_001_0046",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 11,
+        "plan": 0,
+        "retrieve": 59,
+        "rerank": 79,
+        "notfound": 0,
+        "package": 0,
+        "generate": 19404,
+        "verify": 0
+      },
+      "wall_time_s": 21.92,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q91",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "According to the FY2025 Financial Report, what were the three largest categories of federal spending by gross cost?",
+      "source": "FY2025 Financial Report — gross cost breakdown by department/program (VERIFY AFTER INGEST)",
+      "type": "table-lookup",
+      "expected_keys": [
+        "Social Security / retirement and disability programs cited as major spending category",
+        "Medicare / Medicaid / health programs cited as major spending category",
+        "national defense / Department of Defense cited as major spending category",
+        "net interest on federal debt is also among the largest cost items"
+      ],
+      "answer": "Not found in selected sources",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_ef3b261b3734_001_0604",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_ef3b261b3734_001_0362",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_ef3b261b3734_001_0361",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_ef3b261b3734_001_0073",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_ef3b261b3734_001_0075",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        }
+      ],
+      "not_found": true,
+      "timings_ms": {
+        "understand": 11,
+        "plan": 0,
+        "retrieve": 66,
+        "rerank": 84,
+        "notfound": 0,
+        "package": 0,
+        "generate": 0,
+        "verify": 0
+      },
+      "wall_time_s": 2.48,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q92",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What was total US Government revenue in FY2025 and what was the primary source of that revenue?",
+      "source": "FY2025 Financial Report — revenue section (VERIFY AFTER INGEST)",
+      "type": "numerical",
+      "expected_keys": [
+        "total revenue reported in trillions of dollars for FY2025",
+        "individual income taxes are the primary source of federal revenue",
+        "payroll taxes (Social Security and Medicare taxes) are the second largest revenue source"
+      ],
+      "answer": "Not found in selected sources",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_ef3b261b3734_001_0604",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_ef3b261b3734_001_0300",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_ef3b261b3734_001_0019",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_ef3b261b3734_001_0018",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_ef3b261b3734_001_0445",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        }
+      ],
+      "not_found": true,
+      "timings_ms": {
+        "understand": 6,
+        "plan": 0,
+        "retrieve": 72,
+        "rerank": 203,
+        "notfound": 1,
+        "package": 0,
+        "generate": 0,
+        "verify": 0
+      },
+      "wall_time_s": 2.58,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q93",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What was the net interest paid on federal debt in FY2025 according to the Financial Report?",
+      "source": "FY2025 Financial Report — interest on debt / Statement of Net Cost (VERIFY AFTER INGEST)",
+      "type": "numerical",
+      "expected_keys": [
+        "net interest on federal debt reported as a significant cost item in FY2025",
+        "figure reported in hundreds of billions to trillions of dollars",
+        "interest cost has grown substantially in recent years due to higher interest rates and rising debt levels"
+      ],
+      "answer": "The net interest paid on federal debt in fiscal year 2025 was estimated at $970 billion [D1.C1]. This amount represents a significant increase from the $345 billion spent in 2020, marking an 181 percent rise. According to projections based on the 2025 Financial Report, net interest spending is expected to continue growing relative to total projected spending, reaching 37 percent by 2063 and 53 percent by 2100 [D1.C1].\n\nIt's important to note that while the document provides an estimate for fiscal year 2025, it does not specify a precise figure for net interest paid on federal debt. The cited information indicates the magnitude of this spending but does not directly state the exact amount paid in 2025 [D1.C1].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_ef3b261b3734_001_0122",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_ef3b261b3734_001_0121",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_ef3b261b3734_001_0123",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_ef3b261b3734_001_0266",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_ef3b261b3734_001_0267",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 8,
+        "plan": 0,
+        "retrieve": 39,
+        "rerank": 26,
+        "notfound": 0,
+        "package": 0,
+        "generate": 13020,
+        "verify": 0
+      },
+      "wall_time_s": 15.4,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q94",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What does the FY2025 Financial Report say about the long-term fiscal outlook and sustainability of the current trajectory of US federal debt?",
+      "source": "FY2025 Financial Report — fiscal sustainability section (VERIFY AFTER INGEST)",
+      "type": "factual",
+      "expected_keys": [
+        "report states that current fiscal trajectory is unsustainable",
+        "federal debt as a percentage of GDP is on an upward trajectory",
+        "present value of projected future deficits exceeds projected revenues over a long-term horizon",
+        "report calls for policy action to address long-term fiscal imbalances"
+      ],
+      "answer": "The FY2025 Financial Report indicates that under current revenue and spending policies, debt held by the public is projected to grow faster than the nation's gross domestic product (GDP) over the long term [D1.C2]. This unsustainable fiscal path implies that significant policy changes will be necessary to achieve sustainability in the future. According to the report, based on current assumptions, the federal government’s long-term fiscal path is unsustainable and the debt-to-GDP ratio is projected to surpass its historical high by 2030 [D1.C2].\n\nThe report further notes that rising interest rates can increase the government's interest costs, with net interest spending expected to grow significantly. In FY2025, net interest spending was $970 billion, a 181 percent increase from $345 billion in FY2020 [D1.C3]. By 2100, this is projected to reach 53 percent of total spending [D1.C3].\n\nTo achieve a target debt-to-GDP ratio of 99 percent by 2100, the fiscal gap could be closed through a combination of revenue increases and noninterest spending reductions. For example, based on the report's estimates, this could be achieved by increasing projected revenue by 25.1 percent or reducing noninterest spending [D1.C4].\n\nWhile the projections are subject to substantial uncertainty due to various assumptions about factors such as health care costs and interest rates, it is clear that current fiscal policies cannot be sustained indefinitely [D1.C1]. The report emphasizes that these long-term fiscal projections provide a framework for assessing whether current policies can be maintained without shifting an increasing burden of public service costs to future taxpayers [D1.C5].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_ef3b261b3734_001_0086",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_ef3b261b3734_001_0121",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_ef3b261b3734_001_0122",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_ef3b261b3734_001_0604",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_ef3b261b3734_001_0359",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 8,
+        "plan": 0,
+        "retrieve": 59,
+        "rerank": 55,
+        "notfound": 0,
+        "package": 0,
+        "generate": 22006,
+        "verify": 0
+      },
+      "wall_time_s": 24.45,
+      "error": null,
+      "score": "",
+      "notes": ""
+    },
+    {
+      "id": "Q95",
+      "ckb_ids": [
+        "eval_govt_finance"
+      ],
+      "question": "What opinion did the auditors issue on the FY2025 US Government consolidated financial statements?",
+      "source": "FY2025 Financial Report — audit opinion / auditor's report section (VERIFY AFTER INGEST)",
+      "type": "factual",
+      "expected_keys": [
+        "Government Accountability Office (GAO) issued the audit opinion",
+        "disclaimer of opinion issued due to material weaknesses and scope limitations",
+        "material weaknesses cited include Department of Defense financial management",
+        "federal government has not received a clean (unmodified) audit opinion on consolidated statements"
+      ],
+      "answer": "The auditors, specifically the Government Accountability Office (GAO), issued a disclaimer of audit opinion on the accrual-based, government-wide financial statements for FY 2025. This decision has been consistent over the past 28 years due to material weaknesses in internal control over financial reporting and other limitations on the scope of their work [D1.C1]. Additionally, GAO also issued a disclaimer of opinion on the sustainability financial statements for significant uncertainties primarily related to projected reductions in Medicare cost growth and certain other limitations [D1.C1].\n\nFor FY 2025, 16 out of 24 entities required to issue audited financial statements under the Chief Financial Officers Act of 1990 received unmodified audit opinions. However, DOD continued to face long-standing issues that prevented a clean opinion on its fiscal year 2025 financial statements [D1.C2]. Despite these challenges, some positive steps were noted, such as the Marine Corps receiving clean opinions for three consecutive years starting from 2023 [D1.C2].\n\nThe limitations on the scope of work also included difficulties in obtaining adequate representations from management regarding the financial statements. Specifically, Treasury was unable to provide sufficient representations due to 11 out of 38 significant federal entities receiving disclaimers or qualified opinions for their fiscal year 2025 financial statements [D1.C5].",
+      "citations": [
+        {
+          "citation_id": "D1.C1",
+          "chunk_id": "chk_ef3b261b3734_001_0036",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C2",
+          "chunk_id": "chk_ef3b261b3734_001_0113",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C3",
+          "chunk_id": "chk_ef3b261b3734_001_0114",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C4",
+          "chunk_id": "chk_ef3b261b3734_001_0604",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        },
+        {
+          "citation_id": "D1.C5",
+          "chunk_id": "chk_ef3b261b3734_001_0548",
+          "doc_id": "doc_ef3b261b3734_001",
+          "doc_title": "Financial Report",
+          "doc_url": "local://cdc22da5-53e4-4dbe-9f74-01d83bd1cb9b.pdf"
+        }
+      ],
+      "not_found": false,
+      "timings_ms": {
+        "understand": 7,
+        "plan": 0,
+        "retrieve": 51,
+        "rerank": 63,
+        "notfound": 0,
+        "package": 0,
+        "generate": 20419,
+        "verify": 0
+      },
+      "wall_time_s": 22.86,
+      "error": null,
+      "score": "",
+      "notes": ""
+    }
+  ]
+}

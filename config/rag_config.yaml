@@ -133,9 +133,13 @@ retrieval_profiles_v1:
   early_exits_and_not_found_policy:
     early_exit_stage: "post_rerank"
     not_found_policy:
-      decision_rule: "multi_signal_gate_all_true"
+      decision_rule: "compound_or"          # documentation only — NOT read at runtime.
+                                            # Behaviour is driven by sufficient_alone in not_found.py.
+                                            # Reverting this key alone does NOT restore AND-gate behaviour.
       response_text: "Not found in selected sources"
       signal_definitions:
+
+        # --- Existing 4 signals (unchanged) ---
 
         thin_retrieval:
           description: "Retrieval produced very few candidates — query likely off-topic for this CKB"
@@ -157,6 +161,20 @@ retrieval_profiles_v1:
           metric: "(score_rank1 - score_rank_k) / |score_rank1|  AND  score_rank1 >= logit_floor"
           threshold: 0.05
           logit_floor: -1.0
+
+        # --- New 5th signal (CP-NFv2) ---
+
+        low_top_chunk_relevance:
+          description: >
+            The top-1 reranked chunk scores below the relevance floor, meaning even the best
+            retrieved content does not actually answer the query. Catches 'right CKB, missing fact'
+            where the existing 4 signals all pass because topically-related content is retrieved.
+          metric: "evidence[0].rerank_score"
+          threshold: 2.0                    # PROVISIONAL STARTING POINT — must be validated
+                                            # empirically per calibration procedure in spec_patch_not_found_v2.md.
+                                            # Append "# validated YYYY-MM-DD" once confirmed.
+          applies_to_model: "cross-encoder" # only applies when cross-encoder is in use, not heuristic fallback
+          sufficient_alone: true            # fires alone → is_not_found = True (no AND with others)
     partial_answer:
       partial_answer_allowed: true
       behavior: "answer supported part with citations; label remainder as not found"

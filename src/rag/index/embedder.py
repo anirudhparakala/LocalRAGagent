@@ -110,12 +110,25 @@ def embed_chunks(
 
     try:
         model = _get_model(model_name)
-        vectors = model.encode(
-            texts,
-            normalize_embeddings=True,
-            batch_size=batch_size,
-            show_progress_bar=False,
-        )
-        return [(chunk, vec.tolist()) for chunk, vec in zip(chunks_to_embed, vectors)]
+        try:
+            vectors = model.encode(
+                texts,
+                normalize_embeddings=True,
+                batch_size=batch_size,
+                show_progress_bar=False,
+            )
+            return [(chunk, vec.tolist()) for chunk, vec in zip(chunks_to_embed, vectors)]
+        except Exception as batch_err:
+            # One bad chunk (e.g. OCR chunk triggering model tensor shape mismatch) failed
+            # the whole batch. Retry individually so only the bad chunk is skipped.
+            logger.warning("Batch encode failed (%s); retrying chunks individually.", batch_err)
+            results = []
+            for chunk, text in zip(chunks_to_embed, texts):
+                try:
+                    vec = model.encode(text, normalize_embeddings=True)
+                    results.append((chunk, vec.tolist()))
+                except Exception as chunk_err:
+                    logger.error("Skipping chunk %s — encode failed: %s", chunk.chunk_id, chunk_err)
+            return results
     except Exception as e:
         raise EmbedError(f"embed_chunks failed: {e}") from e

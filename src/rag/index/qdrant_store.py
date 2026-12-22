@@ -1,8 +1,21 @@
 """Qdrant local vector store.
 
 Per CP-05, ADR-0004 D3, D4.
+
+Process-level singleton registry
+---------------------------------
+Local Qdrant uses portalocker to prevent concurrent *process* access to the same
+storage directory.  Re-opening ``QdrantClient(path=…)`` for the same path in the
+same process (e.g. ingest thread vs. query request) always raises
+``AlreadyLocked``.
+
+The registry below guarantees exactly **one** ``QdrantClient`` per unique Qdrant
+storage path per process.  All ``QdrantStore`` instances for the same CKB share
+the underlying client; ``close()`` is a no-op.  The client is only truly closed
+(and evicted) when a CKB is permanently deleted via ``evict_from_registry()``.
 """
 
+import threading
 from pathlib import Path
 from typing import List, Tuple, Optional
 import json
@@ -12,6 +25,40 @@ from qdrant_client.models import Distance, VectorParams, PointStruct
 
 from ..models.chunk import ChunkRecord
 from ..models.ids import generate_qdrant_point_id
+
+# ---------------------------------------------------------------------------
+# Process-level singleton registry
+# ---------------------------------------------------------------------------
+
+_client_registry: dict = {}          # str(qdrant_path) → QdrantClient
+_registry_lock = threading.Lock()
+
+
+def _get_shared_client(qdrant_path_str: str) -> QdrantClient:
+    """Return the shared ``QdrantClient`` for *qdrant_path_str*, opening on first call."""
+    with _registry_lock:
+        if qdrant_path_str not in _client_registry:
+            _client_registry[qdrant_path_str] = QdrantClient(path=qdrant_path_str)
+        return _client_registry[qdrant_path_str]
+
+
+def _evict_shared_client(qdrant_path_str: str) -> None:
+    """Remove and close the shared client for *qdrant_path_str*.
+
+    Call this **only** when a CKB is permanently deleted so the next ingest for
+    the same ``ckb_id`` starts with a fresh client pointing at the new storage.
+    Safe to call if the path is not in the registry (no-op).
+    """
+    with _registry_lock:
+        client = _client_registry.pop(qdrant_path_str, None)
+    if client is not None:
+        try:
+            client.close()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
 
 
 class QdrantUpsertError(Exception):
@@ -47,9 +94,10 @@ class QdrantStore:
         # Qdrant local storage path
         qdrant_path = base_dir / ckb_id / "qdrant"
         qdrant_path.mkdir(parents=True, exist_ok=True)
+        self._qdrant_path_str = str(qdrant_path)
 
-        # Initialize Qdrant client in local mode
-        self.client = QdrantClient(path=str(qdrant_path))
+        # Shared client — acquires portalocker only on the very first call per path.
+        self.client = _get_shared_client(self._qdrant_path_str)
 
         # Collection name from config
         model_id = config.get("embedding", {}).get("model_id", "snowflake-arctic-embed:l")
@@ -227,16 +275,23 @@ class QdrantStore:
             raise QdrantUpsertError(f"Qdrant search failed: {e}") from e
 
     def close(self) -> None:
-        """Release the Qdrant local file lock.
+        """No-op: the underlying ``QdrantClient`` is a process-level singleton.
 
-        Must be called when the ingest-time QdrantStore is no longer needed
-        so that the query-time client can open the same directory without a
-        lock conflict.  Safe to call multiple times (no-op after first call).
+        The shared client's portalocker lease is held for the lifetime of the
+        process; closing it per-request would conflict with concurrent callers.
+        Call ``evict_from_registry()`` when a CKB is permanently deleted.
         """
-        try:
-            self.client.close()
-        except Exception:
-            pass  # already closed or not applicable
+        pass  # singleton — do not close the shared client
+
+    def evict_from_registry(self) -> None:
+        """Evict and close the shared client for this CKB's storage path.
+
+        Call this when permanently deleting a CKB so the next ingest/query for
+        the same ``ckb_id`` gets a fresh client.  After calling this, any
+        in-flight operations on other ``QdrantStore`` instances for the same
+        path that still hold a reference to the old client will fail gracefully.
+        """
+        _evict_shared_client(self._qdrant_path_str)
 
     def delete(self, point_ids: List[str]) -> None:
         """Delete Qdrant points by their Qdrant UUID point IDs (not chunk_ids).
@@ -280,8 +335,24 @@ class QdrantStore:
         self.ensure_collection()
 
     def delete_collection(self) -> None:
-        """Delete the entire Qdrant collection for this CKB. No-op if not found."""
+        """Delete the entire Qdrant collection for this CKB. No-op if not found.
+
+        Also physically removes the collection directory so the next
+        create_collection() starts with a fresh storage.sqlite rather than
+        reusing stale vector data left behind by a previous ingest.
+        """
+        import shutil as _shutil
+
         try:
             self.client.delete_collection(collection_name=self.collection_name)
         except Exception:
             pass  # collection not found or already deleted — no-op
+
+        # Physically remove the collection dir so qdrant-client cannot reuse the
+        # old storage.sqlite on the next create_collection() call.
+        collection_dir = Path(self._qdrant_path_str) / "collection" / self.collection_name
+        if collection_dir.exists():
+            try:
+                _shutil.rmtree(collection_dir, ignore_errors=True)
+            except Exception:
+                pass  # best-effort; ignore_errors=True already handles most cases

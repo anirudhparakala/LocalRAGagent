@@ -1,11 +1,14 @@
 """Multi-signal not-found gate.
 
-Per CP-15 + spec_patch_not_found_gate CP-GATE-3.
+Per CP-15 + spec_patch_not_found_gate CP-GATE-3 + CP-NFv2 (compound OR with Signal 5).
 """
 
+import logging
 import re
 import sqlite3
 from typing import Dict, List, Optional, Union
+
+logger = logging.getLogger(__name__)
 
 from ..models.schemas import NotFoundDecision, QueryUnderstandingResult, RerankedEvidenceList
 
@@ -128,9 +131,40 @@ def evaluate_not_found(
             partial_answer_possible=False,
         )
 
+    # --- Signal 5: low_top_chunk_relevance (CP-NFv2) ---
+    sig5_def = signal_defs.get("low_top_chunk_relevance")
+    sufficient_alone = False
+    if sig5_def is not None:
+        model_used = evidence.trace.model_used  # "cross-encoder/ms-marco-MiniLM-L-6-v2" or "heuristic_fallback"
+        applies_to = sig5_def.get("applies_to_model", "cross-encoder")
+        is_cross_encoder = "cross-encoder" in model_used
+
+        if applies_to == "cross-encoder" and is_cross_encoder:
+            threshold_5 = sig5_def["threshold"]
+            top_score = chunks[0].rerank_score
+            signal_values["low_top_chunk_relevance"] = top_score
+            if top_score < threshold_5:
+                fired_signals.append("low_top_chunk_relevance")
+                if sig5_def.get("sufficient_alone", False):
+                    sufficient_alone = True
+        # If heuristic fallback is in use, skip Signal 5 entirely — scores are not on
+        # the same logit scale as the cross-encoder. Absence from signal_values is expected.
+
+    # --- Compound OR gate decision (CP-NFv2) ---
     fired_count = len(fired_signals)
-    is_not_found = fired_count == applicable_count
-    partial_answer_possible = 0 < fired_count < applicable_count
+    baseline_signals = {"thin_retrieval", "low_lexical_coverage", "weak_bm25_anchoring", "flat_rerank_confidence"}
+    baseline_fired = sum(1 for s in fired_signals if s in baseline_signals)
+    baseline_applicable = sum(1 for s in signal_defs if s in baseline_signals)
+
+    all_baseline_fire = (baseline_applicable > 0) and (baseline_fired == baseline_applicable)
+    is_not_found = all_baseline_fire or sufficient_alone
+
+    partial_answer_possible = (not is_not_found) and (fired_count > 0)
+
+    logger.debug(
+        "not_found gate: is_not_found=%s fired=%s values=%s",
+        is_not_found, fired_signals, signal_values,
+    )
 
     return NotFoundDecision(
         is_not_found=is_not_found,

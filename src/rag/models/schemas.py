@@ -312,10 +312,10 @@ class RerankTrace:
 @dataclass
 class NotFoundDecision:
     """Result of multi-signal not-found gate."""
-    is_not_found: bool  # True only when ALL applicable signals fire
+    is_not_found: bool  # True when all 4 baseline signals fire, OR Signal 5 (low_top_chunk_relevance) fires alone
     fired_signals: List[str]  # names of signals that fired
     signal_values: Dict[str, float]  # computed metric value per signal
-    partial_answer_possible: bool  # True when 0 < fired_count < applicable_count
+    partial_answer_possible: bool  # True when not is_not_found and at least one signal fired
 
 
 @dataclass
